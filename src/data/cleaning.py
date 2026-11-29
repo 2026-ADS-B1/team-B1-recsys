@@ -304,17 +304,14 @@ def clean_and_save_data(
     # 4. Standardize dtypes & column names (EDA Section 10 recommendation 2)
     clean_ratings, clean_movies = standardize_dtypes_and_columns(clean_ratings, clean_movies)
 
-    # 5. Save clean data (Parquet + CSV)
+    # 5. Save clean data as Parquet only (no CSV copy: with MovieLens 32M the
+    #    CSV is ~800 MB vs ~200 MB in Parquet, and nobody reads it)
     target_output_dir.mkdir(parents=True, exist_ok=True)
     ratings_parquet = target_output_dir / "ratings.parquet"
     movies_parquet = target_output_dir / "movies.parquet"
-    ratings_csv = target_output_dir / "ratings.csv"
-    movies_csv = target_output_dir / "movies.csv"
 
     clean_ratings.to_parquet(ratings_parquet, index=False)
     clean_movies.to_parquet(movies_parquet, index=False)
-    clean_ratings.to_csv(ratings_csv, index=False)
-    clean_movies.to_csv(movies_csv, index=False)
 
     # 6. Build and save short execution report (AC4)
     target_report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -355,8 +352,6 @@ def clean_and_save_data(
         "saved_files": {
             "ratings_parquet": str(ratings_parquet),
             "movies_parquet": str(movies_parquet),
-            "ratings_csv": str(ratings_csv),
-            "movies_csv": str(movies_csv),
         },
     }
 

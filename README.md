@@ -112,7 +112,7 @@ python -m src.data.validation
 
 * **Quality Checks (AC1 & AC2):** Verifies no missing values, ratings strictly within [0.5, 5.0], no repeated ratings, and referential integrity (no orphan IDs). Halts pipeline immediately with a detailed error message if bad data is found.
 * **EDA Filtering (AC3):** Removes movies and users with fewer ratings than `data.min_ratings` (set to 10 in `params.yaml`, separate from `serving.min_ratings`).
-* **Clean Data Storage:** Processed tables saved to `data/processed/ratings.csv` and `data/processed/movies.csv`.
+* **Clean Data Storage:** Processed tables saved as Parquet only: `data/processed/ratings.parquet` and `data/processed/movies.parquet` (no CSV copy, 4x smaller).
 * **DVC Tracking:** Processed files are versioned via DVC (`data/processed.dvc`).
 * **Execution Report (AC4):** Short report saved to `data/processed/cleaning_report.json` logging problems found by each check and ratings removed.
 

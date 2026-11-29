@@ -195,11 +195,11 @@ def test_clean_and_save_data_success(sample_ratings_df, sample_movies_df, tmp_pa
         report_path=rep_file,
     )
 
-    # 1. Output files exist (Parquet primary, CSV companion)
+    # 1. Output files exist (Parquet only, no CSV copy)
     assert (out_dir / "ratings.parquet").exists()
     assert (out_dir / "movies.parquet").exists()
-    assert (out_dir / "ratings.csv").exists()
-    assert (out_dir / "movies.csv").exists()
+    assert not (out_dir / "ratings.csv").exists()
+    assert not (out_dir / "movies.csv").exists()
     assert rep_file.exists()
 
     # 2. Verify clean ratings on disk and EDA Section 10 types
@@ -245,5 +245,5 @@ def test_clean_and_save_data_halts_on_validation_failure(sample_ratings_df, samp
         )
 
     # Pipeline stopped: clean data files should not have been created
-    assert not (out_dir / "ratings.csv").exists()
+    assert not (out_dir / "ratings.parquet").exists()
     assert "outside [0.5, 5.0]" in str(exc_info.value)

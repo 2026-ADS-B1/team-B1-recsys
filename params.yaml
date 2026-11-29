@@ -11,6 +11,12 @@ data:
   processed_dir: "data/processed"
   report_path: "data/processed/cleaning_report.json"
 
+  # Analyst dashboard (US1.5): summary tables made by `python -m src.data.profiling`.
+  # The dashboard reads these small files instead of the 32M raw ratings.
+  profile_dir: "data/profile"
+  # Thresholds k compared in the dashboard. k=1 (before) and min_ratings are always added.
+  profile_thresholds: [1, 5, 10, 20, 50, 100]
+
 serving:
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).

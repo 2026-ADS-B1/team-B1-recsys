@@ -95,7 +95,7 @@ dvc pull
 ```
 *(Alternatively, extract MovieLens 1M directly into `data/raw/ml-1m/` with `movies.dat` and `ratings.dat`).*
 
-### 3. Validate and Clean Data (US 1.3)
+### 3. Validate and Clean Data
 
 Before training models, execute data quality checks and apply the EDA threshold ($k \ge 10$) to filter out infrequent users and movies:
 
@@ -110,11 +110,11 @@ python -m src.data.cleaning --dvc
 python -m src.data.validation
 ```
 
-* **Quality Checks (AC1 & AC2):** Verifies no missing values, ratings strictly within [0.5, 5.0], no repeated ratings, and referential integrity (no orphan IDs). Halts pipeline immediately with a detailed error message if bad data is found.
-* **EDA Filtering (AC3):** Removes movies and users with fewer ratings than `data.min_ratings` (set to 10 in `params.yaml`, separate from `serving.min_ratings`).
-* **Clean Data Storage:** Processed tables saved to `data/processed/ratings.csv` and `data/processed/movies.csv`.
+* **Quality Checks:** Verifies no missing values, ratings strictly within [0.5, 5.0], no repeated ratings, and referential integrity (no orphan IDs). Halts pipeline immediately with a detailed error message if bad data is found.
+* **EDA Filtering:** Removes movies and users with fewer ratings than `data.min_ratings` (set to 10 in `params.yaml`, separate from `serving.min_ratings`).
+* **Clean Data Storage:** Processed tables saved as Parquet only: `data/processed/ratings.parquet` and `data/processed/movies.parquet` (no CSV copy, 4x smaller).
 * **DVC Tracking:** Processed files are versioned via DVC (`data/processed.dvc`).
-* **Execution Report (AC4):** Short report saved to `data/processed/cleaning_report.json` logging problems found by each check and ratings removed.
+* **Execution Report:** Short report saved to `data/processed/cleaning_report.json` logging problems found by each check and ratings removed.
 
 ### 4. Start the Backend API (Terminal 1)
 
@@ -133,6 +133,54 @@ In a separate terminal:
 streamlit run app/main.py
 ```
 * The browser will automatically open at: `http://localhost:8501`
+
+---
+
+## Analyst Dashboard
+
+Visual dashboard of the ratings and the data quality, so the team can understand the data without running
+notebooks. Internal tool for the team, not for end users. It never loads the 32M raw ratings:
+it reads small summary tables (the **data profile**, `data/profile/`), versioned with DVC.
+
+### Open the dashboard (one command)
+
+Once per clone: environment set up (step 1 above) and DagsHub credentials saved (see *Data Management & DVC*). Then:
+
+```bash
+dvc pull                          # once, and again after someone updates the data
+streamlit run dashboard/main.py   # the dashboard: http://localhost:8501
+```
+
+`dvc pull` downloads the versioned profile (a few MB), so you do **not** need the raw dataset to open the dashboard.
+
+### What you see
+
+| Page | What it shows |
+|---|---|
+| **Overview** | Ratings, users, movies, mean rating and key findings |
+| **Ratings** | How many ratings for each value (0.5 to 5.0) |
+| **Activity** | Ratings per user and per movie (long tail), most rated movies |
+| **Sparsity** | Size and sparsity before (k = 1) and after the threshold |
+| **Quality** | Missing values, duplicates and invalid values per table, same rules as the cleaning checks; last cleaning run |
+
+**Filters** (sidebar): minimum ratings per user and movie **k** and **genres** (movies with at least one of the
+chosen genres; a movie like `Comedy|Drama` counts in both). The genre filter applies to ratings and movies, not to
+the users chart or the sparsity page (the profile does not keep ratings per user and genre).
+The sidebar shows the DVC version of the data on screen.
+
+### Update the profile (only when the data or the thresholds change)
+
+Needs the raw MovieLens 32M in `data/raw/` (download it from
+<https://files.grouplens.org/datasets/movielens/ml-32m.zip> and unzip; checksums in `data/raw/checksums.txt`).
+
+```bash
+python -m src.data.profiling --dvc        # builds data/profile/ (~1 min) and runs `dvc add data/profile`
+git add data/profile.dvc && git commit -m "Update data profile"
+dvc push && git push
+```
+
+Settings in `params.yaml` → `data`: `profile_dir` (where the profile is saved) and `profile_thresholds`
+(the values of k offered in the filter; k = 1 and `min_ratings` are always added).
 
 ---
 

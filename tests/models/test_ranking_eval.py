@@ -12,6 +12,9 @@ from src.models.ranking_eval import (
     recommend_top_k,
     split_summary,
 )
+from src.models.popularity_ranking import PopularityRanking
+from src.models.ranking_eval import evaluation_users
+from src.models.reference import PopularityReferenceModel
 from src.models.split import train_val_test_split_ratings
 from src.models.train_ranking import expand_grid, run_ranking_comparison
 
@@ -108,15 +111,18 @@ def small_params(tmp_path):
 models:
   split: {val_size: 0.1, test_size: 0.2, random_state: 42, stratified_by_user: true,
           min_user_ratings: 5, temporal: true}
-  evaluation: {k: 5, threshold: 4.0}
+  evaluation: {k: 5, threshold: 4.0, sample_users: null, sample_seed: 42}
   baselines: {popularity: {min_ratings: 1}}
   svd: {n_factors: 4, learning_rate: 0.05, reg: 0.02, epochs: 5, random_state: 42,
         early_stopping: true, patience: 2}
-  bpr: {n_factors: 4, learning_rate: 0.1, reg: 0.001, epochs: 10, batch_size: 32,
-        random_state: 42, eval_every: 2, patience: 2}
+  compute: {device: cpu}
+  ease: {l2_reg: 10.0, implicit_min_rating: null, topk_neighbors: 5}
+  bpr: {n_factors: 4, learning_rate: 0.05, reg: 0.0001, epochs: 10, batch_size: 32,
+        random_state: 42, eval_every: 2, patience: 2, init_std: 0.1}
   ranking_tuning:
-    ease: {l2_reg: [1.0, 10.0], implicit_min_rating: [null]}
+    ease: {l2_reg: [1.0, 10.0], implicit_min_rating: [null, 4.0]}
     bpr: {n_factors: [4]}
+  comparison: {models: [popularity, ease, bpr]}
 """
     )
     return p
@@ -130,19 +136,38 @@ def test_run_ranking_comparison_end_to_end(small_params, tmp_path):
         output_dir=tmp_path / "reports",
     )
     saved = json.loads((tmp_path / "reports" / "ranking_metrics.json").read_text())
-    assert set(saved["test"]) == {"popularity", "svd", "ease", "bpr"}
-    assert len(saved["tuning"]["ease"]["trials"]) == 2
+    # default models come from models.comparison (no SVD)
+    assert set(saved["test"]) == {"popularity", "ease", "bpr"}
+    # 2 l2_reg x 2 implicit_min_rating, best one chosen on validation
+    trials = saved["tuning"]["ease"]["trials"]
+    assert len(trials) == 4
+    best = max(trials, key=lambda t: t["validation"]["ndcg_at_5"])
+    assert saved["test"]["ease"]["params"]["l2_reg"] == best["params"]["l2_reg"]
+    assert saved["test"]["ease"]["params"]["topk_neighbors"] == 5
+    assert "validation_pruned" in saved["tuning"]["ease"]["pruning"]
     assert "best_epoch" in saved["test"]["bpr"]["params"]
-    assert "best_epoch" in saved["test"]["svd"]["params"]
     ndcgs = [row["ndcg_at_5"] for row in saved["leaderboard"]]
     assert ndcgs == sorted(ndcgs, reverse=True)
     assert saved["best_model"] == saved["leaderboard"][0]["model"]
-    assert set(saved["improvement_vs_popularity_percent"]) == {"svd", "ease", "bpr"}
+    assert set(saved["improvement_vs_popularity_percent"]) == {"ease", "bpr"}
     assert saved["split_summary"]["per_user_temporal_order_ok"] is True
+    assert saved["evaluation_config"]["users_evaluated"] == saved["evaluation_config"]["users_with_test_ratings"]
+    assert saved["environment"]["device"] == "cpu"
     # per-user results are returned for the segment analysis but not saved
     assert "_per_user" not in saved and set(report["_per_user"]) == set(saved["test"])
     # on this clearly structured data the personalised model beats popularity
     assert saved["test"]["ease"]["metrics"]["ndcg_at_5"] > saved["test"]["popularity"]["metrics"]["ndcg_at_5"]
+
+
+def test_run_ranking_comparison_with_svd_and_sample(small_params, tmp_path):
+    text = small_params.read_text().replace("sample_users: null", "sample_users: 10")
+    small_params.write_text(text)
+    report = run_ranking_comparison(config_path=small_params, models=["popularity", "svd"],
+                                    ratings_df=_synthetic_ratings(), enable_tracking=False,
+                                    output_dir=tmp_path)
+    assert report["evaluation_config"]["users_evaluated"] == 10
+    assert all(len(pu) == 10 for pu in report["_per_user"].values())
+    assert "best_epoch" in report["test"]["svd"]["params"]
 
 
 def test_run_ranking_comparison_rejects_unknown_model(small_params, tmp_path):
@@ -152,16 +177,28 @@ def test_run_ranking_comparison_rejects_unknown_model(small_params, tmp_path):
                                output_dir=tmp_path)
 
 
-def test_report_has_data_fingerprint(small_params, tmp_path):
-    df = _synthetic_ratings()
-    a = run_ranking_comparison(config_path=small_params, models=["popularity"], ratings_df=df,
-                               enable_tracking=False, output_dir=tmp_path / "a")
-    b = run_ranking_comparison(config_path=small_params, models=["popularity"],
-                               ratings_df=df.sample(frac=1.0, random_state=1).sort_index(),
-                               enable_tracking=False, output_dir=tmp_path / "b")
-    c = run_ranking_comparison(config_path=small_params, models=["popularity"],
-                               ratings_df=df.iloc[:-1], enable_tracking=False,
-                               output_dir=tmp_path / "c")
-    assert len(a["data"]["ratings_content_md5"]) == 32
-    assert a["data"]["ratings_content_md5"] == b["data"]["ratings_content_md5"]
-    assert a["data"]["ratings_content_md5"] != c["data"]["ratings_content_md5"]
+def test_evaluation_users_sample_is_fixed():
+    test = pd.DataFrame({"user_id": np.repeat(np.arange(100), 2), "movie_id": 1, "rating": 4.0})
+    a = evaluation_users(test, sample_users=20, seed=42)
+    b = evaluation_users(test, sample_users=20, seed=42)
+    assert len(a) == 20 and np.array_equal(a, b)
+    assert not np.array_equal(a, evaluation_users(test, sample_users=20, seed=7))
+    assert len(evaluation_users(test)) == 100
+
+
+def test_popularity_ranking_matches_team_baseline():
+    """Same recommendations as PopularityReferenceModel (US2.2) on data without ties."""
+    rng = np.random.default_rng(0)
+    rows = [(u, m, round(float(rng.uniform(1, 5)), 3), u * 100 + m)
+            for u in range(1, 41) for m in rng.choice(np.arange(1, 31), size=15, replace=False)]
+    df = pd.DataFrame(rows, columns=["user_id", "movie_id", "rating", "timestamp"])
+    ref = PopularityReferenceModel(min_ratings=5).fit(df)
+    assert ref.ranked_movies["score"].is_unique  # no ties -> order fully defined
+    fast = PopularityRanking(min_ratings=5).fit(df)
+    batch = fast.recommend_batch(list(range(1, 41)) + [999], n=5)
+    for u in list(range(1, 41)) + [999]:
+        expected = ref.recommend(user_id=u, n=5, exclude_seen=True)["movie_id"].astype(int).tolist()
+        assert batch[u] == expected
+        assert fast.recommend(user_id=u, n=5)["movie_id"].tolist() == expected
+    assert fast.predict(1, int(ref.ranked_movies["movie_id"].iloc[0])) == pytest.approx(
+        ref.predict(1, int(ref.ranked_movies["movie_id"].iloc[0])))

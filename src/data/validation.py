@@ -5,6 +5,7 @@ Implements automated quality checks at the entry point of the data pipeline:
 - Rating range validation (0.5 - 5.0, configurable).
 - Duplicate user-movie rating detection.
 - Referential integrity checks (orphan movie and user IDs).
+- count_quality_issues: the same rules as counts, for the analyst dashboard.
 
 If any check fails, a DataValidationError is raised with a detailed message
 explaining the problem, stopping the pipeline immediately
@@ -15,6 +16,14 @@ from pathlib import Path
 import sys
 from typing import Any, Dict, List, Optional
 import pandas as pd
+
+
+# Valid rating scale of MovieLens: 0.5 to 5.0 stars, in half-star steps.
+# Shared by the blocking checks below and by count_quality_issues (dashboard),
+# so both always apply the same rule.
+MIN_RATING = 0.5
+MAX_RATING = 5.0
+RATING_STEP = 0.5
 
 
 class DataValidationError(ValueError):
@@ -52,8 +61,8 @@ def check_missing_values(df: pd.DataFrame, table_name: str, cols: Optional[List[
 
 def check_rating_range(
     ratings_df: pd.DataFrame,
-    min_rating: float = 0.5,
-    max_rating: float = 5.0,
+    min_rating: float = MIN_RATING,
+    max_rating: float = MAX_RATING,
     rating_col: Optional[str] = None,
 ) -> List[str]:
     """Verify that all ratings fall within [min_rating, max_rating]."""
@@ -150,8 +159,8 @@ def validate_raw_data(
     ratings_df: pd.DataFrame,
     movies_df: pd.DataFrame,
     users_df: Optional[pd.DataFrame] = None,
-    min_rating: float = 0.5,
-    max_rating: float = 5.0,
+    min_rating: float = MIN_RATING,
+    max_rating: float = MAX_RATING,
 ) -> Dict[str, Any]:
     """Execute all basic data validation checks at the start of the pipeline.
 
@@ -166,7 +175,7 @@ def validate_raw_data(
         Summary report dictionary with check results if all checks pass.
 
     Raises:
-        DataValidationError: If any quality check fails, stopping the pipeline (AC2).
+        DataValidationError: If any quality check fails, stopping the pipeline.
     """
     errors: List[str] = []
 
@@ -216,6 +225,100 @@ def validate_raw_data(
             "orphan_ids",
         ],
     }
+
+
+def count_quality_issues(
+    ratings_df: pd.DataFrame,
+    movies_df: pd.DataFrame,
+    min_rating: float = MIN_RATING,
+    max_rating: float = MAX_RATING,
+) -> pd.DataFrame:
+    """Count data quality problems per table, without stopping anything.
+
+    The checks above stop the cleaning pipeline at the first problem. The
+    dashboard needs something else: HOW MANY problems each table has, also when
+    there are none, and also when the data is bad. This function counts them
+    with the same rules.
+
+    Returns one row per check with the columns:
+        table      -> "ratings" or "movies"
+        category   -> "missing", "duplicates" or "invalid"
+        check      -> short description of the rule
+        column     -> column(s) the rule looks at
+        n_problems -> how many problems were found
+        n_rows     -> rows in the table
+        blocking   -> True if `validate_raw_data` stops the pipeline for it
+    """
+    rows: List[Dict[str, Any]] = []
+
+    def add(table: str, category: str, check: str, column: str, n: int, n_rows: int, blocking: bool) -> None:
+        rows.append(
+            {
+                "table": table,
+                "category": category,
+                "check": check,
+                "column": column,
+                "n_problems": int(n),
+                "n_rows": int(n_rows),
+                "blocking": blocking,
+            }
+        )
+
+    n_ratings, n_movies = len(ratings_df), len(movies_df)
+    u_col = _resolve_col(ratings_df, ["userId", "user_id", "UserId", "user"])
+    m_col = _resolve_col(ratings_df, ["movieId", "movie_id", "MovieId", "movie"])
+    r_col = _resolve_col(ratings_df, ["rating", "Rating", "score"])
+    mm_col = _resolve_col(movies_df, ["movieId", "movie_id", "MovieId", "movie", "id"])
+
+    # 1. Missing values, column by column (same as check_missing_values)
+    for table, df, n_rows in (("ratings", ratings_df, n_ratings), ("movies", movies_df, n_movies)):
+        for col in df.columns:
+            add(table, "missing", "Missing values", col, df[col].isna().sum(), n_rows, True)
+
+    # 2. Duplicates
+    add(
+        "ratings", "duplicates", "Same user rated the same movie twice", f"{u_col} + {m_col}",
+        ratings_df.duplicated(subset=[u_col, m_col]).sum(), n_ratings, True,
+    )
+    add(
+        "movies", "duplicates", "Repeated movie id in the catalogue", mm_col,
+        movies_df[mm_col].duplicated().sum(), n_movies, False,
+    )
+
+    # 3. Invalid values
+    numeric = pd.to_numeric(ratings_df[r_col], errors="coerce")
+    non_numeric = int(numeric.isna().sum() - ratings_df[r_col].isna().sum())
+    add("ratings", "invalid", "Rating is not a number", r_col, non_numeric, n_ratings, True)
+    valid = numeric.dropna()
+    add(
+        "ratings", "invalid", f"Rating outside [{min_rating}, {max_rating}]", r_col,
+        ((valid < min_rating) | (valid > max_rating)).sum(), n_ratings, True,
+    )
+    add(
+        "ratings", "invalid", f"Rating not in steps of {RATING_STEP}", r_col,
+        ((valid / RATING_STEP) % 1 != 0).sum(), n_ratings, False,
+    )
+    catalogue = set(movies_df[mm_col].dropna().unique())
+    orphans = set(ratings_df[m_col].dropna().unique()) - catalogue
+    add("movies", "invalid", "Rated movie missing from the catalogue", mm_col, len(orphans), n_movies, True)
+
+    return pd.DataFrame(rows)
+
+
+def quality_summary(issues: pd.DataFrame) -> pd.DataFrame:
+    """One row per table: rows, missing values, duplicates and invalid values."""
+    totals = issues.pivot_table(
+        index="table", columns="category", values="n_problems", aggfunc="sum", fill_value=0
+    )
+    for category in ("missing", "duplicates", "invalid"):
+        if category not in totals.columns:
+            totals[category] = 0
+    rows = issues.groupby("table")["n_rows"].first()
+    out = totals[["missing", "duplicates", "invalid"]].assign(rows=rows)
+    out = out[["rows", "missing", "duplicates", "invalid"]].reset_index()
+    out.columns.name = None
+    order = {"ratings": 0, "movies": 1}
+    return out.sort_values("table", key=lambda s: s.map(order)).reset_index(drop=True)
 
 
 def main() -> None:

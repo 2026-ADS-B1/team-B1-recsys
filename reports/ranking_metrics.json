@@ -3,7 +3,9 @@
     "source": "clean ratings (US1.3, data/processed)",
     "ratings": 998539,
     "users": 6040,
-    "movies": 3260
+    "movies": 3260,
+    "cleaning_min_ratings": 10,
+    "ratings_content_md5": "6e03be41fb386a58e24d69188ad585bc"
   },
   "split_config": {
     "val_size": 0.1,
@@ -54,7 +56,7 @@
             "ndcg_at_10": 0.0296,
             "n_users": 6040
           },
-          "train_seconds": 18.6
+          "train_seconds": 18.0
         }
       ],
       "best_params": {
@@ -80,7 +82,7 @@
             "ndcg_at_10": 0.0303,
             "n_users": 6040
           },
-          "train_seconds": 475.8
+          "train_seconds": 448.7
         }
       ],
       "best_params": {
@@ -107,7 +109,7 @@
             "ndcg_at_10": 0.0713,
             "n_users": 6040
           },
-          "train_seconds": 10.2
+          "train_seconds": 4.5
         },
         {
           "params": {
@@ -120,7 +122,7 @@
             "ndcg_at_10": 0.088,
             "n_users": 6040
           },
-          "train_seconds": 8.6
+          "train_seconds": 3.7
         },
         {
           "params": {
@@ -133,7 +135,7 @@
             "ndcg_at_10": 0.0755,
             "n_users": 6040
           },
-          "train_seconds": 9.7
+          "train_seconds": 4.6
         },
         {
           "params": {
@@ -146,7 +148,7 @@
             "ndcg_at_10": 0.0934,
             "n_users": 6040
           },
-          "train_seconds": 8.6
+          "train_seconds": 3.7
         },
         {
           "params": {
@@ -159,7 +161,7 @@
             "ndcg_at_10": 0.0768,
             "n_users": 6040
           },
-          "train_seconds": 8.2
+          "train_seconds": 4.5
         },
         {
           "params": {
@@ -172,7 +174,7 @@
             "ndcg_at_10": 0.0937,
             "n_users": 6040
           },
-          "train_seconds": 12.3
+          "train_seconds": 3.7
         },
         {
           "params": {
@@ -185,7 +187,7 @@
             "ndcg_at_10": 0.0774,
             "n_users": 6040
           },
-          "train_seconds": 11.9
+          "train_seconds": 4.5
         },
         {
           "params": {
@@ -198,7 +200,7 @@
             "ndcg_at_10": 0.0934,
             "n_users": 6040
           },
-          "train_seconds": 8.9
+          "train_seconds": 3.7
         },
         {
           "params": {
@@ -211,7 +213,7 @@
             "ndcg_at_10": 0.0786,
             "n_users": 6040
           },
-          "train_seconds": 14.0
+          "train_seconds": 4.5
         },
         {
           "params": {
@@ -224,7 +226,7 @@
             "ndcg_at_10": 0.0907,
             "n_users": 6040
           },
-          "train_seconds": 10.4
+          "train_seconds": 3.8
         }
       ],
       "best_params": {
@@ -253,7 +255,7 @@
             "ndcg_at_10": 0.0714,
             "n_users": 6040
           },
-          "train_seconds": 123.7
+          "train_seconds": 107.3
         },
         {
           "params": {
@@ -274,7 +276,7 @@
             "ndcg_at_10": 0.0736,
             "n_users": 6040
           },
-          "train_seconds": 468.3
+          "train_seconds": 467.3
         }
       ],
       "best_params": {
@@ -596,5 +598,10 @@
       }
     }
   },
-  "tracking_runs": {}
+  "tracking_runs": {
+    "popularity": "9931acf21e284099a66a98cd37b56513",
+    "svd": "738b908dd7134312b5d5def8cff8e1e7",
+    "ease": "538b4dde33e04000819ea638465da076",
+    "bpr": "9369bc78122c4734818850a33a4e2f3e"
+  }
 }

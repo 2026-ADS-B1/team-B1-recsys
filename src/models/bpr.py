@@ -123,8 +123,11 @@ class BPRRecommender(RankingRecommenderModel):
         The early-stopping score is `val_callback(model)` if given (higher = better),
         otherwise NDCG@K on `val_df`. Without either, it trains for all `epochs`.
         """
-        self.X = self.build_matrix(train_df)
-        self._fit_matrix(self.X, val_df=val_df, val_callback=val_callback)
+        X = self.build_matrix(train_df)
+        self._fit_matrix(X, val_df=val_df, val_callback=val_callback)
+        # Scoring only needs P, Q, b and the seen movies: not keeping X makes the model
+        # ~120 MB smaller with MovieLens 32M (what is uploaded to MLflow).
+        self.X = None
         return self
 
     def _fit_matrix(

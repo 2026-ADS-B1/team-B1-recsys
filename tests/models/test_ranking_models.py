@@ -228,3 +228,14 @@ def test_load_clean_ratings_and_info(tmp_path):
     info = clean_data_info(processed_dir=tmp_path)
     assert info["ratings_parquet_md5"] == file_md5(tmp_path / "ratings.parquet")
     assert info["clean_ratings"] == 2
+
+
+def test_bpr_does_not_keep_the_interaction_matrix(two_taste_df):
+    m = _bpr(epochs=3).fit(two_taste_df)
+    assert m.X is None and m._seen is not None
+    assert len(m.recommend_batch([2], n=3)[2]) == 3
+
+
+def test_unfitted_model_raises():
+    with pytest.raises(RuntimeError):
+        _bpr().recommend_batch([1], n=3)

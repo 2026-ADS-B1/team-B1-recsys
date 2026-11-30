@@ -164,7 +164,9 @@ class RankingRecommenderModel(BaseRecommenderModel):
 
     # ---------------------------------------------------------------- scoring
     def _check_fitted(self) -> None:
-        if self.X is None:
+        # `_seen` exists after every fit; X may be dropped by models that do not need
+        # it for scoring (BPR), so it is not used as the "fitted" signal.
+        if self._seen is None:
             raise RuntimeError("Model must be fitted before scoring")
 
     def _scores_for(self, user_ids: Iterable[int]) -> np.ndarray:

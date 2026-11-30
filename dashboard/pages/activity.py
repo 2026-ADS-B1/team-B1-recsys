@@ -6,7 +6,7 @@ import streamlit as st
 
 from src.data.profiling import activity_histogram
 
-MAIN_COLOR = "#1D9E75"
+MAIN_COLOR = "#457A6A"
 
 
 def histogram_chart(hist: pd.DataFrame, x_title: str, y_title: str) -> alt.Chart:

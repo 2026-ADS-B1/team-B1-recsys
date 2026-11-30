@@ -16,6 +16,8 @@ Each page lives in `dashboard/pages/` and reads the profile from
       Ratings    -> how many ratings for each value               (task 1, AC1)
       Activity   -> ratings per user and per movie                (task 1, AC1)
       Sparsity   -> sparsity before and after the threshold       (task 1, AC1)
+    Data
+      Quality    -> missing, duplicated and invalid values per table (task 2, AC2)
 """
 
 from pathlib import Path
@@ -59,8 +61,8 @@ try:
 except FileNotFoundError:
     st.title("MovieLens data dashboard")
     st.error(
-        f"There is no data profile in `{folder.relative_to(REPO_ROOT)}` yet.\n\n"
-        "Create it from the repository root with:\n\n"
+        f"The data profile in `{folder.relative_to(REPO_ROOT)}` is missing or out of date.\n\n"
+        "Create it again from the repository root with:\n\n"
         "```bash\npython -m src.data.profiling\n```"
     )
     st.stop()
@@ -78,6 +80,9 @@ pages = {
         st.Page(PAGES_DIR / "activity.py", title="Activity", icon=":material/group:"),
         st.Page(PAGES_DIR / "sparsity.py", title="Sparsity", icon=":material/grid_on:"),
     ],
+    "Data": [
+        st.Page(PAGES_DIR / "quality.py", title="Quality", icon=":material/verified:"),
+    ],
 }
 navigation = st.navigation(pages)
 
@@ -89,5 +94,9 @@ with st.sidebar:
         f"Cleaning threshold: k = {summary['min_ratings']}"
     )
     st.caption("Data changed? Run `python -m src.data.profiling` again.")
+    st.markdown(
+        "<div style='text-align: right; font-size: 0.8rem; opacity: 0.5;'>☾</div>",
+        unsafe_allow_html=True,
+    )
 
 navigation.run()

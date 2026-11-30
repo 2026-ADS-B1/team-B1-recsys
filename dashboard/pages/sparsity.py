@@ -3,7 +3,7 @@
 import altair as alt
 import streamlit as st
 
-MAIN_COLOR = "#1D9E75"
+MAIN_COLOR = "#457A6A"
 MUTED_COLOR = "#B4B2A9"
 
 profile = st.session_state["profile"]
@@ -14,7 +14,7 @@ before, after = grid.loc[1], grid.loc[k]
 
 st.title("Sparsity")
 st.write(
-    f"The cleaning pipeline (US1.3) keeps users and movies with at least **{k}** ratings "
+    f"The cleaning pipeline keeps users and movies with at least **{k}** ratings "
     "(`data.min_ratings` in `params.yaml`). Arrows compare with the data before the threshold (k = 1)."
 )
 

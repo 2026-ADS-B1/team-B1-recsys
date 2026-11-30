@@ -5,7 +5,7 @@ import streamlit as st
 
 from src.data.profiling import rating_value_counts
 
-MAIN_COLOR = "#1D9E75"
+MAIN_COLOR = "#457A6A"
 
 profile = st.session_state["profile"]
 summary = profile["summary"]

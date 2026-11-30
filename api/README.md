@@ -150,12 +150,24 @@ Answer:
   "user_id": 1,
   "genre": "Comedy",
   "mood": null,
-  "source": "popularity-baseline",
+  "source": "recommender@champion v3",
+  "model_name": "recommender",
+  "model_version": "3",
   "recommendations": [
-    {"rank": 1, "movie_id": 1, "title": "Toy Story (1995)", "genres": ["Animation", "Children's", "Comedy"], "score": 4.12}
+    {
+      "rank": 1,
+      "movie_id": 1,
+      "title": "Toy Story (1995)",
+      "genres": ["Animation", "Children's", "Comedy"],
+      "score": 4.12,
+      "source": "personal"
+    }
   ]
 }
 ```
+
+- `model_name` and `model_version`: name and version of the model currently loaded (from `model_info`).
+- `recommendations[i].source`: `"personal"` when ranked by the personalized MLflow model for a known user, or `"popular"` when served from the popularity fallback (guest/new user or baseline model).
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
 lists the valid ones), a genre and a mood sent together, or an invalid request.

@@ -205,9 +205,14 @@ class RecommenderService:
             # Score every candidate, then take top-n
             scored = self._score_for_user(user_id, filtered)
             picked = scored[:n]
+            rec_source = "personal"
         else:
             # --- Popularity fallback: baseline or guest/new user ---
             # filtered is already sorted by popularity score
             picked = filtered[:n]
+            rec_source = "popular"
 
-        return [{"rank": i + 1, **item} for i, item in enumerate(picked)]
+        return [
+            {"rank": i + 1, **item, "source": rec_source}
+            for i, item in enumerate(picked)
+        ]

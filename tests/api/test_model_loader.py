@@ -217,6 +217,41 @@ def test_the_answer_says_which_model_was_used(monkeypatch, ratings, movies):
     with TestClient(create_app(service)) as client:
         body = client.post("/recommend", json={"user_id": 1}).json()
     assert body["source"] == "recommender@champion v4"
+    assert body["model_name"] == "recommender"
+    assert body["model_version"] == "4"
+
+
+def test_known_user_gets_personal_source_with_mlflow(monkeypatch, ratings, movies):
+    install_fake_mlflow(monkeypatch, version="4")
+    monkeypatch.setenv("MODEL_SOURCE", "mlflow")
+    service = RecommenderService(ratings, movies, min_ratings=3)
+    with TestClient(create_app(service)) as client:
+        body = client.post("/recommend", json={"user_id": 1}).json()
+    assert body["recommendations"]
+    assert all(m["source"] == "personal" for m in body["recommendations"])
+
+
+def test_guest_gets_popular_source_even_with_mlflow(monkeypatch, ratings, movies):
+    install_fake_mlflow(monkeypatch, version="4")
+    monkeypatch.setenv("MODEL_SOURCE", "mlflow")
+    service = RecommenderService(ratings, movies, min_ratings=3)
+    with TestClient(create_app(service)) as client:
+        body = client.post("/recommend", json={}).json()
+    assert body["model_name"] == "recommender"
+    assert body["model_version"] == "4"
+    assert body["recommendations"]
+    assert all(m["source"] == "popular" for m in body["recommendations"])
+
+
+def test_baseline_gets_popular_source_and_local_version(monkeypatch, ratings, movies):
+    monkeypatch.delenv("MODEL_SOURCE", raising=False)
+    service = RecommenderService(ratings, movies, min_ratings=3)
+    with TestClient(create_app(service)) as client:
+        body = client.post("/recommend", json={"user_id": 1}).json()
+    assert body["model_name"] == "popularity-baseline"
+    assert body["model_version"] == "local"
+    assert body["recommendations"]
+    assert all(m["source"] == "popular" for m in body["recommendations"])
 
 
 def test_unknown_source_gives_a_clear_error(monkeypatch, ratings, movies):

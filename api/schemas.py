@@ -1,5 +1,7 @@
 """Request and response formats of the recommendation service (US6.1 / US6.2)."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -29,7 +31,10 @@ class MovieOut(BaseModel):
     movie_id: int
     title: str
     genres: list[str]
-    score: float = Field(description="Popularity score: higher means more recommended.")
+    score: float = Field(description="Recommendation score: higher means more recommended.")
+    source: Literal["personal", "popular"] = Field(
+        description="Whether this recommendation comes from the personalized model ('personal') or the popularity fallback ('popular')."
+    )
 
 
 class RecommendResponse(BaseModel):
@@ -39,6 +44,8 @@ class RecommendResponse(BaseModel):
     genre: str | None
     mood: str | None = None
     source: str = Field(description="Which model produced the list.")
+    model_name: str = Field(description="Name of the model in use.")
+    model_version: str = Field(description="Version of the model in use.")
     recommendations: list[MovieOut]
 
 
@@ -65,7 +72,10 @@ REQUEST_EXAMPLES = {
 EXAMPLE_RESPONSE = {
     "user_id": 1,
     "genre": None,
-    "source": "popularity-baseline",
+    "mood": None,
+    "source": "recommender@champion v3",
+    "model_name": "recommender",
+    "model_version": "3",
     "recommendations": [
         {
             "rank": 1,
@@ -73,6 +83,7 @@ EXAMPLE_RESPONSE = {
             "title": "Shawshank Redemption, The (1994)",
             "genres": ["Drama"],
             "score": 4.52,
+            "source": "personal",
         },
         {
             "rank": 2,
@@ -80,6 +91,7 @@ EXAMPLE_RESPONSE = {
             "title": "Godfather, The (1972)",
             "genres": ["Action", "Crime", "Drama"],
             "score": 4.50,
+            "source": "personal",
         },
         {
             "rank": 3,
@@ -87,6 +99,7 @@ EXAMPLE_RESPONSE = {
             "title": "Usual Suspects, The (1995)",
             "genres": ["Crime", "Thriller"],
             "score": 4.49,
+            "source": "personal",
         },
         {
             "rank": 4,
@@ -94,6 +107,7 @@ EXAMPLE_RESPONSE = {
             "title": "Schindler's List (1993)",
             "genres": ["Drama", "War"],
             "score": 4.48,
+            "source": "personal",
         },
         {
             "rank": 5,
@@ -101,6 +115,7 @@ EXAMPLE_RESPONSE = {
             "title": "Raiders of the Lost Ark (1981)",
             "genres": ["Action", "Adventure"],
             "score": 4.46,
+            "source": "personal",
         },
     ],
 }

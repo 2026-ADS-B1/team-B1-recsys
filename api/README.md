@@ -65,9 +65,59 @@ Example with MLflow (needs `pip install mlflow` and a registered model):
 MODEL_SOURCE=mlflow MLFLOW_TRACKING_URI=http://localhost:5000 uvicorn api.main:app
 ```
 
-Model contract for MLflow (to agree with US4.1): a pyfunc model that receives a
-DataFrame with a `movie_id` column and returns one score per row. Only movies with
-at least `min_ratings` ratings are scored.
+## Model contract
+
+> **Agreed name:** `recommender@champion` (registered model `recommender`, alias `champion`).
+> Used by US2.2 (training), US4.1/US4.2 (UI) and this task (E6 serving).
+
+The MLflow model must satisfy this interface:
+
+| | Specification |
+|---|---|
+| **Input** | `pandas.DataFrame` with columns **`user_id`** (int) and **`movie_id`** (int), one row per candidate pair |
+| **Output** | One numeric score per input row — a `list`, `numpy.ndarray`, `pd.Series`, or `pd.DataFrame` with a `"score"` column. Higher = more recommended. |
+
+### How the service uses the model
+
+```
+POST /recommend  user_id=42, genre="Comedy"
+       │
+       ▼
+  candidate movies
+  (≥ min_ratings ratings, Comedy genre, NOT already rated by user 42)
+       │
+       ▼  for a *known* user + MLflow model
+  model.predict(DataFrame([user_id=42, movie_id=…], …))
+       │
+       ▼
+  scored + sorted → top-n returned
+```
+
+| Situation | Scoring |
+|---|---|
+| Known user (`user_id` in the data) + MLflow model | Candidates scored at request time by calling `model.predict(pairs_df)` |
+| Guest / new user (no `user_id` or not in data) | Popularity fallback: pre-computed `ranked_movies` list |
+| Baseline source (`MODEL_SOURCE=baseline`) | Popularity fallback for every request (no personalization) |
+
+The popularity fallback (`ranked_movies`) is always pre-computed at startup from
+`compute_movie_stats`, so a guest always gets a valid answer regardless of which
+model is loaded.
+
+### Registering a compatible model
+
+The model must be a **pyfunc** logged with an input example that includes both
+`user_id` and `movie_id`:
+
+```python
+mlflow.pyfunc.log_model(
+    "model",
+    python_model=my_model,
+    input_example=pd.DataFrame({"user_id": [1, 1], "movie_id": [100, 200]}),
+)
+mlflow.register_model("runs:/<run_id>/model", "recommender")
+# then set the champion alias in the MLflow UI or:
+# mlflow.MlflowClient().set_registered_model_alias("recommender", "champion", version)
+```
 
 ## Endpoints
 

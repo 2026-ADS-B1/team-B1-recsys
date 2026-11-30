@@ -4,7 +4,8 @@
 # final models to the team MLflow (DagsHub).
 #
 #   mkdir -p logs/slurm
-#   sbatch scripts/slurm/train_ranking.sbatch                  # models of params.yaml
+#   sbatch scripts/slurm/train_ranking.sbatch                  # models of params.yaml (A40)
+#   sbatch -p ialab-low --gres=gpu:titan_rtx:1 scripts/slurm/train_ranking.sbatch   # other GPU
 #   sbatch scripts/slurm/train_ranking.sbatch --no-tracking    # without MLflow
 #
 # Needs: data/processed from `dvc pull data/processed.dvc`, the project venv in .venv
@@ -13,9 +14,9 @@
 # runs: every run records the Git commit and whether the code had local changes.
 #SBATCH --job-name=us22-ranking
 #SBATCH --comment="US2.2 recommender (Agile Data Science): train and evaluate ranking models (EASE, BPR-MF, popularity) on MovieLens 32M with a temporal split"
-#SBATCH --partition=ialab-low
+#SBATCH --partition=ialab-high
 #SBATCH --qos=regular
-#SBATCH --gres=gpu:titan_rtx:1
+#SBATCH --gres=gpu:a40:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
 #SBATCH --time=1-00:00:00

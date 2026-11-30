@@ -94,19 +94,23 @@ models:
     device: auto
 
   # EASE (Steck 2019): closed-form item-item model, one hyperparameter (l2_reg).
-  # topk_neighbors: keep the K strongest neighbours of each movie (model of a few dozen
-  # MB instead of 4 GB for 32k movies); null = dense.
+  # topk_neighbors: keep the K strongest neighbours of each movie (~300 MB model with
+  # the user histories instead of ~4 GB for 32k movies); null = dense.
+  # Best on validation with 32M (SLURM job 42778): l2_reg 1000, liked only -> NDCG@10
+  # 0.1084 dense / 0.1045 pruned; test 0.1055. 1000 is the lowest value of the grid.
   ease:
-    l2_reg: 5000.0
+    l2_reg: 1000.0
     implicit_min_rating: 4.0
     topk_neighbors: 200
 
   # BPR-MF (Rendle 2009) in PyTorch, reproducible (seeded, deterministic mode).
   # Adam optimiser; early stopping on validation NDCG@10 every `eval_every` epochs.
+  # Best on validation with 32M (job 42778): 128 factors, reg 1e-5 -> NDCG@10 0.0874
+  # at epoch 60 (the limit, still improving); test 0.0875.
   bpr:
     n_factors: 128
     learning_rate: 0.001
-    reg: 0.0001
+    reg: 0.00001
     epochs: 60
     batch_size: 16384
     random_state: 42

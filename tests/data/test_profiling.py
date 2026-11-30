@@ -133,8 +133,9 @@ def test_activity_histogram_empty():
 
 def test_build_profile(ratings, movies):
     tables, summary = build_profile(ratings, movies, thresholds=[2], min_ratings=2)
-    assert set(tables) == {"movie_rating_counts", "user_activity", "movie_activity", "threshold_grid"}
+    assert set(tables) == {"movie_rating_counts", "user_activity", "movie_activity", "threshold_grid", "quality"}
     assert summary["n_ratings"] == 6
+    assert summary["quality_status"] == "PASSED"
     assert summary["n_movies_catalog"] == 4
     assert summary["thresholds"] == [1, 2]  # k=1 (before) is always included
 
@@ -166,9 +167,16 @@ def test_missing_raw_data_stops_with_a_clear_message(tmp_path: Path):
 def test_load_raw_ratings_renames_and_uses_small_types(tmp_path: Path):
     (tmp_path / "ratings.csv").write_text("userId,movieId,rating,timestamp\n1,10,4.5,100\n")
     df = load_raw_ratings(tmp_path)
-    assert list(df.columns) == ["user_id", "movie_id", "rating"]
-    assert str(df["user_id"].dtype) == "int32"
-    assert str(df["rating"].dtype) == "float32"
+    assert list(df.columns) == ["user_id", "movie_id", "rating", "timestamp"]
+    assert str(df["user_id"].dtype) == "Int32"
+    assert str(df["rating"].dtype) == "Float32"
+
+
+def test_load_raw_ratings_keeps_missing_values_instead_of_crashing(tmp_path: Path):
+    """The quality panel must be able to show missing values (AC2)."""
+    (tmp_path / "ratings.csv").write_text("userId,movieId,rating,timestamp\n1,10,,100\n2,10,4.0,101\n")
+    df = load_raw_ratings(tmp_path)
+    assert df["rating"].isna().sum() == 1
 
 
 def test_save_and_load_profile(ratings, movies, tmp_path: Path):
@@ -182,4 +190,21 @@ def test_save_and_load_profile(ratings, movies, tmp_path: Path):
 
 def test_load_profile_without_profile_explains_how_to_create_it(tmp_path: Path):
     with pytest.raises(FileNotFoundError, match="python -m src.data.profiling"):
+        load_profile(tmp_path)
+
+
+def test_build_profile_reports_quality_problems(ratings, movies):
+    """A rating outside 0.5-5.0 makes the profile FAILED, like the pipeline."""
+    bad = ratings.copy()
+    bad.loc[0, "rating"] = 9.0
+    tables, summary = build_profile(bad, movies, min_ratings=2)
+    assert summary["quality_status"] == "FAILED"
+    assert summary["quality_blocking_problems"] == 1
+    assert tables["quality"]["n_problems"].sum() == 1
+
+
+def test_load_profile_made_before_a_new_table_asks_to_rebuild_it(tmp_path: Path):
+    """A profile from an older version (e.g. without quality.parquet) gives a clear message."""
+    (tmp_path / "summary.json").write_text("{}")
+    with pytest.raises(FileNotFoundError, match="out of date"):
         load_profile(tmp_path)

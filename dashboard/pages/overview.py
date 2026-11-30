@@ -34,7 +34,7 @@ st.markdown(
 """
 )
 
-st.info(
+st.success(
     "Use the menu on the left: **Ratings** (values), **Activity** (per user and per movie) "
     "and **Sparsity** (before and after the threshold).",
     icon=":material/info:",

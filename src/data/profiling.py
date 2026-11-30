@@ -12,10 +12,14 @@ dashboard reads in a second:
         user_activity.parquet        -> how many ratings each user gave
         movie_activity.parquet       -> how many ratings each movie got (+ title, genres)
         threshold_grid.parquet       -> size and sparsity after each threshold k
+        quality.parquet              -> missing, duplicated and invalid values per table
         summary.json                 -> totals and when the profile was made
 
 AC1 (US1.5): ratings per value, per user and per movie, and the sparsity
 before and after the chosen threshold.
+AC2 (US1.5): missing values, duplicates and invalid values of each table,
+counted with the same rules as the pipeline checks (US1.3,
+`count_quality_issues`).
 
 The threshold filter is the same function the cleaning pipeline uses
 (US1.3, `filter_ratings_by_threshold`), so the numbers in the dashboard match
@@ -38,6 +42,7 @@ import pandas as pd
 import yaml
 
 from src.data.cleaning import filter_ratings_by_threshold
+from src.data.validation import count_quality_issues
 
 DEFAULT_PARAMS_PATH = "params.yaml"
 DEFAULT_RAW_DIR = "data/raw"
@@ -46,7 +51,7 @@ DEFAULT_MIN_RATINGS = 10
 DEFAULT_THRESHOLDS: Tuple[int, ...] = (1, 5, 10, 20, 50, 100)
 
 # Names of the tables saved in the profile folder.
-TABLES = ("movie_rating_counts", "user_activity", "movie_activity", "threshold_grid")
+TABLES = ("movie_rating_counts", "user_activity", "movie_activity", "threshold_grid", "quality")
 SUMMARY_FILE = "summary.json"
 
 
@@ -94,23 +99,26 @@ def load_profiling_settings(path: str | Path | None = None) -> ProfilingSettings
 # ---------------------------------------------------------------------------
 # Loading the raw data
 # ---------------------------------------------------------------------------
-def load_raw_ratings(raw_dir: str | Path) -> pd.DataFrame:
-    """Load `ratings.csv` with small types (32M rows fit in ~400 MB instead of >1 GB).
+# Small types (32M rows in ~650 MB instead of >1 GB). They are "nullable"
+# (capital letter): a missing value is kept as <NA> instead of crashing the
+# load, so the quality panel can count it (AC2).
+RATINGS_DTYPES = {"userId": "Int32", "movieId": "Int32", "rating": "Float32", "timestamp": "Int64"}
 
-    Returns the columns `user_id`, `movie_id`, `rating`. There is no silent
-    fallback to another dataset: if the file is missing, it stops with a clear
-    message, so we always know which data the dashboard shows.
+
+def load_raw_ratings(raw_dir: str | Path) -> pd.DataFrame:
+    """Load `ratings.csv` with small, nullable types.
+
+    Returns the columns `user_id`, `movie_id`, `rating` (and `timestamp` if
+    the file has it). There is no silent fallback to another dataset: if the
+    file is missing, it stops with a clear message, so we always know which
+    data the dashboard shows.
     """
     path = Path(raw_dir) / "ratings.csv"
     if not path.exists():
         raise FileNotFoundError(
             f"'{path}' not found. Get the raw data with `dvc pull` or set data.raw_dir in params.yaml."
         )
-    df = pd.read_csv(
-        path,
-        usecols=["userId", "movieId", "rating"],
-        dtype={"userId": "int32", "movieId": "int32", "rating": "float32"},
-    )
+    df = pd.read_csv(path, usecols=lambda c: c in RATINGS_DTYPES, dtype=RATINGS_DTYPES)
     return df.rename(columns={"userId": "user_id", "movieId": "movie_id"})
 
 
@@ -119,7 +127,7 @@ def load_raw_movies(raw_dir: str | Path) -> pd.DataFrame:
     path = Path(raw_dir) / "movies.csv"
     if not path.exists():
         raise FileNotFoundError(f"'{path}' not found. Get the raw data with `dvc pull`.")
-    df = pd.read_csv(path, dtype={"movieId": "int32"})
+    df = pd.read_csv(path, dtype={"movieId": "Int32"})
     return df.rename(columns={"movieId": "movie_id"})[["movie_id", "title", "genres"]]
 
 
@@ -269,7 +277,10 @@ def build_profile(
         "user_activity": user_activity(ratings),
         "movie_activity": movie_activity(mrc, movies),
         "threshold_grid": threshold_grid(ratings, set(thresholds) | {1, int(min_ratings)}),
+        "quality": count_quality_issues(ratings, movies),
     }
+    quality = tables["quality"]
+    n_blocking = int(quality.loc[quality["blocking"], "n_problems"].sum())
     n_ratings = int(len(ratings))
     n_users = int(ratings["user_id"].nunique())
     n_movies = int(ratings["movie_id"].nunique())
@@ -283,6 +294,10 @@ def build_profile(
         "mean_rating": round(float(ratings["rating"].mean()), 3),
         "min_ratings": int(min_ratings),
         "thresholds": sorted(int(k) for k in tables["threshold_grid"]["k"]),
+        # Same verdict as the pipeline: FAILED if any blocking check finds a problem
+        "quality_status": "PASSED" if n_blocking == 0 else "FAILED",
+        "quality_problems": int(quality["n_problems"].sum()),
+        "quality_blocking_problems": n_blocking,
         **sparsity_stats(n_ratings, n_users, n_movies),
     }
     return tables, summary
@@ -308,6 +323,12 @@ def load_profile(profile_dir: str | Path) -> Tuple[Dict[str, pd.DataFrame], Dict
     if not summary_path.exists():
         raise FileNotFoundError(
             f"No profile in '{folder}'. Create it with: python -m src.data.profiling"
+        )
+    missing = [name for name in TABLES if not (folder / f"{name}.parquet").exists()]
+    if missing:
+        raise FileNotFoundError(
+            f"The profile in '{folder}' is out of date (missing {missing}). "
+            "Create it again with: python -m src.data.profiling"
         )
     tables = {name: pd.read_parquet(folder / f"{name}.parquet") for name in TABLES}
     with open(summary_path, "r", encoding="utf-8") as f:
@@ -359,6 +380,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     )
     print(f"Sparsity before (k=1)    : {before['sparsity_pct']:.4f}%")
     print(f"Sparsity after  (k={settings.min_ratings:<3})  : {after['sparsity_pct']:.4f}%")
+    print(
+        f"Data quality             : {summary['quality_status']} "
+        f"({summary['quality_problems']:,} problems, {summary['quality_blocking_problems']:,} blocking)"
+    )
     print(f"Profile saved to         : {profile_dir}")
     print(f"Time                     : {time.perf_counter() - start:.0f} s")
     print("======================================================")

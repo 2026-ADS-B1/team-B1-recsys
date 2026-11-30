@@ -150,3 +150,18 @@ def test_run_ranking_comparison_rejects_unknown_model(small_params, tmp_path):
         run_ranking_comparison(config_path=small_params, models=["foo"],
                                ratings_df=_synthetic_ratings(), enable_tracking=False,
                                output_dir=tmp_path)
+
+
+def test_report_has_data_fingerprint(small_params, tmp_path):
+    df = _synthetic_ratings()
+    a = run_ranking_comparison(config_path=small_params, models=["popularity"], ratings_df=df,
+                               enable_tracking=False, output_dir=tmp_path / "a")
+    b = run_ranking_comparison(config_path=small_params, models=["popularity"],
+                               ratings_df=df.sample(frac=1.0, random_state=1).sort_index(),
+                               enable_tracking=False, output_dir=tmp_path / "b")
+    c = run_ranking_comparison(config_path=small_params, models=["popularity"],
+                               ratings_df=df.iloc[:-1], enable_tracking=False,
+                               output_dir=tmp_path / "c")
+    assert len(a["data"]["ratings_content_md5"]) == 32
+    assert a["data"]["ratings_content_md5"] == b["data"]["ratings_content_md5"]
+    assert a["data"]["ratings_content_md5"] != c["data"]["ratings_content_md5"]

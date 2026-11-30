@@ -24,6 +24,7 @@ reports/metrics.json, untouched).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import logging
@@ -178,9 +179,21 @@ def run_ranking_comparison(
     n_movies = int(df["movie_id"].nunique())
     logger.info("Split: train=%d val=%d test=%d", len(train), len(val), len(test))
 
+    data_info = {
+        "source": "clean ratings (US1.3, data/processed)",
+        "ratings": int(len(df)),
+        "users": int(df["user_id"].nunique()),
+        "movies": n_movies,
+        "cleaning_min_ratings": (cfg.get("data") or {}).get("min_ratings"),
+        # Fingerprint of the exact rows used (independent of the file format), so a
+        # run can be checked against the data even when DVC is not available.
+        "ratings_content_md5": hashlib.md5(
+            pd.util.hash_pandas_object(df[["user_id", "movie_id", "rating", "timestamp"]],
+                                       index=False).values.tobytes()
+        ).hexdigest(),
+    }
     report: Dict[str, Any] = {
-        "data": {"source": "clean ratings (US1.3, data/processed)", "ratings": int(len(df)),
-                 "users": int(df["user_id"].nunique()), "movies": n_movies},
+        "data": data_info,
         "split_config": split_cfg,
         "split_summary": split_summary(train, val, test),
         "evaluation_config": {"k": k, "threshold": threshold, "users": "all test users",
@@ -277,8 +290,11 @@ def _log_to_mlflow(final_models: Dict[str, Any], report: Dict[str, Any],
                 seed=int(params.get("random_state", split_cfg["random_state"])),
                 metrics=metrics,
                 example=test[["user_id", "movie_id"]].head(5),
-                tags={"user_story": "US2.2", "evaluation": "temporal-test-train+val"},
-                data_paths=["data/processed"],
+                tags={"user_story": "US2.2", "evaluation": "temporal-test-train+val",
+                      "data.clean_ratings_md5": report["data"]["ratings_content_md5"],
+                      "data.clean_ratings_rows": str(report["data"]["ratings"]),
+                      "data.cleaning_min_ratings": str(report["data"]["cleaning_min_ratings"])},
+                data_paths=["data/raw/ml-1m", "data/processed"],
             )
         except Exception as exc:
             logger.warning("MLflow logging failed for %s: %s (local report is kept)", name, exc)

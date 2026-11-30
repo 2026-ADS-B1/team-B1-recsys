@@ -2,7 +2,7 @@
 
 data:
   # Minimum number of ratings a user and a movie need for data cleaning / training.
-  # Threshold recommended by the EDA (k >= 10, see US1.1).
+  # Threshold recommended by the EDA (k >= 10, see notebooks/eda_ratings.ipynb).
   # Kept separate from serving.min_ratings.
   min_ratings: 10
 
@@ -11,11 +11,11 @@ data:
   processed_dir: "data/processed"
   report_path: "data/processed/cleaning_report.json"
 
-  # Analyst dashboard (US1.5): summary tables made by `python -m src.data.profiling`.
+  # Analyst dashboard: summary tables made by `python -m src.data.profiling`.
   # The dashboard reads these small files instead of the 32M raw ratings.
   profile_dir: "data/profile"
   # Thresholds k compared in the dashboard. k=1 (before) and min_ratings are always added.
-  profile_thresholds: [1, 5, 10, 20, 50, 100]
+  profile_thresholds: [1, 2, 3, 5, 10, 15, 20, 30, 50, 100]
 
 serving:
   # Minimum number of ratings a movie needs to be recommended.

@@ -1,4 +1,4 @@
-"""Unit tests for the dashboard data profile (US1.5 - Task 1).
+"""Unit tests for the data profile of the analyst dashboard.
 
 Tiny DataFrames where we know the answer, no real data needed.
 """
@@ -12,6 +12,10 @@ from src.data.cleaning import filter_ratings_by_threshold
 from src.data.profiling import (
     activity_histogram,
     build_profile,
+    filtered_view,
+    genre_list,
+    movie_ids_with_genres,
+    profile_by_threshold,
     load_profile,
     load_profiling_settings,
     load_raw_ratings,
@@ -98,7 +102,7 @@ def test_threshold_grid_k1_is_the_data_before_the_threshold(ratings):
 
 
 def test_threshold_grid_matches_the_cleaning_pipeline(ratings):
-    """The dashboard must show the same numbers as the clean data (US1.3)."""
+    """The dashboard must show the same numbers as the clean data."""
     _, stats = filter_ratings_by_threshold(ratings, min_ratings=2)
     row = threshold_grid(ratings, [2]).iloc[0]
     assert row["n_ratings"] == stats["clean_ratings"]
@@ -133,7 +137,9 @@ def test_activity_histogram_empty():
 
 def test_build_profile(ratings, movies):
     tables, summary = build_profile(ratings, movies, thresholds=[2], min_ratings=2)
-    assert set(tables) == {"movie_rating_counts", "user_activity", "movie_activity", "threshold_grid", "quality"}
+    assert set(tables) == {
+        "movie_rating_counts", "user_activity", "movie_activity", "movies", "threshold_grid", "quality"
+    }
     assert summary["n_ratings"] == 6
     assert summary["quality_status"] == "PASSED"
     assert summary["n_movies_catalog"] == 4
@@ -173,7 +179,7 @@ def test_load_raw_ratings_renames_and_uses_small_types(tmp_path: Path):
 
 
 def test_load_raw_ratings_keeps_missing_values_instead_of_crashing(tmp_path: Path):
-    """The quality panel must be able to show missing values (AC2)."""
+    """The quality panel must be able to show missing values."""
     (tmp_path / "ratings.csv").write_text("userId,movieId,rating,timestamp\n1,10,,100\n2,10,4.0,101\n")
     df = load_raw_ratings(tmp_path)
     assert df["rating"].isna().sum() == 1
@@ -208,3 +214,59 @@ def test_load_profile_made_before_a_new_table_asks_to_rebuild_it(tmp_path: Path)
     (tmp_path / "summary.json").write_text("{}")
     with pytest.raises(FileNotFoundError, match="out of date"):
         load_profile(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# Filters by threshold k and genre
+# ---------------------------------------------------------------------------
+def test_profile_by_threshold_keeps_one_copy_per_k(ratings, movies):
+    tables = profile_by_threshold(ratings, movies, [1, 2])
+    assert sorted(tables["user_activity"]["k"].unique()) == [1, 2]
+    assert list(tables["threshold_grid"]["k"]) == [1, 2]
+
+
+def test_profile_by_threshold_matches_the_cleaning_pipeline(ratings, movies):
+    """The data for k=2 is exactly what the cleaning filter keeps."""
+    clean, _ = filter_ratings_by_threshold(ratings, min_ratings=2)
+    tables = profile_by_threshold(ratings, movies, [2])
+    users_k2 = tables["user_activity"].set_index("user_id")["n_ratings"].to_dict()
+    assert users_k2 == clean.groupby("user_id").size().to_dict()
+    assert tables["movie_rating_counts"]["n_ratings"].sum() == len(clean)
+
+
+def test_genre_list_splits_the_pipes(movies):
+    assert genre_list(movies) == ["Comedy", "Drama", "Horror", "Romance"]
+
+
+def test_movie_ids_with_genres_any_of_the_chosen(movies):
+    assert movie_ids_with_genres(movies, ["Drama"]) == {20, 30}       # "Drama|Romance", "Comedy|Drama"
+    assert movie_ids_with_genres(movies, ["Romance", "Horror"]) == {20, 40}
+    assert movie_ids_with_genres(movies, ["Western"]) == set()
+
+
+def test_filtered_view_all_data(ratings, movies):
+    tables, _ = build_profile(ratings, movies, thresholds=[2], min_ratings=2)
+    view = filtered_view(tables, k=1)
+    assert (view["n_ratings"], view["n_users"], view["n_movies"]) == (6, 3, 3)
+    assert view["mean_rating"] == pytest.approx(25 / 6, abs=1e-3)
+    assert "title" in view["movie_activity"].columns
+
+
+def test_filtered_view_by_genre_filters_ratings_and_movies_but_not_users(ratings, movies):
+    tables, _ = build_profile(ratings, movies, min_ratings=2)
+    view = filtered_view(tables, k=1, genres=["Drama"])
+    assert set(view["movie_activity"]["movie_id"]) == {20, 30}
+    assert view["n_ratings"] == 3               # movie 20: 2 ratings, movie 30: 1 rating
+    assert view["n_users"] is None              # no ratings per user and genre in the profile
+    assert len(view["user_activity"]) == 3      # users stay for all genres
+
+
+def test_filtered_view_changes_with_k(ratings, movies):
+    tables, _ = build_profile(ratings, movies, thresholds=[1, 2], min_ratings=2)
+    assert filtered_view(tables, k=2)["n_ratings"] < filtered_view(tables, k=1)["n_ratings"]
+
+
+def test_filtered_view_unknown_k(ratings, movies):
+    tables, _ = build_profile(ratings, movies, min_ratings=2)
+    with pytest.raises(ValueError, match="not in the profile"):
+        filtered_view(tables, k=7)

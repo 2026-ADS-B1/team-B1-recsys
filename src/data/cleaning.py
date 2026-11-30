@@ -1,11 +1,11 @@
-"""Data cleaning and threshold filtering module for MovieLens pipeline (US1.3 - Task 2).
+"""Data cleaning and threshold filtering module for MovieLens pipeline .
 
 Implements:
 - Reading `data.min_ratings` threshold from `params.yaml` (separate from `serving.min_ratings`).
-- Filtering out users and movies with fewer ratings than the threshold (AC3).
-- End-to-end integration with `validate_raw_data` to ensure checks run before filtering (AC1, AC2).
+- Filtering out users and movies with fewer ratings than the threshold .
+- End-to-end integration with `validate_raw_data` to ensure checks run before filtering.
 - Saving clean data to processed directory.
-- Saving an execution report recording check results and ratings removed (AC4).
+- Saving an execution report recording check results and ratings removed.
 - Optional DVC tracking integration for the clean dataset.
 """
 
@@ -106,7 +106,7 @@ def filter_ratings_by_threshold(
     movie_col: Optional[str] = None,
     iterative: bool = True,
 ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Remove users and movies below the minimum rating threshold (AC3).
+    """Remove users and movies below the minimum rating threshold.
 
     Args:
         ratings_df: Input ratings DataFrame.
@@ -263,11 +263,11 @@ def clean_and_save_data(
 ) -> Dict[str, Any]:
     """Execute validation and threshold cleaning, then save clean data and report.
 
-    1. AC1 & AC2: Runs `validate_raw_data`. Halts with DataValidationError if data is invalid.
-    2. AC3: Applies threshold `data.min_ratings` from `params.yaml` (default k=10 from EDA).
+    1.  Runs `validate_raw_data`. Halts with DataValidationError if data is invalid.
+    2. Applies threshold `data.min_ratings` from `params.yaml` (default k=10 from EDA).
     3. EDA Recommendations: Standardizes column names (user_id, movie_id) and optimizes dtypes (int32, float32).
     4. Saves clean data as Parquet (primary) and CSV to `output_dir`.
-    5. AC4: Saves short execution report to `report_path`.
+    5. Saves short execution report to `report_path`.
 
     Args:
         ratings_df: Raw ratings table.
@@ -281,7 +281,7 @@ def clean_and_save_data(
     Returns:
         Structured summary report dictionary.
     """
-    # 1. Validation step (AC1 & AC2): Stops immediately if quality checks fail
+    # 1. Validation step: Stops immediately if quality checks fail
     validation_report = validate_raw_data(ratings_df, movies_df, users_df=users_df)
 
     # 2. Threshold determination
@@ -295,7 +295,7 @@ def clean_and_save_data(
         target_output_dir = Path(output_dir or "data/processed")
         target_report_path = Path(report_path or (target_output_dir / "cleaning_report.json"))
 
-    # 3. Apply threshold filtering (AC3)
+    # 3. Apply threshold filtering 
     clean_ratings, filter_stats = filter_ratings_by_threshold(
         ratings_df, min_ratings=threshold, iterative=True
     )
@@ -313,7 +313,7 @@ def clean_and_save_data(
     clean_ratings.to_parquet(ratings_parquet, index=False)
     clean_movies.to_parquet(movies_parquet, index=False)
 
-    # 6. Build and save short execution report (AC4)
+    # 6. Build and save short execution report
     target_report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -397,7 +397,7 @@ def track_clean_data_with_dvc(processed_dir: str | Path = "data/processed") -> b
 def main() -> None:
     """CLI runner for data validation and cleaning."""
     parser = argparse.ArgumentParser(
-        description="Validate and filter MovieLens data using EDA threshold (US1.3)."
+        description="Validate and filter MovieLens data using the EDA threshold."
     )
     parser.add_argument(
         "--params-path",
@@ -469,7 +469,7 @@ def main() -> None:
         print(f"\n[PIPELINE HALTED] Data quality check failed:\n{e}", file=sys.stderr)
         sys.exit(1)
 
-    print("\n================ DATA CLEANING REPORT (US1.3) ================")
+    print("\n================ DATA CLEANING REPORT  ================")
     print(f"Validation Status    : {report['validation']['status']}")
     print(f"Threshold applied (k): {report['threshold_k']}")
     f_sum = report["filtering_summary"]

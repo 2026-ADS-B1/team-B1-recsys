@@ -1,4 +1,4 @@
-"""Data profiling for the analyst dashboard (US1.5 - Task 1).
+"""Data profiling for the analyst dashboard.
 
 The dashboard cannot load 32 million ratings every time somebody opens it, so
 this module does the heavy work once and saves small summary tables that the
@@ -8,22 +8,25 @@ dashboard reads in a second:
             |
             v   python -m src.data.profiling
     data/profile/
-        movie_rating_counts.parquet  -> how many ratings of each value per movie
-        user_activity.parquet        -> how many ratings each user gave
-        movie_activity.parquet       -> how many ratings each movie got (+ title, genres)
+        movie_rating_counts.parquet  -> how many ratings of each value per movie   } one copy
+        user_activity.parquet        -> how many ratings each user gave           } per threshold k
+        movie_activity.parquet       -> how many ratings each movie got           } (column `k`)
+        movies.parquet               -> catalogue: title and genres of each movie
         threshold_grid.parquet       -> size and sparsity after each threshold k
         quality.parquet              -> missing, duplicated and invalid values per table
         summary.json                 -> totals and when the profile was made
 
-AC1 (US1.5): ratings per value, per user and per movie, and the sparsity
-before and after the chosen threshold.
-AC2 (US1.5): missing values, duplicates and invalid values of each table,
-counted with the same rules as the pipeline checks (US1.3,
-`count_quality_issues`).
+What the dashboard gets from it:
+- ratings per value, per user and per movie, and the sparsity before and
+  after the threshold;
+- missing values, duplicates and invalid values of each table, counted with
+  the same rules as the checks of the cleaning pipeline (`count_quality_issues`);
+- one copy of the tables per threshold k, so the dashboard can switch k (and
+  filter by genre with `filtered_view`) without reading the 32M rows again.
 
 The threshold filter is the same function the cleaning pipeline uses
-(US1.3, `filter_ratings_by_threshold`), so the numbers in the dashboard match
-the clean data exactly.
+(`filter_ratings_by_threshold`), so the numbers in the dashboard match the
+clean data exactly.
 """
 
 from __future__ import annotations
@@ -41,7 +44,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from src.data.cleaning import filter_ratings_by_threshold
+from src.data.cleaning import filter_ratings_by_threshold, track_clean_data_with_dvc
 from src.data.validation import count_quality_issues
 
 DEFAULT_PARAMS_PATH = "params.yaml"
@@ -51,7 +54,9 @@ DEFAULT_MIN_RATINGS = 10
 DEFAULT_THRESHOLDS: Tuple[int, ...] = (1, 5, 10, 20, 50, 100)
 
 # Names of the tables saved in the profile folder.
-TABLES = ("movie_rating_counts", "user_activity", "movie_activity", "threshold_grid", "quality")
+TABLES = ("movie_rating_counts", "user_activity", "movie_activity", "movies", "threshold_grid", "quality")
+# Tables saved once per threshold k (they have a `k` column).
+PER_K_TABLES = ("movie_rating_counts", "user_activity", "movie_activity")
 SUMMARY_FILE = "summary.json"
 
 
@@ -71,7 +76,7 @@ class ProfilingSettings:
 def load_profiling_settings(path: str | Path | None = None) -> ProfilingSettings:
     """Read the profiling settings from the `data` section of params.yaml.
 
-    Uses `data.raw_dir`, `data.min_ratings` (the chosen threshold, US1.3),
+    Uses `data.raw_dir`, `data.min_ratings` (the threshold of the cleaning pipeline),
     `data.profile_dir` and `data.profile_thresholds`. Missing values fall back
     to the defaults above. The chosen threshold is always added to the list of
     thresholds, so the dashboard can show "before" (k=1) and "after" (chosen k).
@@ -101,7 +106,7 @@ def load_profiling_settings(path: str | Path | None = None) -> ProfilingSettings
 # ---------------------------------------------------------------------------
 # Small types (32M rows in ~650 MB instead of >1 GB). They are "nullable"
 # (capital letter): a missing value is kept as <NA> instead of crashing the
-# load, so the quality panel can count it (AC2).
+# load, so the quality panel can count it.
 RATINGS_DTYPES = {"userId": "Int32", "movieId": "Int32", "rating": "Float32", "timestamp": "Int64"}
 
 
@@ -132,14 +137,14 @@ def load_raw_movies(raw_dir: str | Path) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# Summary tables (AC1)
+# Summary tables
 # ---------------------------------------------------------------------------
 def movie_rating_counts(ratings: pd.DataFrame) -> pd.DataFrame:
     """Count how many ratings of each value each movie got.
 
     One row per (movie_id, rating). It is small (at most 10 values per movie)
     and keeps enough detail to rebuild the rating distribution for any group of
-    movies later, for example one genre (AC3).
+    movies later, for example one genre.
     """
     counts = (
         ratings.groupby(["movie_id", "rating"], observed=True)
@@ -204,32 +209,124 @@ def sparsity_stats(n_ratings: int, n_users: int, n_movies: int) -> Dict[str, flo
     return {"density_pct": round(density, 4), "sparsity_pct": round(100 - density, 4)}
 
 
-def threshold_grid(ratings: pd.DataFrame, thresholds: Iterable[int]) -> pd.DataFrame:
-    """Size and sparsity of the data after each minimum-ratings threshold k.
+def _filter_by_k(ratings: pd.DataFrame, k: int) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """The same k-core filter as the cleaning pipeline.
 
-    Uses the same k-core filter as the cleaning pipeline (US1.3): users and
-    movies with fewer than k ratings are removed until none is left. k = 1
-    means "no filter", that is, the data before the threshold.
+    Users and movies with fewer than k ratings are removed until none is left.
+    k = 1 means "no filter", that is, the data before the threshold.
     """
-    rows: List[Dict[str, Any]] = []
+    return filter_ratings_by_threshold(
+        ratings, min_ratings=k, user_col="user_id", movie_col="movie_id", iterative=True
+    )
+
+
+def _grid_row(k: int, stats: Dict[str, Any]) -> Dict[str, Any]:
+    """One row of the threshold grid from the stats of the filter."""
+    n_r, n_u, n_m = stats["clean_ratings"], stats["clean_users"], stats["clean_movies"]
+    return {
+        "k": k,
+        "n_ratings": n_r,
+        "n_users": n_u,
+        "n_movies": n_m,
+        "pct_ratings_kept": round(100 - stats["pct_ratings_removed"], 2),
+        "pct_users_kept": round(100 - stats["pct_users_removed"], 2),
+        "pct_movies_kept": round(100 - stats["pct_movies_removed"], 2),
+        **sparsity_stats(n_r, n_u, n_m),
+    }
+
+
+def threshold_grid(ratings: pd.DataFrame, thresholds: Iterable[int]) -> pd.DataFrame:
+    """Size and sparsity of the data after each minimum-ratings threshold k."""
+    ks = sorted(set(int(k) for k in thresholds))
+    return pd.DataFrame([_grid_row(k, _filter_by_k(ratings, k)[1]) for k in ks])
+
+
+def profile_by_threshold(
+    ratings: pd.DataFrame, movies: pd.DataFrame, thresholds: Iterable[int]
+) -> Dict[str, pd.DataFrame]:
+    """Filter the data once per threshold k and summarise each version.
+
+    Returns `movie_rating_counts`, `user_activity` and `movie_activity` with an
+    extra column `k`, plus the `threshold_grid`. The filter runs only once per
+    k for all the tables.
+    """
+    parts: Dict[str, List[pd.DataFrame]] = {name: [] for name in PER_K_TABLES}
+    grid_rows: List[Dict[str, Any]] = []
     for k in sorted(set(int(k) for k in thresholds)):
-        _, stats = filter_ratings_by_threshold(
-            ratings, min_ratings=k, user_col="user_id", movie_col="movie_id", iterative=True
-        )
-        n_r, n_u, n_m = stats["clean_ratings"], stats["clean_users"], stats["clean_movies"]
-        rows.append(
-            {
-                "k": k,
-                "n_ratings": n_r,
-                "n_users": n_u,
-                "n_movies": n_m,
-                "pct_ratings_kept": round(100 - stats["pct_ratings_removed"], 2),
-                "pct_users_kept": round(100 - stats["pct_users_removed"], 2),
-                "pct_movies_kept": round(100 - stats["pct_movies_removed"], 2),
-                **sparsity_stats(n_r, n_u, n_m),
-            }
-        )
-    return pd.DataFrame(rows)
+        filtered, stats = _filter_by_k(ratings, k)
+        mrc = movie_rating_counts(filtered)
+        per_k = {
+            "movie_rating_counts": mrc,
+            "user_activity": user_activity(filtered),
+            # title and genres are kept once, in the `movies` table
+            "movie_activity": movie_activity(mrc, movies)[["movie_id", "n_ratings", "mean_rating"]],
+        }
+        for name, df in per_k.items():
+            parts[name].append(df.assign(k=np.int16(k)))
+        grid_rows.append(_grid_row(k, stats))
+        del filtered
+    tables = {name: pd.concat(dfs, ignore_index=True) for name, dfs in parts.items()}
+    tables["threshold_grid"] = pd.DataFrame(grid_rows)
+    return tables
+
+
+# ---------------------------------------------------------------------------
+# Genres and filtered views
+# ---------------------------------------------------------------------------
+def genre_list(movies: pd.DataFrame) -> List[str]:
+    """All genres of the catalogue. A movie like "Comedy|Drama" counts in both."""
+    genres = movies["genres"].dropna().str.split("|").explode()
+    return sorted(g for g in genres.unique() if g)
+
+
+def movie_ids_with_genres(movies: pd.DataFrame, genres: Iterable[str]) -> set:
+    """Ids of the movies that have AT LEAST ONE of the chosen genres."""
+    chosen = set(genres)
+    exploded = movies[["movie_id", "genres"]].dropna().assign(genre=lambda d: d["genres"].str.split("|"))
+    exploded = exploded.explode("genre")
+    return set(exploded.loc[exploded["genre"].isin(chosen), "movie_id"])
+
+
+def filtered_view(
+    tables: Dict[str, pd.DataFrame], k: int, genres: Optional[Iterable[str]] = None
+) -> Dict[str, Any]:
+    """The data the dashboard shows for a threshold k and (optionally) some genres.
+
+    Returns the three tables for that k (movie_activity with title and genres)
+    and the key numbers. With genres, ratings and movies are filtered; users
+    are not (we do not keep ratings per user and genre), so `n_users` is None
+    and `user_activity` stays for all genres.
+    """
+    k = int(k)
+    available = sorted(int(v) for v in tables["threshold_grid"]["k"])
+    if k not in available:
+        raise ValueError(f"k = {k} is not in the profile. Available: {available}")
+    genres = sorted(genres or [])
+
+    def at_k(name: str) -> pd.DataFrame:
+        df = tables[name]
+        return df[df["k"] == k].drop(columns="k").reset_index(drop=True)
+
+    mrc, users, movie_act = at_k("movie_rating_counts"), at_k("user_activity"), at_k("movie_activity")
+    movie_act = movie_act.merge(tables["movies"], on="movie_id", how="left")
+    if genres:
+        ids = movie_ids_with_genres(tables["movies"], genres)
+        mrc = mrc[mrc["movie_id"].isin(ids)].reset_index(drop=True)
+        movie_act = movie_act[movie_act["movie_id"].isin(ids)].reset_index(drop=True)
+
+    n_ratings = int(mrc["n_ratings"].sum())
+    weighted = (mrc["rating"].astype("float64") * mrc["n_ratings"]).sum()
+    return {
+        "k": k,
+        "genres": genres,
+        "movie_rating_counts": mrc,
+        "user_activity": users,
+        "movie_activity": movie_act,
+        "n_ratings": n_ratings,
+        "n_users": None if genres else int(len(users)),
+        "n_movies": int(movie_act["movie_id"].nunique()),
+        "mean_rating": round(float(weighted / n_ratings), 3) if n_ratings else float("nan"),
+    }
 
 
 def activity_histogram(counts: pd.Series, n_bins: int = 25) -> pd.DataFrame:
@@ -271,12 +368,9 @@ def build_profile(
     source: str = "",
 ) -> Tuple[Dict[str, pd.DataFrame], Dict[str, Any]]:
     """Compute every summary table plus a small `summary` dict with the totals."""
-    mrc = movie_rating_counts(ratings)
     tables = {
-        "movie_rating_counts": mrc,
-        "user_activity": user_activity(ratings),
-        "movie_activity": movie_activity(mrc, movies),
-        "threshold_grid": threshold_grid(ratings, set(thresholds) | {1, int(min_ratings)}),
+        **profile_by_threshold(ratings, movies, set(thresholds) | {1, int(min_ratings)}),
+        "movies": movies[["movie_id", "title", "genres"]].reset_index(drop=True),
         "quality": count_quality_issues(ratings, movies),
     }
     quality = tables["quality"]
@@ -331,6 +425,11 @@ def load_profile(profile_dir: str | Path) -> Tuple[Dict[str, pd.DataFrame], Dict
             "Create it again with: python -m src.data.profiling"
         )
     tables = {name: pd.read_parquet(folder / f"{name}.parquet") for name in TABLES}
+    if any("k" not in tables[name].columns for name in PER_K_TABLES):
+        raise FileNotFoundError(
+            f"The profile in '{folder}' is out of date (made before the filters). "
+            "Create it again with: python -m src.data.profiling"
+        )
     with open(summary_path, "r", encoding="utf-8") as f:
         summary = json.load(f)
     return tables, summary
@@ -341,11 +440,14 @@ def load_profile(profile_dir: str | Path) -> Tuple[Dict[str, pd.DataFrame], Dict
 # ---------------------------------------------------------------------------
 def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Build the summary tables the analyst dashboard reads (US1.5)."
+        description="Build the summary tables the analyst dashboard reads."
     )
     parser.add_argument("--params-path", default=DEFAULT_PARAMS_PATH, help="Path to params.yaml")
     parser.add_argument("--data-dir", default=None, help="Raw data folder (default: data.raw_dir)")
     parser.add_argument("--output-dir", default=None, help="Profile folder (default: data.profile_dir)")
+    parser.add_argument(
+        "--dvc", action="store_true", help="Version the profile with DVC (dvc add), so the team can dvc pull it"
+    )
     args = parser.parse_args(argv)
 
     settings = load_profiling_settings(args.params_path)
@@ -373,7 +475,7 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     grid = tables["threshold_grid"].set_index("k")
     before, after = grid.loc[1], grid.loc[settings.min_ratings]
-    print("\n================ DATA PROFILE (US1.5) ================")
+    print("\n==================== DATA PROFILE ====================")
     print(
         f"Ratings / users / movies : {summary['n_ratings']:,} / "
         f"{summary['n_users']:,} / {summary['n_movies_rated']:,}"
@@ -387,6 +489,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     print(f"Profile saved to         : {profile_dir}")
     print(f"Time                     : {time.perf_counter() - start:.0f} s")
     print("======================================================")
+
+    if args.dvc:
+        print("\nVersioning the profile with DVC...")
+        if track_clean_data_with_dvc(profile_dir):
+            print(f"Next: git add {profile_dir}.dvc && git commit, then dvc push")
 
 
 if __name__ == "__main__":

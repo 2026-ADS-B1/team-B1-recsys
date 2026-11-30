@@ -1,4 +1,4 @@
-"""Overview page: the key numbers of the dataset at a glance (US1.5 task 1)."""
+"""Overview page: the key numbers of the dataset at a glance."""
 
 import streamlit as st
 
@@ -7,21 +7,26 @@ summary = profile["summary"]
 grid = profile["tables"]["threshold_grid"].set_index("k")
 k = int(summary["min_ratings"])
 before, after = grid.loc[1], grid.loc[k]
+view = st.session_state["view"]
 
 st.title("Overview")
-st.write("What is in the MovieLens data the team uses, before any cleaning.")
+st.write("What is in the MovieLens data the team uses.")
+st.caption(f"Filters: {st.session_state['filters_label']}")
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Ratings", f"{summary['n_ratings']:,}")
-c2.metric("Users", f"{summary['n_users']:,}")
+c1.metric("Ratings", f"{view['n_ratings']:,}")
+if view["n_users"] is None:
+    c2.metric("Users", "—", help="Not available by genre: the profile does not keep ratings per user and genre.")
+else:
+    c2.metric("Users", f"{view['n_users']:,}")
 c3.metric(
     "Movies rated",
-    f"{summary['n_movies_rated']:,}",
+    f"{view['n_movies']:,}",
     help=f"{summary['n_movies_catalog']:,} movies in the catalogue",
 )
-c4.metric("Mean rating", f"{summary['mean_rating']:.2f}", help="Scale 0.5 to 5.0, in half stars")
+c4.metric("Mean rating", f"{view['mean_rating']:.2f}", help="Scale 0.5 to 5.0, in half stars")
 
-st.subheader("Key findings")
+st.subheader("Key findings (all data)")
 st.markdown(
     f"""
 - **Very sparse matrix:** only **{summary['density_pct']:.3f}%** of the possible user x movie
@@ -36,6 +41,7 @@ st.markdown(
 
 st.success(
     "Use the menu on the left: **Ratings** (values), **Activity** (per user and per movie) "
-    "and **Sparsity** (before and after the threshold).",
+    "and **Sparsity** (before and after the threshold). Change **k** or pick **genres** "
+    "in the filters to update the charts.",
     icon=":material/info:",
 )

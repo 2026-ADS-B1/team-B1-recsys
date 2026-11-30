@@ -5,7 +5,7 @@ Implements automated quality checks at the entry point of the data pipeline:
 - Rating range validation (0.5 - 5.0, configurable).
 - Duplicate user-movie rating detection.
 - Referential integrity checks (orphan movie and user IDs).
-- count_quality_issues: the same rules as counts, for the dashboard (US1.5).
+- count_quality_issues: the same rules as counts, for the analyst dashboard.
 
 If any check fails, a DataValidationError is raised with a detailed message
 explaining the problem, stopping the pipeline immediately
@@ -175,7 +175,7 @@ def validate_raw_data(
         Summary report dictionary with check results if all checks pass.
 
     Raises:
-        DataValidationError: If any quality check fails, stopping the pipeline (AC2).
+        DataValidationError: If any quality check fails, stopping the pipeline.
     """
     errors: List[str] = []
 
@@ -233,9 +233,9 @@ def count_quality_issues(
     min_rating: float = MIN_RATING,
     max_rating: float = MAX_RATING,
 ) -> pd.DataFrame:
-    """Count data quality problems per table, without stopping anything (US1.5 AC2).
+    """Count data quality problems per table, without stopping anything.
 
-    The checks above stop the pipeline at the first problem (US1.3). The
+    The checks above stop the cleaning pipeline at the first problem. The
     dashboard needs something else: HOW MANY problems each table has, also when
     there are none, and also when the data is bad. This function counts them
     with the same rules.
@@ -306,7 +306,7 @@ def count_quality_issues(
 
 
 def quality_summary(issues: pd.DataFrame) -> pd.DataFrame:
-    """One row per table: rows, missing values, duplicates and invalid values (AC2 table)."""
+    """One row per table: rows, missing values, duplicates and invalid values."""
     totals = issues.pivot_table(
         index="table", columns="category", values="n_problems", aggfunc="sum", fill_value=0
     )

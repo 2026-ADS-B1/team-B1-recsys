@@ -1,4 +1,4 @@
-"""Unit tests for data cleaning and threshold filtering (US1.3 - Task 2).
+"""Unit tests for data cleaning and threshold filtering.
 
 Covers:
 - Reading data.min_ratings from params.yaml (separate from serving.min_ratings).
@@ -61,7 +61,7 @@ def sample_movies_df() -> pd.DataFrame:
 
 
 # ============================================================================
-# 1. Configuration & Separation Tests (Checklist item 1)
+# 1. Configuration & Separation Tests
 # ============================================================================
 
 
@@ -128,7 +128,7 @@ def test_load_data_settings_errors(tmp_path):
 
 
 # ============================================================================
-# 2. Threshold Filtering Tests (Checklist item 2, AC3)
+# 2. Threshold Filtering Tests
 # ============================================================================
 
 
@@ -178,7 +178,7 @@ def test_filter_movies_catalog(sample_movies_df, sample_ratings_df):
 
 
 # ============================================================================
-# 3. End-to-End Cleaning & Report Generation (Checklist items 3 & 4, AC3, AC4)
+# 3. End-to-End Cleaning & Report Generation
 # ============================================================================
 
 
@@ -195,11 +195,11 @@ def test_clean_and_save_data_success(sample_ratings_df, sample_movies_df, tmp_pa
         report_path=rep_file,
     )
 
-    # 1. Output files exist (Parquet primary, CSV companion)
+    # 1. Output files exist (Parquet only, no CSV copy)
     assert (out_dir / "ratings.parquet").exists()
     assert (out_dir / "movies.parquet").exists()
-    assert (out_dir / "ratings.csv").exists()
-    assert (out_dir / "movies.csv").exists()
+    assert not (out_dir / "ratings.csv").exists()
+    assert not (out_dir / "movies.csv").exists()
     assert rep_file.exists()
 
     # 2. Verify clean ratings on disk and EDA Section 10 types
@@ -212,7 +212,7 @@ def test_clean_and_save_data_success(sample_ratings_df, sample_movies_df, tmp_pa
     assert saved_ratings["movie_id"].dtype == np.int32
     assert saved_ratings["rating"].dtype == np.float32
 
-    # 3. Verify execution report contents (AC4)
+    # 3. Verify execution report contents
     assert report["status"] == "SUCCESS"
     assert report["threshold_k"] == 2
     assert report["validation"]["status"] == "PASSED"
@@ -230,7 +230,7 @@ def test_clean_and_save_data_success(sample_ratings_df, sample_movies_df, tmp_pa
 
 
 def test_clean_and_save_data_halts_on_validation_failure(sample_ratings_df, sample_movies_df, tmp_path):
-    """Test AC1 & AC2: Bad data stops the pipeline before saving clean data."""
+    """Bad data stops the pipeline before saving clean data."""
     bad_ratings = sample_ratings_df.copy()
     bad_ratings.loc[0, "rating"] = 9.0  # Invalid rating > 5.0
 
@@ -245,5 +245,5 @@ def test_clean_and_save_data_halts_on_validation_failure(sample_ratings_df, samp
         )
 
     # Pipeline stopped: clean data files should not have been created
-    assert not (out_dir / "ratings.csv").exists()
+    assert not (out_dir / "ratings.parquet").exists()
     assert "outside [0.5, 5.0]" in str(exc_info.value)

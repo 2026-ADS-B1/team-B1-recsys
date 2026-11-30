@@ -1,21 +1,22 @@
-"""Load the CLEAN ratings produced by the data pipeline of US1.3 (US2.2 t1).
+"""Load the CLEAN ratings produced by the data pipeline (US1.3) — US2.2 Task4.
 
-The models of US2.2 t1 must be trained on clean data, not on the raw MovieLens files.
-The clean data is produced by `src/data/cleaning.py` (US1.3) and versioned with DVC
-(`data/processed.dvc`):
+The ranking models are trained on the team's official clean data: MovieLens 32M
+filtered with k >= 10 by `src/data/cleaning.py` and versioned with DVC
+(`data/processed.dvc`, 31,842,696 ratings, 200,947 users, 31,961 movies):
 
-    dvc pull                       # downloads data/processed/ from DagsHub
+    dvc pull data/processed.dvc     # downloads data/processed/ from DagsHub
     -> data/processed/ratings.parquet   (user_id, movie_id, rating, timestamp)
 
-If `data/processed/ratings.parquet` is missing but the raw MovieLens 1M files are in
-`data/raw/ml-1m/`, the US1.3 cleaning is run here with the threshold from params.yaml
-(`data.min_ratings`) so that training never silently falls back to raw data.
+There is NO silent fallback: if the clean file is missing the loader stops and says
+how to get it, so a model can never be trained on other data by accident.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Dict, Optional, Union
 
 import pandas as pd
 
@@ -24,54 +25,34 @@ logger = logging.getLogger(__name__)
 RATING_COLUMNS = ["user_id", "movie_id", "rating", "timestamp"]
 
 
-def _read_raw_ml1m(raw_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, Optional[pd.DataFrame]]:
-    ratings = pd.read_csv(raw_dir / "ratings.dat", sep="::", engine="python",
-                          names=RATING_COLUMNS, encoding="latin-1")
-    movies = pd.read_csv(raw_dir / "movies.dat", sep="::", engine="python",
-                         names=["movie_id", "title", "genres"], encoding="latin-1")
-    users_path = raw_dir / "users.dat"
-    users = None
-    if users_path.exists():
-        users = pd.read_csv(users_path, sep="::", engine="python",
-                            names=["user_id", "gender", "age", "occupation", "zip"],
-                            encoding="latin-1")
-    return ratings, movies, users
+def file_md5(path: Union[str, Path], chunk: int = 1 << 20) -> str:
+    """MD5 of a file (the same hash DVC uses for each file it versions)."""
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(chunk), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def clean_data_dir(params_path: Union[str, Path] = "params.yaml",
+                   processed_dir: Optional[Union[str, Path]] = None) -> Path:
+    from src.data.cleaning import load_data_settings
+
+    return Path(processed_dir or load_data_settings(params_path).processed_dir)
 
 
 def load_clean_ratings(
     params_path: Union[str, Path] = "params.yaml",
     processed_dir: Optional[Union[str, Path]] = None,
-    raw_dir: Union[str, Path] = "data/raw/ml-1m",
-    build_if_missing: bool = True,
 ) -> pd.DataFrame:
-    """Return the clean ratings table (user_id, movie_id, rating, timestamp).
-
-    Args:
-        params_path: params.yaml with the `data` section of US1.3.
-        processed_dir: folder with ratings.parquet (default: data.processed_dir).
-        raw_dir: raw MovieLens 1M folder, used only to rebuild missing clean data.
-        build_if_missing: run the US1.3 cleaning when the clean file is missing.
-    """
-    from src.data.cleaning import clean_and_save_data, load_data_settings
-
-    settings = load_data_settings(params_path)
-    out_dir = Path(processed_dir or settings.processed_dir)
-    ratings_file = out_dir / "ratings.parquet"
-
+    """Return the clean ratings table (user_id, movie_id, rating, timestamp)."""
+    ratings_file = clean_data_dir(params_path, processed_dir) / "ratings.parquet"
     if not ratings_file.exists():
-        raw = Path(raw_dir)
-        if not build_if_missing or not (raw / "ratings.dat").exists():
-            raise FileNotFoundError(
-                f"Clean data not found at {ratings_file}. Run `dvc pull` (US3.1/US1.3) "
-                f"or put MovieLens 1M in {raw} so it can be cleaned."
-            )
-        logger.info("Clean data missing: running US1.3 cleaning on %s (k=%d)", raw, settings.min_ratings)
-        ratings, movies, users = _read_raw_ml1m(raw)
-        clean_and_save_data(
-            ratings, movies, users_df=users, min_ratings=settings.min_ratings,
-            output_dir=out_dir, report_path=Path(settings.report_path),
+        raise FileNotFoundError(
+            f"Clean data not found at {ratings_file}. Get the team's version with "
+            "`dvc pull data/processed.dvc` (or regenerate it from the raw MovieLens 32M "
+            "with `python -m src.data.cleaning`, see README)."
         )
-
     df = pd.read_parquet(ratings_file)
     missing = set(RATING_COLUMNS) - set(df.columns)
     if missing:
@@ -79,3 +60,19 @@ def load_clean_ratings(
     logger.info("Loaded %s clean ratings (%d users, %d movies) from %s",
                 f"{len(df):,}", df["user_id"].nunique(), df["movie_id"].nunique(), ratings_file)
     return df[RATING_COLUMNS]
+
+
+def clean_data_info(params_path: Union[str, Path] = "params.yaml",
+                    processed_dir: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+    """MD5 of the clean files and the counts of the cleaning report (for run tags)."""
+    folder = clean_data_dir(params_path, processed_dir)
+    info: Dict[str, Any] = {}
+    for name in ("ratings.parquet", "movies.parquet"):
+        path = folder / name
+        if path.exists():
+            info[f"{name.split('.')[0]}_parquet_md5"] = file_md5(path)
+    report = folder / "cleaning_report.json"
+    if report.exists():
+        summary = json.loads(report.read_text()).get("filtering_summary", {})
+        info.update({k: summary.get(k) for k in ("clean_ratings", "clean_users", "clean_movies")})
+    return info

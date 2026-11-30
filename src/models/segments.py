@@ -1,4 +1,4 @@
-"""Casual users vs superusers: who benefits from each model? (US2.2 t3)
+"""Casual users vs superusers: who benefits from each model? (US2.2 Task6)
 
 Users are grouped by how many movies they rated BEFORE the test period
 (train + validation, i.e. the history the final model saw):
@@ -53,7 +53,12 @@ def paired_bootstrap_ci(diff: np.ndarray, n_boot: int = 1000, seed: int = 42) ->
     if len(diff) == 0:
         return (0.0, 0.0)
     rng = np.random.default_rng(seed)
-    means = diff[rng.integers(0, len(diff), size=(n_boot, len(diff)))].mean(axis=1)
+    # In blocks of resamples: with ~130k users one pass would need ~1 GB of indices.
+    block = max(1, int(2e7 // len(diff)))
+    means = np.concatenate([
+        diff[rng.integers(0, len(diff), size=(min(block, n_boot - start), len(diff)))].mean(axis=1)
+        for start in range(0, n_boot, block)
+    ])
     lo, hi = np.percentile(means, [2.5, 97.5])
     return (round(float(lo), 4), round(float(hi), 4))
 

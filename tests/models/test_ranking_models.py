@@ -195,11 +195,23 @@ def test_fit_rejects_empty():
 
 
 # ------------------------------------------------------------------------ GPU
+def test_ties_are_broken_by_movie_index(two_taste_df):
+    # Unknown users get the popularity ranking: movies 1,3,4,5,6,7,9 all have 5 interactions.
+    m = EASERecommender(l2_reg=1.0).fit(two_taste_df)
+    assert m.recommend_batch([999], n=3)[999] == [10, 1, 3]
+    assert m.recommend(user_id=999, n=3)["movie_id"].tolist() == [10, 1, 3]
+
+
 @needs_gpu
 def test_gpu_scoring_matches_cpu(two_taste_df):
     cpu = EASERecommender(l2_reg=1.0).fit(two_taste_df)
     gpu = EASERecommender(l2_reg=1.0, device="cuda").fit(two_taste_df)
-    assert gpu.recommend_batch([2, 8, 999], n=3) == cpu.recommend_batch([2, 8, 999], n=3)
+    idx = np.arange(len(cpu.user_ids))
+    np.testing.assert_allclose(gpu._score_users_torch(torch.as_tensor(idx, device="cuda")).cpu().numpy(),
+                               cpu._score_users(idx), rtol=1e-4, atol=1e-5)
+    # clear winners and exact ties (popularity of unknown users) give the same lists
+    assert gpu.recommend_batch([2, 3, 8, 9], n=1) == cpu.recommend_batch([2, 3, 8, 9], n=1)
+    assert gpu.recommend_batch([999], n=3) == cpu.recommend_batch([999], n=3) == {999: [10, 1, 3]}
 
 
 @needs_gpu

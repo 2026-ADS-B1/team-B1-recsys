@@ -61,6 +61,11 @@ models:
   evaluation:
     k: 10
     threshold: 4.0
+    # Users scored in VALIDATION / TEST by src.models.train_ranking (US2.2 Task5):
+    # null = every user (200,947 with MovieLens 32M); a number = fixed random sample
+    # drawn with sample_seed (the same users for every model).
+    sample_users: null
+    sample_seed: 42
 
   # Baseline reference models configuration (US2.2 AC1 & AC6)
   baselines:
@@ -122,3 +127,9 @@ models:
     bpr:
       n_factors: [64, 128]
       reg: [0.00001, 0.0001]
+
+  # Models compared by src.models.train_ranking (US2.2 Task5). The SVD of US2.2 is not
+  # in the default list with MovieLens 32M: its pure-Python SGD needs ~8 h on CPU.
+  # Add "svd" (or use --models) to include it.
+  comparison:
+    models: [popularity, ease, bpr]

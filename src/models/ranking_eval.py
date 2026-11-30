@@ -1,4 +1,4 @@
-"""Top-N ranking evaluation on a temporal hold-out (US2.2 t2).
+"""Top-N ranking evaluation on a temporal hold-out (US2.2 Task5).
 
 Protocol (same for every model, so the comparison is fair):
 
@@ -10,7 +10,11 @@ Protocol (same for every model, so the comparison is fair):
 3. Final score: the chosen configuration is retrained on TRAIN + VALIDATION and scored
    on TEST, excluding every movie the user already rated in TRAIN + VALIDATION.
 
-Metrics, per user, then averaged over ALL test users (no sampling):
+Users: ALL users with test ratings by default (200,947 with MovieLens 32M, scored on
+the GPU), or a fixed random sample (`models.evaluation.sample_users`, seeded) that is
+the same for every model.
+
+Metrics, per user, then averaged over the evaluated users:
     Precision@K, Recall@K -> relevant = test ratings >= threshold (default 4.0)
     NDCG@K                -> graded relevance, same formula as src/models/metrics.py
 Plus catalogue coverage@K: share of movies recommended to at least one user.
@@ -30,6 +34,7 @@ from src.models.metrics import (
     compute_precision_at_k,
     compute_recall_at_k,
 )
+from src.models.ranking_base import ground_truth
 
 
 def recommend_top_k(model: Any, user_ids: Iterable[int], k: int = 10) -> Dict[int, List[int]]:
@@ -62,10 +67,8 @@ def per_user_ranking_metrics(
     """
     if test_df is None or test_df.empty:
         raise ValueError("test_df cannot be empty or None")
-    truth = test_df.groupby("user_id")[["movie_id", "rating"]].apply(
-        lambda g: dict(zip(g["movie_id"].astype(int), g["rating"].astype(float)))
-    )
-    recs = recommendations if recommendations is not None else recommend_top_k(model, truth.index, k)
+    truth = ground_truth(test_df)  # {user: {movie: rating}}, one pass (200k users)
+    recs = recommendations if recommendations is not None else recommend_top_k(model, list(truth), k)
 
     rows = []
     for uid, gt in truth.items():
@@ -141,3 +144,13 @@ def split_summary(train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.Data
         "test": _range(test_df),
         "per_user_temporal_order_ok": no_leak,
     }
+
+
+def evaluation_users(test_df: pd.DataFrame, sample_users: Optional[int] = None,
+                     seed: int = 42) -> np.ndarray:
+    """Sorted ids of the users to evaluate: all test users, or a seeded sample of them."""
+    users = np.sort(test_df["user_id"].unique())
+    if sample_users is None or int(sample_users) >= len(users):
+        return users
+    rng = np.random.default_rng(int(seed))
+    return np.sort(rng.choice(users, size=int(sample_users), replace=False))

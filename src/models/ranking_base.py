@@ -245,11 +245,10 @@ class RankingRecommenderModel(BaseRecommenderModel):
         if exclude_seen:
             r, c = self._seen_rows(uidx)
             scores[r, c] = -np.inf
-        top = np.argpartition(-scores, n_take - 1, axis=1)[:, :n_take]
-        top_scores = np.take_along_axis(scores, top, axis=1)
-        order = np.lexsort((top, -top_scores), axis=1)  # score desc, then movie index asc
-        top = np.take_along_axis(top, order, axis=1)
-        return top, np.isfinite(np.take_along_axis(top_scores, order, axis=1))
+        # Stable sort: equal scores keep movie-index order, so ties are always broken
+        # the same way (argpartition/topk would pick tied movies arbitrarily).
+        top = np.argsort(-scores, axis=1, kind="stable")[:, :n_take]
+        return top, np.isfinite(np.take_along_axis(scores, top, axis=1))
 
     def _topk_torch(self, uidx, n_take, exclude_seen):
         import torch
@@ -267,13 +266,11 @@ class RankingRecommenderModel(BaseRecommenderModel):
         if exclude_seen:
             r, c = self._seen_rows(uidx)
             scores[torch.as_tensor(r, device=self.device), torch.as_tensor(c, device=self.device)] = -float("inf")
-        # Ties are broken by movie index (deterministic): sort a stable key.
-        top_scores, top = torch.topk(scores, n_take, dim=1, sorted=True)
-        top_np = top.cpu().numpy()
-        ts_np = top_scores.cpu().numpy()
-        order = np.lexsort((top_np, -ts_np), axis=1)
-        top_np = np.take_along_axis(top_np, order, axis=1)
-        return top_np, np.isfinite(np.take_along_axis(ts_np, order, axis=1))
+        # Stable sort (same tie rule as the CPU path): equal scores -> lower movie index first.
+        sorted_scores, order = torch.sort(scores, dim=1, descending=True, stable=True)
+        top_np = order[:, :n_take].cpu().numpy()
+        ts_np = sorted_scores[:, :n_take].cpu().numpy()
+        return top_np, np.isfinite(ts_np)
 
     def recommend(
         self,
@@ -292,8 +289,7 @@ class RankingRecommenderModel(BaseRecommenderModel):
         n_take = min(n, int(np.isfinite(scores).sum()))
         if n_take <= 0:
             return pd.DataFrame(columns=REC_COLUMNS)
-        top = np.argpartition(-scores, n_take - 1)[:n_take]
-        top = top[np.lexsort((top, -scores[top]))]
+        top = np.argsort(-scores, kind="stable")[:n_take]  # ties: lower movie index first
         return pd.DataFrame(
             {
                 "rank": np.arange(1, n_take + 1),

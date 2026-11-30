@@ -364,3 +364,54 @@ model.predict(pd.DataFrame({"user_id": [1, 1], "movie_id": [1193, 661]}))   # on
    ```
 3. Check that `data/raw/ml-1m.dvc` (or the dataset's `.dvc` / `dvc.lock`) shows the same hash as the run's `data.version.*` tag.
 4. Train again with the same parameters and seed: the new run is logged next to the old one, ready to compare.
+
+---
+
+## Ranking Models & Fair Comparison (Epic 2 / US 2.2)
+
+Besides the popularity baseline and the SVD (rating prediction), two **top-N ranking models** are trained on the **clean data** of US1.3 (`data/processed`, DVC):
+
+| Model | File | Idea |
+|---|---|---|
+| EASE | `src/models/ease.py` | Linear item-item model with a closed-form solution (Steck 2019). One hyperparameter (`l2_reg`). |
+| BPR-MF | `src/models/bpr.py` | Matrix factorisation trained to rank seen movies above unseen ones (Rendle 2009). Early stopping on validation NDCG@10. |
+
+Both can learn from every rating or only from liked movies (`implicit_min_rating: 4.0`, which works better).
+
+### Run the comparison
+
+```bash
+python -m src.models.train_ranking                     # all models, logs each final model to MLflow
+python -m src.models.train_ranking --no-tracking       # local only
+python -m src.models.train_ranking --models popularity,ease
+```
+
+**Protocol** (identical for every model, `src/models/ranking_eval.py`):
+1. Per-user **temporal split** (`models.split`): each user's most recent 10 % of ratings → test, previous 10 % → validation, rest → train.
+2. Hyperparameters chosen on **validation** (NDCG@10) from the grids in `models.ranking_tuning`.
+3. Best configuration retrained on train + validation, scored on **test** for **all** users, excluding movies already rated.
+4. Metrics: Precision@10, Recall@10, NDCG@10 (relevant = rating ≥ 4.0, formulas of `metrics.py`) and catalogue coverage.
+5. **Casual users vs superusers** (`models.segments`, `src/models/segments.py`): users grouped by number of ratings before the test period (casual = 25 % least active, superusers = 10 % most active, as in the EDA) and each model compared with popularity per segment, with a paired-bootstrap 95 % CI.
+
+Output: `reports/ranking_metrics.json` (`reports/metrics.json` of the SVD pipeline is not touched).
+
+### Results (MovieLens 1M, clean data, 6,040 test users)
+
+| Model | Precision@10 | Recall@10 | NDCG@10 | Coverage@10 |
+|---|---|---|---|---|
+| **EASE** (l2 = 1000, liked only) | **0.0676** | **0.1042** | **0.0961** | 0.247 |
+| BPR-MF (128 factors, liked only) | 0.0513 | 0.0830 | 0.0746 | 0.514 |
+| SVD (US2.2) | 0.0270 | 0.0311 | 0.0339 | 0.270 |
+| Popularity (baseline) | 0.0237 | 0.0248 | 0.0288 | 0.028 |
+
+NDCG@10 by segment:
+
+| Segment | Users | EASE | BPR-MF | SVD | Popularity |
+|---|---|---|---|---|---|
+| Casual (≤ 40 ratings) | 1,524 | 0.1005 | 0.0779 | 0.0190 | 0.0162 |
+| Regular | 3,910 | 0.0840 | 0.0675 | 0.0327 | 0.0283 |
+| Superusers (≥ 359 ratings) | 606 | 0.1631 | 0.1123 | 0.0792 | 0.0640 |
+
+- EASE and BPR-MF beat popularity in **every** segment (95 % CI of the difference above 0). EASE is the best model overall (NDCG@10 ×3.3 vs popularity).
+- SVD is only slightly better than popularity in ranking, and not significantly for casual users: it is trained to predict ratings (RMSE), not to rank.
+- Popularity recommends the same ~3 % of the catalogue to everybody; BPR-MF has the widest coverage (51 %).

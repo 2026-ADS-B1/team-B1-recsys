@@ -108,3 +108,11 @@ models:
       implicit_min_rating: [null, 4.0]
     bpr:
       n_factors: [64, 128]
+
+  # Casual users vs superusers (US2.2 t3). Users are grouped by their number of ratings
+  # before the test period (train + validation). Superusers = 10 % most active, as in
+  # the EDA (notebooks/eda_ratings.ipynb, section 5); casual = 25 % least active.
+  segments:
+    casual_quantile: 0.25
+    super_quantile: 0.90
+    bootstrap_samples: 1000

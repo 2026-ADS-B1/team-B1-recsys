@@ -1,4 +1,4 @@
-"""Unit tests for basic data validation checks (US1.3 - Task 1).
+"""Unit tests for basic data validation checks.
 
 Covers:
 - Missing values in each column of users, movies, and ratings.
@@ -19,6 +19,8 @@ from src.data.validation import (
     check_missing_values,
     check_orphan_ids,
     check_rating_range,
+    count_quality_issues,
+    quality_summary,
     validate_raw_data,
 )
 
@@ -61,7 +63,7 @@ def clean_users_df() -> pd.DataFrame:
 
 
 def test_validate_clean_data_passes(clean_ratings_df, clean_movies_df):
-    """Test AC1: Valid clean data passes all checks and returns a summary report."""
+    """Valid clean data passes all checks and returns a summary report."""
     report = validate_raw_data(clean_ratings_df, clean_movies_df)
 
     assert report["status"] == "PASSED"
@@ -99,12 +101,12 @@ def test_supports_snake_case_column_names(clean_movies_df):
 
 
 # ============================================================================
-# 2. Missing Values Tests (AC2)
+# 2. Missing Values Tests
 # ============================================================================
 
 
 def test_missing_values_in_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Missing value in ratings halts pipeline with clear message."""
+    """A missing value in ratings halts the pipeline with a clear message."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[1, "rating"] = np.nan
 
@@ -119,7 +121,7 @@ def test_missing_values_in_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_missing_values_in_movies_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Missing value in movies table halts pipeline."""
+    """A missing value in the movies table halts the pipeline."""
     bad_movies = clean_movies_df.copy()
     bad_movies.loc[0, "title"] = np.nan
 
@@ -133,7 +135,7 @@ def test_missing_values_in_movies_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_missing_values_in_users_fails(clean_ratings_df, clean_movies_df, clean_users_df):
-    """Test AC2: Missing value in users table halts pipeline when users provided."""
+    """A missing value in the users table halts the pipeline when users are provided."""
     bad_users = clean_users_df.copy()
     bad_users.loc[0, "occupation"] = np.nan
 
@@ -147,12 +149,12 @@ def test_missing_values_in_users_fails(clean_ratings_df, clean_movies_df, clean_
 
 
 # ============================================================================
-# 3. Rating Range Tests (AC2)
+# 3. Rating Range Tests
 # ============================================================================
 
 
 def test_rating_below_minimum_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Rating below allowed minimum (e.g. 0.0 or negative) halts pipeline."""
+    """A rating below the allowed minimum (e.g. 0.0 or negative) halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[0, "rating"] = 0.0
 
@@ -165,7 +167,7 @@ def test_rating_below_minimum_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_rating_above_maximum_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Rating above allowed maximum (e.g. 6.0) halts pipeline."""
+    """A rating above the allowed maximum (e.g. 6.0) halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[0, "rating"] = 6.0
 
@@ -195,12 +197,12 @@ def test_custom_rating_range_bounds(clean_ratings_df, clean_movies_df):
 
 
 # ============================================================================
-# 4. Repeated User-Movie Ratings Tests (AC2)
+# 4. Repeated User-Movie Ratings Tests
 # ============================================================================
 
 
 def test_duplicate_user_movie_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Repeated rating for the same (user, movie) pair halts pipeline."""
+    """A repeated rating for the same (user, movie) pair halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add duplicate of row 0: user 1, movie 10
     duplicate_row = pd.DataFrame({
@@ -221,12 +223,12 @@ def test_duplicate_user_movie_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 # ============================================================================
-# 5. Referential Integrity / Orphan IDs Tests (AC2)
+# 5. Referential Integrity / Orphan IDs Tests
 # ============================================================================
 
 
 def test_orphan_movie_id_in_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Movie ID in ratings that does not exist in movies catalog halts pipeline."""
+    """A movie ID in ratings that does not exist in the movies catalog halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add a rating for movie 999999, which is not in clean_movies_df
     orphan_row = pd.DataFrame({
@@ -246,7 +248,7 @@ def test_orphan_movie_id_in_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_orphan_user_id_in_ratings_fails(clean_ratings_df, clean_movies_df, clean_users_df):
-    """Test AC2: User ID in ratings not in users table halts pipeline."""
+    """A user ID in ratings that is not in the users table halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add rating from user 888888, not in clean_users_df
     orphan_user_row = pd.DataFrame({
@@ -363,3 +365,85 @@ def test_check_orphan_ids_unit():
     issues = check_orphan_ids(ratings, movies)
     assert len(issues) == 1
     assert "orphan movie ID" in issues[0]
+
+
+# ---------------------------------------------------------------------------
+# count_quality_issues: the same rules as counts, for the analyst dashboard
+# ---------------------------------------------------------------------------
+def _count(issues: pd.DataFrame, table: str, category: str) -> int:
+    rows = issues[(issues["table"] == table) & (issues["category"] == category)]
+    return int(rows["n_problems"].sum())
+
+
+def test_count_quality_issues_clean_data_is_all_zeros(clean_ratings_df, clean_movies_df):
+    issues = count_quality_issues(clean_ratings_df, clean_movies_df)
+    assert issues["n_problems"].sum() == 0
+    # Every table and category is reported, also when there is nothing wrong
+    assert set(issues["table"]) == {"ratings", "movies"}
+    assert set(issues["category"]) == {"missing", "duplicates", "invalid"}
+
+
+def test_count_quality_issues_counts_known_problems():
+    ratings = pd.DataFrame({
+        "userId": [1, 1, 2, 3, 4, 5],
+        "movieId": [10, 10, 20, 30, 99, 20],          # (1, 10) twice; 99 not in catalogue
+        "rating": [4.0, 4.0, 7.0, 3.3, np.nan, 2.0],  # 7.0 out of range, 3.3 not a half step, 1 missing
+        "timestamp": [1, 2, 3, 4, 5, 6],
+    })
+    movies = pd.DataFrame({
+        "movieId": [10, 20, 30, 30],                  # 30 repeated
+        "title": ["A", None, "C", "C"],               # 1 missing title
+        "genres": ["Drama", "Comedy", "Drama", "Drama"],
+    })
+    issues = count_quality_issues(ratings, movies)
+
+    assert _count(issues, "ratings", "missing") == 1
+    assert _count(issues, "ratings", "duplicates") == 1
+    assert _count(issues, "ratings", "invalid") == 2      # 7.0 and 3.3
+    assert _count(issues, "movies", "missing") == 1
+    assert _count(issues, "movies", "duplicates") == 1
+    assert _count(issues, "movies", "invalid") == 1       # movie 99 rated but not in catalogue
+
+    missing_rating = issues[(issues["category"] == "missing") & (issues["column"] == "rating")]
+    assert missing_rating["n_problems"].item() == 1
+
+
+def test_blocking_counts_agree_with_the_pipeline(clean_ratings_df, clean_movies_df):
+    """Same rules: the pipeline stops exactly when a blocking count is above zero."""
+    issues = count_quality_issues(clean_ratings_df, clean_movies_df)
+    assert issues.loc[issues["blocking"], "n_problems"].sum() == 0
+    validate_raw_data(clean_ratings_df, clean_movies_df)  # does not raise
+
+    bad = clean_ratings_df.copy()
+    bad.loc[0, "rating"] = 9.0
+    issues = count_quality_issues(bad, clean_movies_df)
+    assert issues.loc[issues["blocking"], "n_problems"].sum() == 1
+    with pytest.raises(DataValidationError):
+        validate_raw_data(bad, clean_movies_df)
+
+
+def test_half_step_problem_is_counted_but_not_blocking(clean_ratings_df, clean_movies_df):
+    ratings = clean_ratings_df.copy()
+    ratings.loc[0, "rating"] = 3.3
+    issues = count_quality_issues(ratings, clean_movies_df)
+    step = issues[issues["check"].str.contains("steps")]
+    assert step["n_problems"].item() == 1
+    assert not step["blocking"].item()
+    validate_raw_data(ratings, clean_movies_df)  # the pipeline accepts it
+
+
+def test_count_quality_issues_snake_case_columns(clean_movies_df):
+    ratings = pd.DataFrame({"user_id": [1, 1], "movie_id": [10, 10], "rating": [4.0, 5.0]})
+    movies = clean_movies_df.rename(columns={"movieId": "movie_id"})
+    issues = count_quality_issues(ratings, movies)
+    assert _count(issues, "ratings", "duplicates") == 1
+
+
+def test_quality_summary_one_row_per_table():
+    ratings = pd.DataFrame({"userId": [1, 1], "movieId": [10, 10], "rating": [4.0, None]})
+    movies = pd.DataFrame({"movieId": [10], "title": ["A"], "genres": ["Drama"]})
+    summary = quality_summary(count_quality_issues(ratings, movies))
+    assert summary["table"].tolist() == ["ratings", "movies"]
+    assert list(summary.columns) == ["table", "rows", "missing", "duplicates", "invalid"]
+    r = summary.set_index("table").loc["ratings"]
+    assert (r["rows"], r["missing"], r["duplicates"], r["invalid"]) == (2, 1, 1, 0)

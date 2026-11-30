@@ -1,5 +1,22 @@
 # Settings shared by the project. Change them here, not in the code.
 
+data:
+  # Minimum number of ratings a user and a movie need for data cleaning / training.
+  # Threshold recommended by the EDA (k >= 10, see notebooks/eda_ratings.ipynb).
+  # Kept separate from serving.min_ratings.
+  min_ratings: 10
+
+  # Paths for data pipeline execution
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  report_path: "data/processed/cleaning_report.json"
+
+  # Analyst dashboard: summary tables made by `python -m src.data.profiling`.
+  # The dashboard reads these small files instead of the 32M raw ratings.
+  profile_dir: "data/profile"
+  # Thresholds k compared in the dashboard. k=1 (before) and min_ratings are always added.
+  profile_thresholds: [1, 2, 3, 5, 10, 15, 20, 30, 50, 100]
+
 serving:
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
@@ -15,3 +32,17 @@ serving:
     thrilling: [Thriller, Crime, Mystery, Film-Noir]
     scary: [Horror]
     thoughtful: [Drama, Documentary, War]
+
+tracking:
+  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
+  # Credentials are never written here: they come from MLFLOW_TRACKING_USERNAME /
+  # MLFLOW_TRACKING_PASSWORD or, if those are not set, from your DVC login in
+  # .dvc/config.local (same DagsHub user and token). See README -> Experiments.
+  # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
+  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
+  experiment: "recommender"
+
+app:
+  # Address of the recommendation service (POST /recommend).
+  # Can be overridden with the SERVICE_URL environment variable.
+  service_url: "http://127.0.0.1:8000"

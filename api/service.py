@@ -1,7 +1,14 @@
 """Recommendation logic used by the API.
 
-The ranked movies come from the model chosen at startup (api/model_loader.py):
-by default the team's popularity baseline (src/models/baseline.py).
+The model is chosen at startup (api/model_loader.py):
+
+* Baseline (default): pre-computed popularity ranking.  Every user, known or not,
+  is served from this global list.
+* MLflow champion: a personalized model whose `predict` callable accepts a
+  DataFrame with [user_id, movie_id] and returns one score per row.
+  - Known user  → candidate movies (≥ min_ratings, genre/mood filter, rated-out)
+                   are scored at request time by the MLflow model.
+  - Guest / new user → popularity fallback (pre-computed ranked_movies).
 """
 
 import os
@@ -52,7 +59,10 @@ class RecommenderService:
         self.source = model.label
         ranked = model.ranked_movies
 
-        # 2. Keep a light list of the ranked movies, ready to send back
+        # Personalized scorer (None → popularity fallback for every user)
+        self._predict = model.predict
+
+        # 2. Keep a light list of the ranked movies (popularity fallback / baseline)
         self._items: list[dict] = [
             {
                 "movie_id": int(row.movie_id),
@@ -117,6 +127,48 @@ class RecommenderService:
             raise UnknownMoodError(mood)
         return key
 
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _filter_items(
+        self, genre: str | None, mood: str | None
+    ) -> "list[dict]":
+        """Return the global popularity list filtered by genre / mood (or all items)."""
+        if genre is not None:
+            canonical = self.canonical_genre(genre)
+            return [self._items[i] for i in self._by_genre[canonical]]
+        if mood is not None:
+            wanted = set(self.moods[self.canonical_mood(mood)])
+            return [item for item in self._items if wanted.intersection(item["genres"])]
+        return self._items
+
+    def _score_for_user(
+        self,
+        user_id: int,
+        candidates: list[dict],
+    ) -> list[dict]:
+        """Score *candidates* for *user_id* using the MLflow model.
+
+        Returns the list sorted by descending score (new scores replace the
+        popularity scores so the two paths produce the same dict shape).
+        """
+        movie_ids = [c["movie_id"] for c in candidates]
+        pairs = pd.DataFrame({"user_id": user_id, "movie_id": movie_ids})
+        raw_scores = self._predict(pairs)
+        scores = pd.Series(list(raw_scores), dtype=float)
+
+        # Attach scores back and sort
+        scored = [
+            {**item, "score": float(s)}
+            for item, s in zip(candidates, scores)
+        ]
+        return sorted(scored, key=lambda x: x["score"], reverse=True)
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
+
     def recommend(
         self,
         user_id: int | None = None,
@@ -126,35 +178,36 @@ class RecommenderService:
     ) -> list[dict]:
         """Top-n movies, ordered by score.
 
-        - user_id given: the user must exist, and the movies they already rated are left out.
-        - user_id missing: a new user, who gets the best-rated movies.
-        - genre given: only movies of that genre.
-        - mood given: only movies with at least one of the mood's genres.
+        Known user + personalized model:
+            Candidate movies (genre/mood filtered, rated-out) are scored at
+            request time by calling model.predict(user_id × movie_id pairs).
+
+        Guest / new user OR baseline model:
+            Falls back to the pre-computed popularity ranking.
         """
         if user_id is not None and user_id not in self._rated:
             raise UserNotFoundError(user_id)
+
         rated = (
             self._rated.get(user_id, frozenset())
             if user_id is not None
             else frozenset()
         )
 
-        if genre is not None:
-            canonical = self.canonical_genre(genre)
-            candidates = (self._items[i] for i in self._by_genre[canonical])
-        elif mood is not None:
-            wanted = set(self.moods[self.canonical_mood(mood)])
-            candidates = (
-                item for item in self._items if wanted.intersection(item["genres"])
-            )
-        else:
-            candidates = iter(self._items)
+        # Apply genre / mood filter and exclude already-rated movies
+        filtered = [
+            item for item in self._filter_items(genre, mood)
+            if item["movie_id"] not in rated
+        ]
 
-        picked = []
-        for item in candidates:  # already ordered by score
-            if item["movie_id"] in rated:
-                continue
-            picked.append(item)
-            if len(picked) == n:
-                break
+        # --- Personalized path: known user + MLflow model ---
+        if user_id is not None and self._predict is not None:
+            # Score every candidate, then take top-n
+            scored = self._score_for_user(user_id, filtered)
+            picked = scored[:n]
+        else:
+            # --- Popularity fallback: baseline or guest/new user ---
+            # filtered is already sorted by popularity score
+            picked = filtered[:n]
+
         return [{"rank": i + 1, **item} for i, item in enumerate(picked)]

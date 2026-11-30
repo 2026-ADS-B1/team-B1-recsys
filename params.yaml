@@ -70,3 +70,27 @@ models:
     random_state: 42
     early_stopping: true
     patience: 5
+
+  # ---- Ranking models trained on the CLEAN data (US2.2 t1) -----------------------
+  # Top-N models learned from implicit feedback (who watched what). They are compared
+  # with the popularity baseline and the SVD above on Precision/Recall/NDCG@10.
+  # implicit_min_rating: null = every rating counts as an interaction;
+  #                      4.0  = only liked movies count.
+
+  # EASE (Steck 2019): closed-form item-item model, one hyperparameter.
+  ease:
+    l2_reg: 500.0
+    implicit_min_rating: null
+
+  # BPR-MF (Rendle 2009): matrix factorisation optimised for pairwise ranking.
+  # Early stopping on validation NDCG@10, checked every `eval_every` epochs.
+  bpr:
+    n_factors: 64
+    learning_rate: 0.05
+    reg: 0.001
+    epochs: 60
+    batch_size: 4096
+    random_state: 42
+    eval_every: 5
+    patience: 3
+    implicit_min_rating: null

@@ -1,4 +1,4 @@
-"""Ratings page: how many ratings there are for each value (US1.5 task 1, AC1)."""
+"""Ratings page: how many ratings there are for each value."""
 
 import altair as alt
 import streamlit as st
@@ -7,13 +7,17 @@ from src.data.profiling import rating_value_counts
 
 MAIN_COLOR = "#457A6A"
 
-profile = st.session_state["profile"]
-summary = profile["summary"]
+view = st.session_state["view"]
 
 st.title("Ratings")
 st.write("How many ratings there are for each value, from 0.5 to 5.0 stars.")
+st.caption(f"Filters: {st.session_state['filters_label']}")
 
-values = rating_value_counts(profile["tables"]["movie_rating_counts"])
+if view["n_ratings"] == 0:
+    st.warning("No ratings with these filters. Try a smaller k or other genres.", icon=":material/warning:")
+    st.stop()
+
+values = rating_value_counts(view["movie_rating_counts"])
 values["value"] = values["rating"].map(lambda r: f"{r:.1f}")
 
 st.altair_chart(
@@ -35,7 +39,7 @@ st.altair_chart(
 top = values.loc[values["n_ratings"].idxmax()]
 whole = values[values["rating"] % 1 == 0]["pct"].sum()
 c1, c2, c3 = st.columns(3)
-c1.metric("Mean rating", f"{summary['mean_rating']:.2f}")
+c1.metric("Mean rating", f"{view['mean_rating']:.2f}")
 c2.metric("Most common value", top["value"], help=f"{top['pct']:.1f}% of all ratings")
 c3.metric("Whole-star ratings", f"{whole:.1f}%", help="1.0, 2.0, 3.0, 4.0 or 5.0")
 

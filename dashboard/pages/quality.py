@@ -1,7 +1,7 @@
-"""Data quality page: problems per table and the last cleaning run (US1.5 task 2, AC2).
+"""Data quality page: problems per table and the last cleaning run.
 
 The counts come from `count_quality_issues` (src/data/validation.py), which
-uses the same rules as the checks that stop the cleaning pipeline (US1.3).
+uses the same rules as the checks that stop the cleaning pipeline.
 """
 
 import json
@@ -21,7 +21,7 @@ issues = profile["tables"]["quality"]
 st.title("Data quality")
 st.write(
     "Missing values, duplicates and invalid values in each table of the raw data, "
-    "counted with the same rules as the checks of the cleaning pipeline (US1.3)."
+    "counted with the same rules as the checks of the cleaning pipeline."
 )
 
 # --- Verdict ---------------------------------------------------------------
@@ -40,7 +40,7 @@ elif n_total:
 else:
     st.success("**All checks passed**: no problems found in any table.", icon=":material/check_circle:")
 
-# --- Problems per table (AC2) -----------------------------------------------
+# --- Problems per table -----------------------------------------------------
 st.subheader("Problems per table")
 table = quality_summary(issues)
 table.insert(
@@ -76,7 +76,7 @@ with st.expander("Detail per check: what each rule looks at"):
             "n_problems": st.column_config.NumberColumn("Problems", format="localized"),
             "pct": st.column_config.NumberColumn("% of rows", format="%.4f"),
             "blocking": st.column_config.TextColumn(
-                "Stops the pipeline?", help="Yes: `validate_raw_data` halts the cleaning (US1.3)"
+                "Stops the pipeline?", help="Yes: `validate_raw_data` halts the cleaning"
             ),
         },
     )
@@ -85,7 +85,7 @@ with st.expander("Detail per check: what each rule looks at"):
         "Rules that do not stop the pipeline are shown as information."
     )
 
-# --- Last cleaning run (US1.3) -----------------------------------------------
+# --- Last cleaning run -----------------------------------------------------
 st.subheader("Last cleaning run")
 report_path = Path(load_data_settings(REPO_ROOT / "params.yaml").report_path)
 if not report_path.is_absolute():

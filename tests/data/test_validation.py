@@ -1,4 +1,4 @@
-"""Unit tests for basic data validation checks (US1.3 - Task 1).
+"""Unit tests for basic data validation checks.
 
 Covers:
 - Missing values in each column of users, movies, and ratings.
@@ -63,7 +63,7 @@ def clean_users_df() -> pd.DataFrame:
 
 
 def test_validate_clean_data_passes(clean_ratings_df, clean_movies_df):
-    """Test AC1: Valid clean data passes all checks and returns a summary report."""
+    """Valid clean data passes all checks and returns a summary report."""
     report = validate_raw_data(clean_ratings_df, clean_movies_df)
 
     assert report["status"] == "PASSED"
@@ -101,12 +101,12 @@ def test_supports_snake_case_column_names(clean_movies_df):
 
 
 # ============================================================================
-# 2. Missing Values Tests (AC2)
+# 2. Missing Values Tests
 # ============================================================================
 
 
 def test_missing_values_in_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Missing value in ratings halts pipeline with clear message."""
+    """A missing value in ratings halts the pipeline with a clear message."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[1, "rating"] = np.nan
 
@@ -121,7 +121,7 @@ def test_missing_values_in_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_missing_values_in_movies_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Missing value in movies table halts pipeline."""
+    """A missing value in the movies table halts the pipeline."""
     bad_movies = clean_movies_df.copy()
     bad_movies.loc[0, "title"] = np.nan
 
@@ -135,7 +135,7 @@ def test_missing_values_in_movies_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_missing_values_in_users_fails(clean_ratings_df, clean_movies_df, clean_users_df):
-    """Test AC2: Missing value in users table halts pipeline when users provided."""
+    """A missing value in the users table halts the pipeline when users are provided."""
     bad_users = clean_users_df.copy()
     bad_users.loc[0, "occupation"] = np.nan
 
@@ -149,12 +149,12 @@ def test_missing_values_in_users_fails(clean_ratings_df, clean_movies_df, clean_
 
 
 # ============================================================================
-# 3. Rating Range Tests (AC2)
+# 3. Rating Range Tests
 # ============================================================================
 
 
 def test_rating_below_minimum_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Rating below allowed minimum (e.g. 0.0 or negative) halts pipeline."""
+    """A rating below the allowed minimum (e.g. 0.0 or negative) halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[0, "rating"] = 0.0
 
@@ -167,7 +167,7 @@ def test_rating_below_minimum_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_rating_above_maximum_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Rating above allowed maximum (e.g. 6.0) halts pipeline."""
+    """A rating above the allowed maximum (e.g. 6.0) halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     bad_ratings.loc[0, "rating"] = 6.0
 
@@ -197,12 +197,12 @@ def test_custom_rating_range_bounds(clean_ratings_df, clean_movies_df):
 
 
 # ============================================================================
-# 4. Repeated User-Movie Ratings Tests (AC2)
+# 4. Repeated User-Movie Ratings Tests
 # ============================================================================
 
 
 def test_duplicate_user_movie_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Repeated rating for the same (user, movie) pair halts pipeline."""
+    """A repeated rating for the same (user, movie) pair halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add duplicate of row 0: user 1, movie 10
     duplicate_row = pd.DataFrame({
@@ -223,12 +223,12 @@ def test_duplicate_user_movie_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 # ============================================================================
-# 5. Referential Integrity / Orphan IDs Tests (AC2)
+# 5. Referential Integrity / Orphan IDs Tests
 # ============================================================================
 
 
 def test_orphan_movie_id_in_ratings_fails(clean_ratings_df, clean_movies_df):
-    """Test AC2: Movie ID in ratings that does not exist in movies catalog halts pipeline."""
+    """A movie ID in ratings that does not exist in the movies catalog halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add a rating for movie 999999, which is not in clean_movies_df
     orphan_row = pd.DataFrame({
@@ -248,7 +248,7 @@ def test_orphan_movie_id_in_ratings_fails(clean_ratings_df, clean_movies_df):
 
 
 def test_orphan_user_id_in_ratings_fails(clean_ratings_df, clean_movies_df, clean_users_df):
-    """Test AC2: User ID in ratings not in users table halts pipeline."""
+    """A user ID in ratings that is not in the users table halts the pipeline."""
     bad_ratings = clean_ratings_df.copy()
     # Add rating from user 888888, not in clean_users_df
     orphan_user_row = pd.DataFrame({
@@ -368,7 +368,7 @@ def test_check_orphan_ids_unit():
 
 
 # ---------------------------------------------------------------------------
-# count_quality_issues: the same rules as counts, for the dashboard (US1.5 AC2)
+# count_quality_issues: the same rules as counts, for the analyst dashboard
 # ---------------------------------------------------------------------------
 def _count(issues: pd.DataFrame, table: str, category: str) -> int:
     rows = issues[(issues["table"] == table) & (issues["category"] == category)]

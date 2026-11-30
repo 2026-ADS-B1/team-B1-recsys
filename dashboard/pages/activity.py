@@ -1,4 +1,4 @@
-"""Activity page: how many ratings per user and per movie (US1.5 task 1, AC1)."""
+"""Activity page: how many ratings per user and per movie."""
 
 import altair as alt
 import pandas as pd
@@ -34,19 +34,29 @@ def activity_metrics(counts: pd.Series) -> None:
     c3.metric("Maximum", f"{counts.max():,}")
 
 
-profile = st.session_state["profile"]
-tables = profile["tables"]
+view = st.session_state["view"]
 
 st.title("Activity")
 st.write(
     "Bars grow exponentially because of the long tail: most users and movies have a few "
     "ratings, a few have thousands."
 )
+st.caption(f"Filters: {st.session_state['filters_label']}")
+
+if view["n_ratings"] == 0:
+    st.warning("No ratings with these filters. Try a smaller k or other genres.", icon=":material/warning:")
+    st.stop()
 
 tab_users, tab_movies = st.tabs(["Per user", "Per movie"])
 
 with tab_users:
-    user_counts = tables["user_activity"]["n_ratings"]
+    if view["genres"]:
+        st.info(
+            "The genre filter does not apply here: the profile does not keep ratings per user and genre. "
+            "This chart shows all genres for the chosen k.",
+            icon=":material/info:",
+        )
+    user_counts = view["user_activity"]["n_ratings"]
     st.altair_chart(
         histogram_chart(activity_histogram(user_counts), "Ratings per user", "Users"),
         use_container_width=True,
@@ -54,7 +64,7 @@ with tab_users:
     activity_metrics(user_counts)
 
 with tab_movies:
-    movies = tables["movie_activity"]
+    movies = view["movie_activity"]
     movie_counts = movies["n_ratings"]
     st.altair_chart(
         histogram_chart(activity_histogram(movie_counts), "Ratings per movie", "Movies"),

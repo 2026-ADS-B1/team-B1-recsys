@@ -91,6 +91,8 @@ def create_app(service: RecommenderService | None = None) -> FastAPI:
             genre=genre,
             mood=mood,
             source=svc.source,
+            model_name=str(svc.model_info.get("name", "")),
+            model_version=str(svc.model_info.get("version", "")),
             recommendations=movies,
         )
 

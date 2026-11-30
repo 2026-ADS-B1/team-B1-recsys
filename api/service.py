@@ -19,8 +19,8 @@ from api.config import load_settings
 from api.data import load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
 
-DEFAULT_RATINGS_PATH = "data/raw/ml-1m/ratings.dat"
-DEFAULT_MOVIES_PATH = "data/raw/ml-1m/movies.dat"
+DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
+DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
 DEFAULT_MIN_RATINGS = 50
 
 
@@ -104,11 +104,11 @@ class RecommenderService:
     @classmethod
     def from_env(cls) -> "RecommenderService":
         """Build the service from the data files and the settings in params.yaml."""
-        ratings = load_ratings(os.getenv("RATINGS_PATH", DEFAULT_RATINGS_PATH))
-        movies = load_movies(os.getenv("MOVIES_PATH", DEFAULT_MOVIES_PATH))
         settings = (
             load_settings()
-        )  # params.yaml -> serving.min_ratings and serving.moods
+        )  # params.yaml -> serving.movies_path, ratings_path, min_ratings, moods
+        ratings = load_ratings(settings.ratings_path)
+        movies = load_movies(settings.movies_path)
         return cls(
             ratings, movies, min_ratings=settings.min_ratings, moods=settings.moods
         )

@@ -10,19 +10,22 @@ From the root of the repository (Python 3.10 or newer):
 
 ```bash
 pip install -r api/requirements.txt
-dvc pull                       # or copy MovieLens 1M into data/raw/ml-1m/
+dvc pull                       # downloads the versioned data into data/raw/ml-32m/
 uvicorn api.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs to see and try every endpoint.
 
-The service reads `data/raw/ml-1m/ratings.dat` and `data/raw/ml-1m/movies.dat` by default.
-To use other files (for example the Parquet files of the pipeline), set:
+By default, the service reads the versioned MovieLens 32M paths from `params.yaml`
+(`data/raw/ml-32m/movies.csv` and `data/raw/ml-32m/ratings.csv`). If a data file is
+missing, the service stops with a clear error telling you to run `dvc pull` (see
+the root `README.md` for DVC credentials setup).
+To use other files (for example the Parquet files of the pipeline), override them with:
 
-| Variable | Default | Meaning |
+| Variable | Default (in `params.yaml`) | Meaning |
 |---|---|---|
-| `RATINGS_PATH` | `data/raw/ml-1m/ratings.dat` | Ratings (`.dat`, `.csv` or `.parquet`) |
-| `MOVIES_PATH` | `data/raw/ml-1m/movies.dat` | Movies with title and genres |
+| `RATINGS_PATH` | `data/raw/ml-32m/ratings.csv` | Ratings (`.dat`, `.csv` or `.parquet`) |
+| `MOVIES_PATH` | `data/raw/ml-32m/movies.csv` | Movies with title and genres |
 
 ## Settings (`params.yaml`)
 
@@ -31,6 +34,8 @@ root of the repository. Change them there, not in the code:
 
 ```yaml
 serving:
+  movies_path: "data/raw/ml-32m/movies.csv"
+  ratings_path: "data/raw/ml-32m/ratings.csv"
   min_ratings: 50   # a movie needs at least 50 ratings to be recommended
 ```
 
@@ -180,7 +185,7 @@ restart the service (genre names must be written as in `GET /genres`).
 
 | Mood | Genres |
 |---|---|
-| `relaxed` | Comedy, Animation, Children's, Musical |
+| `relaxed` | Comedy, Animation, Children, Musical |
 | `adventurous` | Action, Adventure, Sci-Fi, Fantasy, Western |
 | `romantic` | Romance |
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |

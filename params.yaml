@@ -1,5 +1,22 @@
 # Settings shared by the project. Change them here, not in the code.
 
+data:
+  # Minimum number of ratings a user and a movie need for data cleaning / training.
+  # Threshold recommended by the EDA (k >= 10, see notebooks/eda_ratings.ipynb).
+  # Kept separate from serving.min_ratings.
+  min_ratings: 10
+
+  # Paths for data pipeline execution
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  report_path: "data/processed/cleaning_report.json"
+
+  # Analyst dashboard: summary tables made by `python -m src.data.profiling`.
+  # The dashboard reads these small files instead of the 32M raw ratings.
+  profile_dir: "data/profile"
+  # Thresholds k compared in the dashboard. k=1 (before) and min_ratings are always added.
+  profile_thresholds: [1, 2, 3, 5, 10, 15, 20, 30, 50, 100]
+
 serving:
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
@@ -16,15 +33,19 @@ serving:
     scary: [Horror]
     thoughtful: [Drama, Documentary, War]
 
+tracking:
+  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
+  # Credentials are never written here: they come from MLFLOW_TRACKING_USERNAME /
+  # MLFLOW_TRACKING_PASSWORD or, if those are not set, from your DVC login in
+  # .dvc/config.local (same DagsHub user and token). See README -> Experiments.
+  # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
+  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
+  experiment: "recommender"
+
 app:
   # Address of the recommendation service (POST /recommend).
   # Can be overridden with the SERVICE_URL environment variable.
   service_url: "http://127.0.0.1:8000"
-
-tracking:
-  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
-  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
-  experiment: "recommender"
 
 models:
   # Split settings for training and fair evaluation (US2.2 AC4 & AC6)
@@ -56,3 +77,35 @@ models:
     early_stopping: true
     patience: 5
 
+  # ---- Ranking models trained on the CLEAN data (US2.2 Task4) -------------------
+  # Top-N models learned from implicit feedback (who watched what), trained on the
+  # team's clean MovieLens 32M (data/processed.dvc, US1.3). They are compared with the
+  # popularity baseline on Precision/Recall/NDCG@10 (US2.2 Task5).
+  # implicit_min_rating: null = every rating counts as an interaction;
+  #                      4.0  = only liked movies count.
+
+  # Where the ranking models train and score: auto = GPU if PyTorch sees one, else CPU.
+  compute:
+    device: auto
+
+  # EASE (Steck 2019): closed-form item-item model, one hyperparameter (l2_reg).
+  # topk_neighbors: keep the K strongest neighbours of each movie (model of a few dozen
+  # MB instead of 4 GB for 32k movies); null = dense.
+  ease:
+    l2_reg: 5000.0
+    implicit_min_rating: 4.0
+    topk_neighbors: 200
+
+  # BPR-MF (Rendle 2009) in PyTorch, reproducible (seeded, deterministic mode).
+  # Adam optimiser; early stopping on validation NDCG@10 every `eval_every` epochs.
+  bpr:
+    n_factors: 128
+    learning_rate: 0.001
+    reg: 0.0001
+    epochs: 60
+    batch_size: 16384
+    random_state: 42
+    eval_every: 5
+    patience: 3
+    implicit_min_rating: 4.0
+    init_std: 0.01

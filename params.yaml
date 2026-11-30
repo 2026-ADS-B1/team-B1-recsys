@@ -1,5 +1,16 @@
 # Settings shared by the project. Change them here, not in the code.
 
+data:
+  # Minimum number of ratings a user and a movie need for data cleaning / training.
+  # Threshold recommended by the EDA (k >= 10, see US1.1).
+  # Kept separate from serving.min_ratings.
+  min_ratings: 10
+
+  # Paths for data pipeline execution
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  report_path: "data/processed/cleaning_report.json"
+
 serving:
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
@@ -16,15 +27,19 @@ serving:
     scary: [Horror]
     thoughtful: [Drama, Documentary, War]
 
+tracking:
+  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
+  # Credentials are never written here: they come from MLFLOW_TRACKING_USERNAME /
+  # MLFLOW_TRACKING_PASSWORD or, if those are not set, from your DVC login in
+  # .dvc/config.local (same DagsHub user and token). See README -> Experiments.
+  # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
+  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
+  experiment: "recommender"
+
 app:
   # Address of the recommendation service (POST /recommend).
   # Can be overridden with the SERVICE_URL environment variable.
   service_url: "http://127.0.0.1:8000"
-
-tracking:
-  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
-  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
-  experiment: "recommender"
 
 models:
   # Split settings for training and fair evaluation (US2.2 AC4 & AC6)
@@ -55,4 +70,3 @@ models:
     random_state: 42
     early_stopping: true
     patience: 5
-

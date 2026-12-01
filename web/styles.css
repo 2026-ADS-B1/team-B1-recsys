@@ -457,3 +457,72 @@ body {
 .movie .card__genres {
   grid-column: 1 / -1;
 }
+
+/* ---------- catalogue: genre filter and pages ---------- */
+
+.filters {
+  margin-bottom: 20px;
+}
+
+.filters__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filters__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.button--link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 4px 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.genre-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.genre-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.genre-chip:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.genre-chip--on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.pager__text {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

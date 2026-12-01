@@ -23,6 +23,15 @@
         <p>All the movies we can recommend, most rated first.</p>
       </section>
 
+      <section class="panel filters" aria-label="Filters">
+        <div class="filters__header">
+          <h2 class="filters__title">Genres</h2>
+          <button id="clear-genres" class="button button--link" type="button" hidden>Clear genres</button>
+        </div>
+        <p class="hint">Choose one or more genres: we show the movies that have at least one of them.</p>
+        <div id="genre-chips" class="genre-chips" role="group" aria-label="Genres"></div>
+      </section>
+
       <div id="catalogue-message" class="message" role="status" hidden></div>
 
       <section id="catalogue" class="results" hidden>
@@ -30,6 +39,11 @@
           <p id="catalogue-summary" class="results__summary"></p>
         </div>
         <ol id="movie-list" class="movie-list"></ol>
+        <nav id="pager" class="pager" aria-label="Pages">
+          <button id="previous-page" class="button button--secondary" type="button">← Previous</button>
+          <span id="page-text" class="pager__text"></span>
+          <button id="next-page" class="button button--secondary" type="button">Next →</button>
+        </nav>
       </section>
 
       <p id="catalogue-loading" class="hint">Loading movies…</p>

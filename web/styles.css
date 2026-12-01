@@ -422,3 +422,38 @@ body {
     width: 100%;
   }
 }
+
+/* ---------- catalogue page ---------- */
+
+.movie-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.movie {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+
+.movie__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.movie__year {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.movie .card__genres {
+  grid-column: 1 / -1;
+}

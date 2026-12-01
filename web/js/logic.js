@@ -132,6 +132,47 @@
     return `${who} · ${filter}`;
   }
 
+  // ---------- catalogue page (GET /movies, API task #142) ----------
+
+  /** Movies per page in the catalogue. */
+  const CATALOGUE_PAGE_SIZE = 20;
+
+  /** Address of GET /movies for one page of the catalogue. */
+  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE } = {}) {
+    const params = new URLSearchParams();
+    params.set("page", String(page));
+    params.set("page_size", String(pageSize));
+    return `/movies?${params.toString()}`;
+  }
+
+  /**
+   * What each catalogue row shows, in the order received from the API
+   * (the API orders the movies by number of ratings, most rated first).
+   */
+  function toMovieRows(data) {
+    const movies = (data && data.movies) || [];
+    return movies.map((movie) => ({
+      movieId: movie.movie_id,
+      title: cleanTitle(movie.title),
+      year: Number.isInteger(movie.year) ? movie.year : parseYear(movie.title),
+      genres: Array.isArray(movie.genres) ? movie.genres : [],
+    }));
+  }
+
+  /** Text above the catalogue, e.g. "Showing 20 of 87,585 movies". */
+  function catalogueSummary(data, shown) {
+    const total = data && Number.isInteger(data.total) ? data.total : shown;
+    return `Showing ${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} movies`;
+  }
+
+  /** Friendly message when the catalogue could not be loaded. */
+  function catalogueError(isTimeout) {
+    if (isTimeout) {
+      return "⏳ The catalogue is taking too long to load. Please try again in a few moments.";
+    }
+    return "🔌 The movie catalogue is not available right now. Please make sure the API is running (uvicorn api.main:app) and try again.";
+  }
+
   const api = {
     TIMEOUT_MS,
     parseYear,
@@ -145,6 +186,11 @@
     errorForStatus,
     errorForNetwork,
     summaryText,
+    CATALOGUE_PAGE_SIZE,
+    catalogueUrl,
+    toMovieRows,
+    catalogueSummary,
+    catalogueError,
   };
 
   if (typeof module !== "undefined" && module.exports) {

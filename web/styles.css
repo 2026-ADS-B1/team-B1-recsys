@@ -526,3 +526,29 @@ body {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- catalogue: details of each movie (US6.4 task 3) ---------- */
+
+.movie__rating {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.movie__stars {
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.movie__count {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.movie__rating--none .movie__stars {
+  color: var(--muted);
+  font-weight: 400;
+  font-style: italic;
+}

@@ -122,8 +122,14 @@ test("catalogue asks GET /movies for one page", () => {
 
 test("catalogue rows keep the API order and show title, year and genres", () => {
   assert.deepEqual(L.toMovieRows(MOVIES_ANSWER), [
-    { movieId: 318, title: "Shawshank Redemption, The", year: 1994, genres: ["Crime", "Drama"] },
-    { movieId: 999999, title: "Movie without year", year: null, genres: [] },
+    {
+      movieId: 318, title: "Shawshank Redemption, The", year: 1994, genres: ["Crime", "Drama"],
+      rating: "★ 4.4 / 5", ratingsCount: "102,929 ratings",
+    },
+    {
+      movieId: 999999, title: "Movie without year", year: null, genres: [],
+      rating: "No ratings yet", ratingsCount: "",
+    },
   ]);
   assert.deepEqual(L.toMovieRows({}), []);
 });
@@ -166,4 +172,19 @@ test("pages: first, middle and last page, and no results", () => {
   assert.equal(last.hasNext, false);
   assert.equal(L.pageInfo({ total: 87585, page: 1, page_size: 20 }).text, "Page 1 of 4,380");
   assert.deepEqual(L.pageInfo({ total: 0, page: 1, page_size: 20 }).totalPages, 1);
+});
+
+// ---------- catalogue: details of each movie (US6.4 task 3) ----------
+
+test("average rating with one decimal, or 'No ratings yet'", () => {
+  assert.equal(L.ratingText(4.4), "★ 4.4 / 5");
+  assert.equal(L.ratingText(3.456), "★ 3.5 / 5");
+  assert.equal(L.ratingText(null), "No ratings yet");
+  assert.equal(L.ratingText(undefined), "No ratings yet");
+});
+
+test("number of ratings in words", () => {
+  assert.equal(L.ratingsCountText(102929), "102,929 ratings");
+  assert.equal(L.ratingsCountText(1), "1 rating");
+  assert.equal(L.ratingsCountText(0), "");
 });

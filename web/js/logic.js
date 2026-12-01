@@ -141,12 +141,39 @@
    * Address of GET /movies for one page of the catalogue.
    * genres: keep movies with at least one of them (sent as genre=A&genre=B).
    */
-  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE, genres = [] } = {}) {
+  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE, genres = [], search = "" } = {}) {
     const params = new URLSearchParams();
+    const text = cleanSearch(search);
+    if (text) params.set("search", text);
     genres.forEach((genre) => params.append("genre", genre));
     params.set("page", String(page));
     params.set("page_size", String(pageSize));
     return `/movies?${params.toString()}`;
+  }
+
+  /** How long the page waits after the last key before searching (ms). */
+  const SEARCH_DELAY_MS = 300;
+
+  /** Search text as sent to the API: spaces at the ends removed ("  toy " -> "toy"). */
+  function cleanSearch(text) {
+    return String(text || "").trim();
+  }
+
+  /**
+   * Genres shown as buttons in the catalogue: sorted, and without
+   * "(no genres listed)", which MovieLens uses for movies with no genre.
+   */
+  function filterableGenres(genres) {
+    return (genres || []).filter((g) => g && g !== "(no genres listed)").slice().sort();
+  }
+
+  /** Message when the catalogue has no movie for the search and genres chosen. */
+  function noMoviesMessage({ search = "", genres = [] } = {}) {
+    const text = cleanSearch(search);
+    if (text && genres.length) return `No movies found for "${text}" in ${genres.join(", ")}. Try another title or other genres.`;
+    if (text) return `No movies found for "${text}". Try another title.`;
+    if (genres.length) return `No movies found in ${genres.join(", ")}. Try other genres.`;
+    return "No movies found.";
   }
 
   /** Genres chosen after clicking one: added if it was not chosen, removed if it was. */
@@ -238,6 +265,10 @@
     summaryText,
     CATALOGUE_PAGE_SIZE,
     catalogueUrl,
+    SEARCH_DELAY_MS,
+    cleanSearch,
+    filterableGenres,
+    noMoviesMessage,
     toggleGenre,
     pageInfo,
     toMovieRows,

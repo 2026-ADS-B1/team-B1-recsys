@@ -3,7 +3,7 @@
  *
  * The page only talks to the API:
  *   GET /genres                                   -> genres for the filter
- *   GET /movies?genre=&page=&page_size=           -> one page of the catalogue (API task #142)
+ *   GET /movies?search=&genre=&page=&page_size=   -> one page of the catalogue (API task #142)
  * The page logic (address, paging, rows, messages) is in js/logic.js.
  */
 (function () {
@@ -26,10 +26,13 @@
     next: document.getElementById("next-page"),
     pageText: document.getElementById("page-text"),
     pager: document.getElementById("pager"),
+    search: document.getElementById("search"),
   };
 
-  // What the user has chosen: page number and genres.
-  const state = { page: 1, genres: [] };
+  // What the user has chosen: page number, genres and search text.
+  const state = { page: 1, genres: [], search: "" };
+  let searchTimer = null;
+  let lastRequest = 0; // only the answer of the last request is shown
 
   function fetchWithTimeout(url) {
     const controller = new AbortController();
@@ -78,7 +81,7 @@
       const response = await fetchWithTimeout(`${API_BASE}/genres`);
       if (!response.ok) return;
       const data = await response.json();
-      renderGenreChips((data.genres || []).slice().sort());
+      renderGenreChips(L.filterableGenres(data.genres));
     } catch (error) {
       // The catalogue itself shows the "not available" message.
     }
@@ -135,21 +138,24 @@
   }
 
   async function loadPage() {
+    const request = ++lastRequest;
     els.loading.hidden = false;
     els.message.hidden = true;
     try {
-      const url = L.catalogueUrl({ page: state.page, genres: state.genres });
+      const url = L.catalogueUrl({ page: state.page, genres: state.genres, search: state.search });
       const response = await fetchWithTimeout(`${API_BASE}${url}`);
+      if (request !== lastRequest) return; // the user typed again meanwhile
       if (!response.ok) {
         els.section.hidden = true;
         showMessage("error", L.catalogueError(false));
         return;
       }
       const data = await response.json();
+      if (request !== lastRequest) return;
       const rows = L.toMovieRows(data);
       if (rows.length === 0) {
         els.section.hidden = true;
-        showMessage("info", "No movies found. Try other genres.");
+        showMessage("info", L.noMoviesMessage({ search: state.search, genres: state.genres }));
         return;
       }
       els.summary.textContent = L.catalogueSummary(data, rows.length);
@@ -157,10 +163,11 @@
       renderPager(L.pageInfo(data));
       els.section.hidden = false;
     } catch (error) {
+      if (request !== lastRequest) return;
       els.section.hidden = true;
       showMessage("error", L.catalogueError(error && error.name === "AbortError"));
     } finally {
-      els.loading.hidden = true;
+      if (request === lastRequest) els.loading.hidden = true;
     }
   }
 
@@ -169,6 +176,20 @@
     loadPage();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  // ---------- search by title ----------
+
+  // Searches while typing, a moment after the last key (not on every key).
+  els.search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const text = L.cleanSearch(els.search.value);
+      if (text === state.search) return;
+      state.search = text;
+      state.page = 1;
+      loadPage();
+    }, L.SEARCH_DELAY_MS);
+  });
 
   // ---------- start ----------
 

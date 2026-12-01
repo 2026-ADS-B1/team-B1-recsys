@@ -13,6 +13,8 @@ from pathlib import Path
 import yaml
 
 DEFAULT_PARAMS_PATH = "params.yaml"
+DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
+DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
 
 
 class ConfigError(Exception):
@@ -23,6 +25,8 @@ class ConfigError(Exception):
 class ServingSettings:
     min_ratings: int
     moods: dict[str, list[str]] = field(default_factory=dict)  # mood -> genres
+    movies_path: str = DEFAULT_MOVIES_PATH
+    ratings_path: str = DEFAULT_RATINGS_PATH
 
 
 def load_settings(path: str | Path | None = None) -> ServingSettings:
@@ -47,7 +51,18 @@ def load_settings(path: str | Path | None = None) -> ServingSettings:
         ) from exc
     if min_ratings < 1:
         raise ConfigError(f"'min_ratings' must be 1 or more, got {min_ratings}.")
-    return ServingSettings(min_ratings=min_ratings, moods=_read_moods(serving, path))
+    movies_path = os.getenv(
+        "MOVIES_PATH", serving.get("movies_path") or DEFAULT_MOVIES_PATH
+    )
+    ratings_path = os.getenv(
+        "RATINGS_PATH", serving.get("ratings_path") or DEFAULT_RATINGS_PATH
+    )
+    return ServingSettings(
+        min_ratings=min_ratings,
+        moods=_read_moods(serving, path),
+        movies_path=str(movies_path),
+        ratings_path=str(ratings_path),
+    )
 
 
 def _read_moods(serving: dict, path: Path) -> dict[str, list[str]]:

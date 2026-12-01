@@ -55,8 +55,12 @@ The **Catalogue** link in the top bar opens `catalogue.html`. It shows the movie
 `GET /movies` (API task #142), most rated first, and how many
 movies there are in total. If the API cannot be reached it shows a friendly message.
 
+- **Search by title**: type part of a title (capital letters do not matter, e.g. `toy`
+  finds "Toy Story"); the list updates while typing. It works together with the genres.
+  When nothing matches, the page says "No movies found" and what was searched.
 - **Genre filter**: the genres (from `GET /genres`) are buttons. Click one or more to keep
   the movies that have **at least one** of them; click again to remove it, or "Clear genres".
+  "(no genres listed)" is not shown as a genre.
   Changing the genres goes back to page 1.
 - **Each movie** shows its title, year, genres, **average rating** (e.g. "★ 4.4 / 5") and
   number of ratings; a movie nobody has rated shows "No ratings yet".

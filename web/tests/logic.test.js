@@ -188,3 +188,28 @@ test("number of ratings in words", () => {
   assert.equal(L.ratingsCountText(1), "1 rating");
   assert.equal(L.ratingsCountText(0), "");
 });
+
+// ---------- catalogue: search by title (US6.9 task 1) ----------
+
+test("search is sent with the genres and the page, without spaces at the ends", () => {
+  assert.equal(
+    L.catalogueUrl({ search: "  toy ", genres: ["Comedy"], page: 1 }),
+    "/movies?search=toy&genre=Comedy&page=1&page_size=20"
+  );
+  assert.equal(L.catalogueUrl({ search: "   " }), "/movies?page=1&page_size=20");
+  assert.equal(L.catalogueUrl({ search: "Amélie & co" }), "/movies?search=Am%C3%A9lie+%26+co&page=1&page_size=20");
+});
+
+test("'No movies found' says what was searched", () => {
+  assert.equal(L.noMoviesMessage({ search: "zzzz" }), 'No movies found for "zzzz". Try another title.');
+  assert.equal(
+    L.noMoviesMessage({ search: "toy", genres: ["Horror"] }),
+    'No movies found for "toy" in Horror. Try another title or other genres.'
+  );
+  assert.equal(L.noMoviesMessage({ genres: ["Western"] }), "No movies found in Western. Try other genres.");
+});
+
+test("genre buttons are sorted and leave out '(no genres listed)'", () => {
+  assert.deepEqual(L.filterableGenres(["Drama", "(no genres listed)", "Action"]), ["Action", "Drama"]);
+  assert.deepEqual(L.filterableGenres(undefined), []);
+});

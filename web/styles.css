@@ -552,3 +552,14 @@ body {
   font-weight: 400;
   font-style: italic;
 }
+
+/* ---------- catalogue: search by title (US6.9) ---------- */
+
+.search {
+  margin-bottom: 18px;
+}
+
+.search input {
+  width: 100%;
+  font-size: 1rem;
+}

@@ -232,3 +232,6 @@ __pycache__/
 # MLflow local runs (the team logs to the shared DagsHub server)
 mlruns/
 mlartifacts/
+
+# SLURM job logs (scripts/slurm)
+logs/

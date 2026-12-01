@@ -1,4 +1,4 @@
-"""Fair top-N comparison of the recommenders on the clean MovieLens 32M (US2.2 Task5).
+"""Fair top-N comparison of the recommenders on the clean MovieLens 32M (US2.2 Task5 + Task6).
 
     python -m src.models.train_ranking                 # models of params.yaml, logs to MLflow
     python -m src.models.train_ranking --no-tracking   # local only
@@ -18,6 +18,10 @@ Protocol (see src/models/ranking_eval.py):
     3. Retraining with the best: the best configuration is retrained on
        TRAIN + VALIDATION and scored once on TEST.
 EASE and BPR run on the GPU when one is available (models.compute.device).
+
+US2.2 Task6: the TEST results are also broken down into casual users, regular users
+and superusers (params.yaml -> models.segments) and every model is compared with the
+popularity baseline in each segment (paired bootstrap 95 % CI), see segments.py.
 
 Output: reports/ranking_metrics.json and one MLflow run per final model.
 """
@@ -53,6 +57,7 @@ from src.models.popularity_ranking import PopularityRanking
 from src.models.ranking_base import resolve_device
 from src.models.ranking_eval import evaluate_ranking, evaluation_users, split_summary
 from src.models.reference import PopularityReferenceModel
+from src.models.segments import SEGMENT_ORDER, assign_segments, segment_report
 from src.models.split import load_split_params, train_val_test_split_ratings
 from src.models.svd import MatrixFactorizationSVDModel
 
@@ -347,9 +352,23 @@ def run_ranking_comparison(
                 for m in keys}
             for n in report["test"] if n != "popularity"
         }
+    # 4. Casual users vs superusers (US2.2 Task6), compared with the popularity baseline
+    seg_cfg = cfg.get("models", {}).get("segments", {}) or {}
+    t0 = time.time()
+    segments, seg_info = assign_segments(
+        train_val,
+        casual_quantile=float(seg_cfg.get("casual_quantile", 0.25)),
+        super_quantile=float(seg_cfg.get("super_quantile", 0.90)),
+    )
+    report["segments"] = {
+        "definition": seg_info,
+        "results": segment_report(per_user, segments, k=k, baseline="popularity",
+                                  n_boot=int(seg_cfg.get("bootstrap_samples", 1000))),
+    }
+    timings["segments"] = round(time.time() - t0, 1)
     report["timings_seconds"] = timings
 
-    # 4. MLflow: one run per final model, with code + data versions
+    # 5. MLflow: one run per final model, with code + data versions
     report["tracking_runs"] = (
         _log_to_mlflow(final_models, report, split_cfg, test_eval, config_path) if enable_tracking else {}
     )
@@ -459,6 +478,27 @@ def print_leaderboard(report: Dict[str, Any]) -> None:
         cov = report["test"][row["model"]]["metrics"].get(f"coverage_at_{k}", float("nan"))
         print(f"  {row['model']:<12}{row[f'precision_at_{k}']:>12.4f}{row[f'recall_at_{k}']:>12.4f}"
               f"{row[f'ndcg_at_{k}']:>12.4f}{cov:>12.4f}")
+    print("=" * 70)
+
+    seg = report.get("segments")
+    if not seg:
+        return
+    d = seg["definition"]
+    print(f"\n  NDCG@{k} by user segment (casual <= {d['casual_max_ratings']:.0f} ratings, "
+          f"super >= {d['super_min_ratings']:.0f})")
+    models = [row["model"] for row in report["leaderboard"]]
+    print("  " + f"{'segment':<10}{'users':>9}" + "".join(f"{m:>12}" for m in models))
+    for name in SEGMENT_ORDER:
+        data = seg["results"][name]
+        vals = "".join(f"{data['models'][m][f'ndcg_at_{k}']:>12.4f}" for m in models)
+        print(f"  {name:<10}{data['n_users']:>9,}{vals}")
+    print("\n  vs popularity (NDCG diff, 95% CI, * = significant)")
+    for name in SEGMENT_ORDER:
+        vs = seg["results"][name].get("vs_popularity", {})
+        parts = [f"{m}: {v['ndcg_diff']:+.4f} [{v['ndcg_diff_ci95'][0]:+.4f},{v['ndcg_diff_ci95'][1]:+.4f}]"
+                 f"{'*' if v['significantly_better'] or v['significantly_worse'] else ''}"
+                 for m, v in vs.items()]
+        print(f"  {name:<10}" + "  ".join(parts))
     print("=" * 70)
 
 

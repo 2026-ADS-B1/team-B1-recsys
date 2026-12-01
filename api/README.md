@@ -132,6 +132,37 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/genres` | Lists the genres you can ask for |
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
+| GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/` | The JavaScript web app (folder `web/`) |
+
+### Web app
+
+The API also serves the web app of the folder `web/`. With the API running, open
+http://127.0.0.1:8000/ (recommendations) or http://127.0.0.1:8000/catalogue.html.
+The page and the API share the same address, so no CORS settings are needed.
+
+### GET /movies
+
+```
+GET /movies?search=toy&genre=Comedy&genre=Drama&page=1&page_size=20
+```
+
+All parameters are optional:
+
+- `search`: part of the title, upper or lower case (`toy` finds "Toy Story (1995)").
+- `genre`: keep movies of that genre; repeat it to keep movies of **any** of them. A genre that doesn't exist answers 422.
+- `page` (from 1, default 1) and `page_size` (1 to 100, default 20).
+
+Movies are ordered by number of ratings (most rated first). Answer:
+
+```json
+{"total": 2, "page": 1, "page_size": 20,
+ "movies": [{"movie_id": 1, "title": "Toy Story (1995)", "year": 1995,
+             "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+             "n_ratings": 68469, "mean_rating": 3.9}]}
+```
+
+`mean_rating` is `null` for a movie without ratings. A page after the last one has an empty `movies` list.
 
 ### POST /recommend
 

@@ -36,8 +36,8 @@ uvicorn api.main:app --reload
 
 open http://127.0.0.1:8000/ in the browser.
 
-> Serving the folder from the API is done in the backend task
-> "API: serve the JavaScript web app and catalogue endpoint GET /movies".
+The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
+`GET /movies` are done in the API (task #142, see `api/README.md`).
 
 ### Personal or popular
 

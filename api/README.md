@@ -10,22 +10,19 @@ From the root of the repository (Python 3.10 or newer):
 
 ```bash
 pip install -r api/requirements.txt
-dvc pull                       # downloads the versioned data into data/raw/ml-32m/
+dvc pull                       # or copy MovieLens 1M into data/raw/ml-1m/
 uvicorn api.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs to see and try every endpoint.
 
-By default, the service reads the versioned MovieLens 32M paths from `params.yaml`
-(`data/raw/ml-32m/movies.csv` and `data/raw/ml-32m/ratings.csv`). If a data file is
-missing, the service stops with a clear error telling you to run `dvc pull` (see
-the root `README.md` for DVC credentials setup).
-To use other files (for example the Parquet files of the pipeline), override them with:
+The service reads `data/raw/ml-1m/ratings.dat` and `data/raw/ml-1m/movies.dat` by default.
+To use other files (for example the Parquet files of the pipeline), set:
 
-| Variable | Default (in `params.yaml`) | Meaning |
+| Variable | Default | Meaning |
 |---|---|---|
-| `RATINGS_PATH` | `data/raw/ml-32m/ratings.csv` | Ratings (`.dat`, `.csv` or `.parquet`) |
-| `MOVIES_PATH` | `data/raw/ml-32m/movies.csv` | Movies with title and genres |
+| `RATINGS_PATH` | `data/raw/ml-1m/ratings.dat` | Ratings (`.dat`, `.csv` or `.parquet`) |
+| `MOVIES_PATH` | `data/raw/ml-1m/movies.dat` | Movies with title and genres |
 
 ## Settings (`params.yaml`)
 
@@ -34,8 +31,6 @@ root of the repository. Change them there, not in the code:
 
 ```yaml
 serving:
-  movies_path: "data/raw/ml-32m/movies.csv"
-  ratings_path: "data/raw/ml-32m/ratings.csv"
   min_ratings: 50   # a movie needs at least 50 ratings to be recommended
 ```
 
@@ -70,59 +65,9 @@ Example with MLflow (needs `pip install mlflow` and a registered model):
 MODEL_SOURCE=mlflow MLFLOW_TRACKING_URI=http://localhost:5000 uvicorn api.main:app
 ```
 
-## Model contract
-
-> **Agreed name:** `recommender@champion` (registered model `recommender`, alias `champion`).
-> Used by US2.2 (training), US4.1/US4.2 (UI) and this task (E6 serving).
-
-The MLflow model must satisfy this interface:
-
-| | Specification |
-|---|---|
-| **Input** | `pandas.DataFrame` with columns **`user_id`** (int) and **`movie_id`** (int), one row per candidate pair |
-| **Output** | One numeric score per input row — a `list`, `numpy.ndarray`, `pd.Series`, or `pd.DataFrame` with a `"score"` column. Higher = more recommended. |
-
-### How the service uses the model
-
-```
-POST /recommend  user_id=42, genre="Comedy"
-       │
-       ▼
-  candidate movies
-  (≥ min_ratings ratings, Comedy genre, NOT already rated by user 42)
-       │
-       ▼  for a *known* user + MLflow model
-  model.predict(DataFrame([user_id=42, movie_id=…], …))
-       │
-       ▼
-  scored + sorted → top-n returned
-```
-
-| Situation | Scoring |
-|---|---|
-| Known user (`user_id` in the data) + MLflow model | Candidates scored at request time by calling `model.predict(pairs_df)` |
-| Guest / new user (no `user_id` or not in data) | Popularity fallback: pre-computed `ranked_movies` list |
-| Baseline source (`MODEL_SOURCE=baseline`) | Popularity fallback for every request (no personalization) |
-
-The popularity fallback (`ranked_movies`) is always pre-computed at startup from
-`compute_movie_stats`, so a guest always gets a valid answer regardless of which
-model is loaded.
-
-### Registering a compatible model
-
-The model must be a **pyfunc** logged with an input example that includes both
-`user_id` and `movie_id`:
-
-```python
-mlflow.pyfunc.log_model(
-    "model",
-    python_model=my_model,
-    input_example=pd.DataFrame({"user_id": [1, 1], "movie_id": [100, 200]}),
-)
-mlflow.register_model("runs:/<run_id>/model", "recommender")
-# then set the champion alias in the MLflow UI or:
-# mlflow.MlflowClient().set_registered_model_alias("recommender", "champion", version)
-```
+Model contract for MLflow (to agree with US4.1): a pyfunc model that receives a
+DataFrame with a `movie_id` column and returns one score per row. Only movies with
+at least `min_ratings` ratings are scored.
 
 ## Endpoints
 
@@ -132,37 +77,6 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/genres` | Lists the genres you can ask for |
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
-| GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
-| GET | `/` | The JavaScript web app (folder `web/`) |
-
-### Web app
-
-The API also serves the web app of the folder `web/`. With the API running, open
-http://127.0.0.1:8000/ (recommendations) or http://127.0.0.1:8000/catalogue.html.
-The page and the API share the same address, so no CORS settings are needed.
-
-### GET /movies
-
-```
-GET /movies?search=toy&genre=Comedy&genre=Drama&page=1&page_size=20
-```
-
-All parameters are optional:
-
-- `search`: part of the title, upper or lower case (`toy` finds "Toy Story (1995)").
-- `genre`: keep movies of that genre; repeat it to keep movies of **any** of them. A genre that doesn't exist answers 422.
-- `page` (from 1, default 1) and `page_size` (1 to 100, default 20).
-
-Movies are ordered by number of ratings (most rated first). Answer:
-
-```json
-{"total": 2, "page": 1, "page_size": 20,
- "movies": [{"movie_id": 1, "title": "Toy Story (1995)", "year": 1995,
-             "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
-             "n_ratings": 68469, "mean_rating": 3.9}]}
-```
-
-`mean_rating` is `null` for a movie without ratings. A page after the last one has an empty `movies` list.
 
 ### POST /recommend
 
@@ -186,24 +100,12 @@ Answer:
   "user_id": 1,
   "genre": "Comedy",
   "mood": null,
-  "source": "recommender@champion v3",
-  "model_name": "recommender",
-  "model_version": "3",
+  "source": "popularity-baseline",
   "recommendations": [
-    {
-      "rank": 1,
-      "movie_id": 1,
-      "title": "Toy Story (1995)",
-      "genres": ["Animation", "Children's", "Comedy"],
-      "score": 4.12,
-      "source": "personal"
-    }
+    {"rank": 1, "movie_id": 1, "title": "Toy Story (1995)", "genres": ["Animation", "Children's", "Comedy"], "score": 4.12}
   ]
 }
 ```
-
-- `model_name` and `model_version`: name and version of the model currently loaded (from `model_info`).
-- `recommendations[i].source`: `"personal"` when ranked by the personalized MLflow model for a known user, or `"popular"` when served from the popularity fallback (guest/new user or baseline model).
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
 lists the valid ones), a genre and a mood sent together, or an invalid request.
@@ -216,7 +118,7 @@ restart the service (genre names must be written as in `GET /genres`).
 
 | Mood | Genres |
 |---|---|
-| `relaxed` | Comedy, Animation, Children, Musical |
+| `relaxed` | Comedy, Animation, Children's, Musical |
 | `adventurous` | Action, Adventure, Sci-Fi, Fantasy, Western |
 | `romantic` | Romance |
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |

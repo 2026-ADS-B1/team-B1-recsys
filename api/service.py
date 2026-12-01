@@ -1,18 +1,10 @@
 """Recommendation logic used by the API.
 
-The model is chosen at startup (api/model_loader.py):
-
-* Baseline (default): pre-computed popularity ranking.  Every user, known or not,
-  is served from this global list.
-* MLflow champion: a personalized model whose `predict` callable accepts a
-  DataFrame with [user_id, movie_id] and returns one score per row.
-  - Known user  → candidate movies (≥ min_ratings, genre/mood filter, rated-out)
-                   are scored at request time by the MLflow model.
-  - Guest / new user → popularity fallback (pre-computed ranked_movies).
+The ranked movies come from the model chosen at startup (api/model_loader.py):
+by default the team's popularity baseline (src/models/baseline.py).
 """
 
 import os
-import re
 
 import pandas as pd
 
@@ -20,8 +12,8 @@ from api.config import load_settings
 from api.data import load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
 
-DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
-DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
+DEFAULT_RATINGS_PATH = "data/raw/ml-1m/ratings.dat"
+DEFAULT_MOVIES_PATH = "data/raw/ml-1m/movies.dat"
 DEFAULT_MIN_RATINGS = 50
 
 
@@ -60,10 +52,7 @@ class RecommenderService:
         self.source = model.label
         ranked = model.ranked_movies
 
-        # Personalized scorer (None → popularity fallback for every user)
-        self._predict = model.predict
-
-        # 2. Keep a light list of the ranked movies (popularity fallback / baseline)
+        # 2. Keep a light list of the ranked movies, ready to send back
         self._items: list[dict] = [
             {
                 "movie_id": int(row.movie_id),
@@ -96,10 +85,7 @@ class RecommenderService:
                 self._genre_lookup[g.strip().lower()] for g in mood_genres
             ]
 
-        # 5. Catalogue for the web app (GET /movies): every movie, most rated first
-        self._catalogue = _build_catalogue(movies_df, ratings_df)
-
-        # 6. For every user, the set of movies they have already rated
+        # 5. For every user, the set of movies they have already rated
         self._rated: dict[int, frozenset[int]] = {
             int(user): frozenset(movies)
             for user, movies in ratings_df.groupby("user_id")["movie_id"]
@@ -108,11 +94,11 @@ class RecommenderService:
     @classmethod
     def from_env(cls) -> "RecommenderService":
         """Build the service from the data files and the settings in params.yaml."""
+        ratings = load_ratings(os.getenv("RATINGS_PATH", DEFAULT_RATINGS_PATH))
+        movies = load_movies(os.getenv("MOVIES_PATH", DEFAULT_MOVIES_PATH))
         settings = (
             load_settings()
-        )  # params.yaml -> serving.movies_path, ratings_path, min_ratings, moods
-        ratings = load_ratings(settings.ratings_path)
-        movies = load_movies(settings.movies_path)
+        )  # params.yaml -> serving.min_ratings and serving.moods
         return cls(
             ratings, movies, min_ratings=settings.min_ratings, moods=settings.moods
         )
@@ -131,76 +117,6 @@ class RecommenderService:
             raise UnknownMoodError(mood)
         return key
 
-    def catalogue(
-        self,
-        search: str | None = None,
-        genres: list[str] | None = None,
-        page: int = 1,
-        page_size: int = 20,
-    ) -> dict:
-        """One page of the movie catalogue, most rated first (GET /movies).
-
-        - search: part of the title, upper or lower case (e.g. "toy" finds "Toy Story").
-        - genres: keep movies that have any of these genres (case is ignored).
-        Raises UnknownGenreError if a genre doesn't exist.
-        """
-        movies = self._catalogue
-        if genres:
-            wanted = {self.canonical_genre(g) for g in genres}
-            movies = [m for m in movies if wanted.intersection(m["genres"])]
-        text = (search or "").strip().lower()
-        if text:
-            movies = [m for m in movies if text in m["title"].lower()]
-        start = (page - 1) * page_size
-        return {
-            "total": len(movies),
-            "page": page,
-            "page_size": page_size,
-            "movies": movies[start : start + page_size],
-        }
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _filter_items(
-        self, genre: str | None, mood: str | None
-    ) -> "list[dict]":
-        """Return the global popularity list filtered by genre / mood (or all items)."""
-        if genre is not None:
-            canonical = self.canonical_genre(genre)
-            return [self._items[i] for i in self._by_genre[canonical]]
-        if mood is not None:
-            wanted = set(self.moods[self.canonical_mood(mood)])
-            return [item for item in self._items if wanted.intersection(item["genres"])]
-        return self._items
-
-    def _score_for_user(
-        self,
-        user_id: int,
-        candidates: list[dict],
-    ) -> list[dict]:
-        """Score *candidates* for *user_id* using the MLflow model.
-
-        Returns the list sorted by descending score (new scores replace the
-        popularity scores so the two paths produce the same dict shape).
-        """
-        movie_ids = [c["movie_id"] for c in candidates]
-        pairs = pd.DataFrame({"user_id": user_id, "movie_id": movie_ids})
-        raw_scores = self._predict(pairs)
-        scores = pd.Series(list(raw_scores), dtype=float)
-
-        # Attach scores back and sort
-        scored = [
-            {**item, "score": float(s)}
-            for item, s in zip(candidates, scores)
-        ]
-        return sorted(scored, key=lambda x: x["score"], reverse=True)
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
     def recommend(
         self,
         user_id: int | None = None,
@@ -210,79 +126,35 @@ class RecommenderService:
     ) -> list[dict]:
         """Top-n movies, ordered by score.
 
-        Known user + personalized model:
-            Candidate movies (genre/mood filtered, rated-out) are scored at
-            request time by calling model.predict(user_id × movie_id pairs).
-
-        Guest / new user OR baseline model:
-            Falls back to the pre-computed popularity ranking.
+        - user_id given: the user must exist, and the movies they already rated are left out.
+        - user_id missing: a new user, who gets the best-rated movies.
+        - genre given: only movies of that genre.
+        - mood given: only movies with at least one of the mood's genres.
         """
         if user_id is not None and user_id not in self._rated:
             raise UserNotFoundError(user_id)
-
         rated = (
             self._rated.get(user_id, frozenset())
             if user_id is not None
             else frozenset()
         )
 
-        # Apply genre / mood filter and exclude already-rated movies
-        filtered = [
-            item for item in self._filter_items(genre, mood)
-            if item["movie_id"] not in rated
-        ]
-
-        # --- Personalized path: known user + MLflow model ---
-        if user_id is not None and self._predict is not None:
-            # Score every candidate, then take top-n
-            scored = self._score_for_user(user_id, filtered)
-            picked = scored[:n]
-            rec_source = "personal"
+        if genre is not None:
+            canonical = self.canonical_genre(genre)
+            candidates = (self._items[i] for i in self._by_genre[canonical])
+        elif mood is not None:
+            wanted = set(self.moods[self.canonical_mood(mood)])
+            candidates = (
+                item for item in self._items if wanted.intersection(item["genres"])
+            )
         else:
-            # --- Popularity fallback: baseline or guest/new user ---
-            # filtered is already sorted by popularity score
-            picked = filtered[:n]
-            rec_source = "popular"
+            candidates = iter(self._items)
 
-        return [
-            {"rank": i + 1, **item, "source": rec_source}
-            for i, item in enumerate(picked)
-        ]
-
-
-_YEAR = re.compile(r"\((\d{4})\)\s*$")
-
-
-def _build_catalogue(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> list[dict]:
-    """Every movie with its year, genres, number of ratings and average rating.
-
-    Ordered by number of ratings (most rated first), then by movie_id.
-    Movies without ratings have n_ratings 0 and mean_rating None.
-    """
-    stats = ratings_df.groupby("movie_id")["rating"].agg(["count", "mean"])
-    table = movies_df.merge(stats, left_on="movie_id", right_index=True, how="left")
-    table["count"] = table["count"].fillna(0).astype(int)
-    table = table.sort_values(["count", "movie_id"], ascending=[False, True])
-
-    catalogue = []
-    for row in table.itertuples(index=False):
-        title = str(row.title) if pd.notna(row.title) else "Unknown title"
-        year = _YEAR.search(title)
-        genres = (
-            [g for g in str(row.genres).split("|") if g != "(no genres listed)"]
-            if pd.notna(row.genres)
-            else []
-        )
-        catalogue.append(
-            {
-                "movie_id": int(row.movie_id),
-                "title": title,
-                "year": int(year.group(1)) if year else None,
-                "genres": genres,
-                "n_ratings": int(row.count),
-                "mean_rating": (
-                    round(float(row.mean), 2) if pd.notna(row.mean) else None
-                ),
-            }
-        )
-    return catalogue
+        picked = []
+        for item in candidates:  # already ordered by score
+            if item["movie_id"] in rated:
+                continue
+            picked.append(item)
+            if len(picked) == n:
+                break
+        return [{"rank": i + 1, **item} for i, item in enumerate(picked)]

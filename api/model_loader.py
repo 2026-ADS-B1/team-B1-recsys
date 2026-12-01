@@ -1,4 +1,4 @@
-"""Choose and load the model the service uses (US6.1 task 2 / E6 contract, issue #26).
+"""Choose and load the model the service uses (US6.1 task 2, issue #26).
 
 Which model to use is read from environment variables, so a different model is
 picked up just by restarting the service, without changing any code:
@@ -9,23 +9,12 @@ picked up just by restarting the service, without changing any code:
   alias MODEL_ALIAS (default "recommender" and "champion"). MLflow is only
   imported in this case, so it is not needed to run the baseline or the tests.
 
-Model contract (agreed with US2.2 / US4.2):
-  Input  – DataFrame with columns [user_id, movie_id], one row per candidate pair.
-  Output – one numeric score per row (list, array, Series, or DataFrame with a
-           "score" column). Higher score = more recommended.
-
-For a *known* user the service builds (user_id, movie_id) pairs for every
-candidate movie (≥ min_ratings ratings, genre/mood filter applied first, rated
-movies excluded) and calls model.predict(pairs_df) at request time.
-
-For a *guest or new* user (user_id is None or not in the data) the service falls
-back to the pre-computed popularity ranking stored in LoadedModel.ranked_movies.
-The baseline always uses this fallback path (predict=None).
+Whatever the source, the result is the same: a table of movies with a score,
+ordered from the most to the least recommended.
 """
 
 import os
 from dataclasses import dataclass, field
-from typing import Callable
 
 import pandas as pd
 
@@ -42,23 +31,9 @@ class ModelLoadError(Exception):
 
 @dataclass
 class LoadedModel:
-    """A model ready to use, with both a popularity fallback and an optional scorer.
-
-    Attributes
-    ----------
-    ranked_movies:
-        Popularity-ranked movie table (movie_id, title, genres, score) used as
-        the fallback for guest / new users.  Always populated.
-    predict:
-        Callable that accepts a DataFrame with columns [user_id, movie_id] and
-        returns one numeric score per row.  None for the baseline (the fallback
-        list is used for every user in that case).
-    info:
-        Metadata dict sent back by /health (source, name, alias, version).
-    """
+    """A model ready to use: its ranked movies and a description for /health."""
 
     ranked_movies: pd.DataFrame  # movie_id, title, genres, score (best first)
-    predict: Callable[[pd.DataFrame], "pd.Series | list"] | None = None
     info: dict = field(default_factory=dict)  # source, name, alias, version
 
     @property
@@ -87,33 +62,15 @@ def _load_baseline(ratings_df, movies_df, min_ratings) -> LoadedModel:
         "alias": None,
         "version": "local",
     }
-    # predict=None → service uses the popularity fallback for every user
-    return LoadedModel(ranked_movies=ranked, predict=None, info=info)
-
-
-def _mlflow_predict(mlflow_model) -> Callable[[pd.DataFrame], pd.Series]:
-    """Wrap an MLflow pyfunc model into a predict(df) → Series callable."""
-
-    def _predict(df: pd.DataFrame) -> pd.Series:
-        """df must have columns [user_id, movie_id]."""
-        raw = mlflow_model.predict(df)
-        if isinstance(raw, pd.DataFrame):
-            raw = raw["score"]
-        return pd.Series(list(raw), index=df.index, dtype=float)
-
-    return _predict
+    return LoadedModel(ranked_movies=ranked, info=info)
 
 
 def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> LoadedModel:
     """Load models:/<name>@<alias> from the MLflow registry.
 
-    Model contract (US2.2 / US4.2 / E6):
-      • Input  – DataFrame with columns [user_id, movie_id].
-      • Output – one numeric score per row.
-
-    The popularity fallback (ranked_movies) is computed from the baseline so
-    that guest / new users always get a valid answer even when the MLflow model
-    is not designed to handle cold-start users.
+    Expected model contract (to agree with US4.1): a pyfunc model that receives a
+    DataFrame with a "movie_id" column and returns one score per row (a list, an
+    array, a Series or a DataFrame with a "score" column).
     """
     try:
         import mlflow
@@ -124,22 +81,26 @@ def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> Loaded
 
     try:
         version = mlflow.MlflowClient().get_model_version_by_alias(name, alias).version
-        mlflow_model = mlflow.pyfunc.load_model(f"models:/{name}@{alias}")
+        model = mlflow.pyfunc.load_model(f"models:/{name}@{alias}")
     except Exception as exc:  # registry down, unknown name or alias...
         raise ModelLoadError(
             f"Could not load models:/{name}@{alias} from MLflow: {exc}"
         ) from exc
 
-    # Build the popularity fallback for guest / new users by scoring every
-    # candidate movie against a dummy user_id=0 (or we just use the baseline).
-    ranked = compute_movie_stats(ratings_df, min_ratings=min_ratings, movies_df=movies_df)
+    # Only score movies with enough ratings, as the baseline does
+    counts = ratings_df.groupby("movie_id").size()
+    candidates = pd.DataFrame(
+        {"movie_id": counts[counts >= min_ratings].index.astype(int)}
+    )
+    prediction = model.predict(candidates)
+    if isinstance(prediction, pd.DataFrame):
+        prediction = prediction["score"]
+    candidates["score"] = pd.Series(
+        list(prediction), index=candidates.index, dtype=float
+    )
 
     info = {"source": "mlflow", "name": name, "alias": alias, "version": str(version)}
-    return LoadedModel(
-        ranked_movies=ranked,
-        predict=_mlflow_predict(mlflow_model),
-        info=info,
-    )
+    return LoadedModel(ranked_movies=_attach_titles(candidates, movies_df), info=info)
 
 
 def load_model(

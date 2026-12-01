@@ -29,6 +29,7 @@
     message: document.getElementById("message"),
     results: document.getElementById("results"),
     summary: document.getElementById("summary"),
+    model: document.getElementById("model"),
     cards: document.getElementById("cards"),
   };
 
@@ -127,11 +128,15 @@
         genres.appendChild(chip);
       });
 
+      const badge = document.createElement("span");
+      badge.className = `badge badge--${card.badge.kind}`;
+      badge.textContent = card.badge.label;
+
       const score = document.createElement("p");
       score.className = "card__score";
       score.textContent = `Score ${card.score}`;
 
-      article.append(rank, title, meta, genres, score);
+      article.append(rank, badge, title, meta, genres, score);
       els.cards.appendChild(article);
     });
   }
@@ -188,6 +193,8 @@
       const data = await response.json();
       const cards = L.toCards(data);
       els.summary.textContent = L.summaryText(choices);
+      els.model.textContent = L.modelText(data);
+      els.model.hidden = !els.model.textContent;
       if (cards.length === 0) {
         els.results.hidden = true;
         showMessage("info", "No recommendations found for your choices. Try another genre or mood.");

@@ -46,7 +46,15 @@ test("cards keep the order received and show title, year, genres and score", () 
     cards.map((c) => c.rank),
     [1, 2]
   );
-  assert.deepEqual(cards[0], { rank: 1, movieId: 10, title: "First", year: 1995, genres: ["Comedy"], score: "4.91" });
+  assert.deepEqual(cards[0], {
+    rank: 1,
+    movieId: 10,
+    title: "First",
+    year: 1995,
+    genres: ["Comedy"],
+    score: "4.91",
+    badge: { kind: "popular", label: "⭐ Popular" },
+  });
   assert.deepEqual(cards[1].genres, ["Drama", "War"]);
   assert.deepEqual(L.toCards({}), []);
 });
@@ -75,4 +83,22 @@ test("summary says who asked and with which filter", () => {
   assert.equal(L.summaryText({ isGuest: true, filterType: "none" }), "Guest · No filter");
   assert.equal(L.summaryText({ isGuest: false, userId: "3", filterType: "genre", genre: "Drama" }), "User 3 · Genre: Drama");
   assert.equal(L.summaryText({ isGuest: true, filterType: "mood", mood: "relaxed" }), "Guest · Mood: Relaxed");
+});
+
+test("known user with the personalized model gets the Personal badge", () => {
+  const cards = L.toCards({
+    recommendations: [{ rank: 1, movie_id: 1, title: "A (2000)", genres: [], score: 4, source: "personal" }],
+  });
+  assert.deepEqual(cards[0].badge, { kind: "personal", label: "🎯 Personal" });
+});
+
+test("guest (popularity fallback) gets the Popular badge, also when source is missing", () => {
+  assert.deepEqual(L.badgeFor("popular"), { kind: "popular", label: "⭐ Popular" });
+  assert.deepEqual(L.badgeFor(undefined), { kind: "popular", label: "⭐ Popular" });
+});
+
+test("the model in use is shown with its name and version", () => {
+  assert.equal(L.modelText({ model_name: "recommender", model_version: "3" }), "Model in use: recommender (version 3)");
+  assert.equal(L.modelText({ model_name: "popularity-baseline", model_version: "local" }), "Model in use: popularity-baseline (version local)");
+  assert.equal(L.modelText({}), "");
 });

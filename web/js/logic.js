@@ -137,12 +137,39 @@
   /** Movies per page in the catalogue. */
   const CATALOGUE_PAGE_SIZE = 20;
 
-  /** Address of GET /movies for one page of the catalogue. */
-  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE } = {}) {
+  /**
+   * Address of GET /movies for one page of the catalogue.
+   * genres: keep movies with at least one of them (sent as genre=A&genre=B).
+   */
+  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE, genres = [] } = {}) {
     const params = new URLSearchParams();
+    genres.forEach((genre) => params.append("genre", genre));
     params.set("page", String(page));
     params.set("page_size", String(pageSize));
     return `/movies?${params.toString()}`;
+  }
+
+  /** Genres chosen after clicking one: added if it was not chosen, removed if it was. */
+  function toggleGenre(chosen, genre) {
+    return chosen.includes(genre) ? chosen.filter((g) => g !== genre) : [...chosen, genre];
+  }
+
+  /**
+   * Paging of the answer of GET /movies: which page, how many pages, and if
+   * there is a previous / next page. Always at least 1 page.
+   */
+  function pageInfo(data) {
+    const page = data && Number.isInteger(data.page) ? data.page : 1;
+    const size = data && Number.isInteger(data.page_size) && data.page_size > 0 ? data.page_size : CATALOGUE_PAGE_SIZE;
+    const total = data && Number.isInteger(data.total) ? data.total : 0;
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    return {
+      page,
+      totalPages,
+      hasPrevious: page > 1,
+      hasNext: page < totalPages,
+      text: `Page ${page.toLocaleString("en-US")} of ${totalPages.toLocaleString("en-US")}`,
+    };
   }
 
   /**
@@ -159,10 +186,18 @@
     }));
   }
 
-  /** Text above the catalogue, e.g. "Showing 20 of 87,585 movies". */
+  /**
+   * Text above the catalogue, e.g. "Showing 21–40 of 87,585 movies"
+   * (or "Showing 2 of 2 movies" when everything fits in one page).
+   */
   function catalogueSummary(data, shown) {
     const total = data && Number.isInteger(data.total) ? data.total : shown;
-    return `Showing ${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} movies`;
+    const page = data && Number.isInteger(data.page) ? data.page : 1;
+    const size = data && Number.isInteger(data.page_size) ? data.page_size : shown;
+    const fmt = (n) => n.toLocaleString("en-US");
+    if (page === 1 && shown === total) return `Showing ${fmt(shown)} of ${fmt(total)} movies`;
+    const first = (page - 1) * size + 1;
+    return `Showing ${fmt(first)}–${fmt(first + shown - 1)} of ${fmt(total)} movies`;
   }
 
   /** Friendly message when the catalogue could not be loaded. */
@@ -188,6 +223,8 @@
     summaryText,
     CATALOGUE_PAGE_SIZE,
     catalogueUrl,
+    toggleGenre,
+    pageInfo,
     toMovieRows,
     catalogueSummary,
     catalogueError,

@@ -2,8 +2,9 @@
  * Catalogue page of the web app (US6.4).
  *
  * The page only talks to the API:
- *   GET /movies?page=&page_size=  -> one page of the catalogue (API task #142)
- * The page logic (address, rows, messages) is in js/logic.js.
+ *   GET /genres                                   -> genres for the filter
+ *   GET /movies?genre=&page=&page_size=           -> one page of the catalogue (API task #142)
+ * The page logic (address, paging, rows, messages) is in js/logic.js.
  */
 (function () {
   "use strict";
@@ -19,7 +20,16 @@
     summary: document.getElementById("catalogue-summary"),
     list: document.getElementById("movie-list"),
     loading: document.getElementById("catalogue-loading"),
+    chips: document.getElementById("genre-chips"),
+    clearGenres: document.getElementById("clear-genres"),
+    previous: document.getElementById("previous-page"),
+    next: document.getElementById("next-page"),
+    pageText: document.getElementById("page-text"),
+    pager: document.getElementById("pager"),
   };
+
+  // What the user has chosen: page number and genres.
+  const state = { page: 1, genres: [] };
 
   function fetchWithTimeout(url) {
     const controller = new AbortController();
@@ -32,6 +42,49 @@
     els.message.textContent = text;
     els.message.hidden = false;
   }
+
+  // ---------- genre filter ----------
+
+  function renderGenreChips(genres) {
+    els.chips.innerHTML = "";
+    genres.forEach((genre) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "genre-chip";
+      chip.textContent = genre;
+      chip.dataset.genre = genre;
+      chip.setAttribute("aria-pressed", "false");
+      chip.addEventListener("click", () => {
+        state.genres = L.toggleGenre(state.genres, genre);
+        state.page = 1;
+        updateGenreChips();
+        loadPage();
+      });
+      els.chips.appendChild(chip);
+    });
+  }
+
+  function updateGenreChips() {
+    els.chips.querySelectorAll(".genre-chip").forEach((chip) => {
+      const on = state.genres.includes(chip.dataset.genre);
+      chip.classList.toggle("genre-chip--on", on);
+      chip.setAttribute("aria-pressed", String(on));
+    });
+    els.clearGenres.hidden = state.genres.length === 0;
+  }
+
+  async function loadGenres() {
+    try {
+      const response = await fetchWithTimeout(`${API_BASE}/genres`);
+      if (!response.ok) return;
+      const data = await response.json();
+      renderGenreChips((data.genres || []).slice().sort());
+    } catch (error) {
+      // The catalogue itself shows the "not available" message.
+    }
+  }
+
+  // ---------- list and pages ----------
 
   function renderRows(rows) {
     els.list.innerHTML = "";
@@ -61,11 +114,19 @@
     });
   }
 
-  async function loadPage(page) {
+  function renderPager(info) {
+    els.pageText.textContent = info.text;
+    els.previous.disabled = !info.hasPrevious;
+    els.next.disabled = !info.hasNext;
+    els.pager.hidden = info.totalPages === 1; // nothing to move to
+  }
+
+  async function loadPage() {
     els.loading.hidden = false;
     els.message.hidden = true;
     try {
-      const response = await fetchWithTimeout(`${API_BASE}${L.catalogueUrl({ page })}`);
+      const url = L.catalogueUrl({ page: state.page, genres: state.genres });
+      const response = await fetchWithTimeout(`${API_BASE}${url}`);
       if (!response.ok) {
         els.section.hidden = true;
         showMessage("error", L.catalogueError(false));
@@ -75,11 +136,12 @@
       const rows = L.toMovieRows(data);
       if (rows.length === 0) {
         els.section.hidden = true;
-        showMessage("info", "No movies found.");
+        showMessage("info", "No movies found. Try other genres.");
         return;
       }
       els.summary.textContent = L.catalogueSummary(data, rows.length);
       renderRows(rows);
+      renderPager(L.pageInfo(data));
       els.section.hidden = false;
     } catch (error) {
       els.section.hidden = true;
@@ -89,5 +151,23 @@
     }
   }
 
-  loadPage(1);
+  function goToPage(page) {
+    state.page = page;
+    loadPage();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ---------- start ----------
+
+  els.previous.addEventListener("click", () => goToPage(state.page - 1));
+  els.next.addEventListener("click", () => goToPage(state.page + 1));
+  els.clearGenres.addEventListener("click", () => {
+    state.genres = [];
+    state.page = 1;
+    updateGenreChips();
+    loadPage();
+  });
+
+  loadGenres();
+  loadPage();
 })();

@@ -128,11 +128,42 @@ test("catalogue rows keep the API order and show title, year and genres", () => 
   assert.deepEqual(L.toMovieRows({}), []);
 });
 
-test("catalogue summary says how many movies are shown of the total", () => {
-  assert.equal(L.catalogueSummary(MOVIES_ANSWER, 2), "Showing 2 of 87,585 movies");
+test("catalogue summary says which movies are shown of the total", () => {
+  assert.equal(L.catalogueSummary(MOVIES_ANSWER, 20), "Showing 1–20 of 87,585 movies");
+  assert.equal(L.catalogueSummary({ ...MOVIES_ANSWER, page: 2 }, 20), "Showing 21–40 of 87,585 movies");
+  assert.equal(L.catalogueSummary({ total: 2, page: 1, page_size: 20 }, 2), "Showing 2 of 2 movies");
 });
 
 test("catalogue not available or too slow has a friendly message", () => {
   assert.match(L.catalogueError(false), /not available/);
   assert.match(L.catalogueError(true), /too long/);
+});
+
+// ---------- catalogue: genre filter and pages (US6.4 task 2) ----------
+
+test("catalogue sends every chosen genre with the page", () => {
+  assert.equal(
+    L.catalogueUrl({ page: 2, genres: ["Comedy", "Drama"] }),
+    "/movies?genre=Comedy&genre=Drama&page=2&page_size=20"
+  );
+  assert.equal(L.catalogueUrl({ genres: [] }), "/movies?page=1&page_size=20");
+});
+
+test("clicking a genre chooses it, clicking it again removes it", () => {
+  let chosen = [];
+  chosen = L.toggleGenre(chosen, "Comedy");
+  chosen = L.toggleGenre(chosen, "Drama");
+  assert.deepEqual(chosen, ["Comedy", "Drama"]);
+  assert.deepEqual(L.toggleGenre(chosen, "Comedy"), ["Drama"]);
+});
+
+test("pages: first, middle and last page, and no results", () => {
+  const first = L.pageInfo({ total: 45, page: 1, page_size: 20 });
+  assert.deepEqual(first, { page: 1, totalPages: 3, hasPrevious: false, hasNext: true, text: "Page 1 of 3" });
+  const middle = L.pageInfo({ total: 45, page: 2, page_size: 20 });
+  assert.equal(middle.hasPrevious && middle.hasNext, true);
+  const last = L.pageInfo({ total: 45, page: 3, page_size: 20 });
+  assert.equal(last.hasNext, false);
+  assert.equal(L.pageInfo({ total: 87585, page: 1, page_size: 20 }).text, "Page 1 of 4,380");
+  assert.deepEqual(L.pageInfo({ total: 0, page: 1, page_size: 20 }).totalPages, 1);
 });

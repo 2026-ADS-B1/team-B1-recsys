@@ -109,7 +109,20 @@
         genres.appendChild(chip);
       });
 
-      item.append(title, year, genres);
+      const rating = document.createElement("div");
+      rating.className = row.ratingsCount ? "movie__rating" : "movie__rating movie__rating--none";
+      const stars = document.createElement("span");
+      stars.className = "movie__stars";
+      stars.textContent = row.rating;
+      rating.appendChild(stars);
+      if (row.ratingsCount) {
+        const count = document.createElement("span");
+        count.className = "movie__count";
+        count.textContent = row.ratingsCount;
+        rating.appendChild(count);
+      }
+
+      item.append(title, year, genres, rating);
       els.list.appendChild(item);
     });
   }

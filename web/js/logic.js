@@ -183,7 +183,22 @@
       title: cleanTitle(movie.title),
       year: Number.isInteger(movie.year) ? movie.year : parseYear(movie.title),
       genres: Array.isArray(movie.genres) ? movie.genres : [],
+      rating: ratingText(movie.mean_rating),
+      ratingsCount: ratingsCountText(movie.n_ratings),
     }));
+  }
+
+  /** Average rating with one decimal, e.g. "★ 4.4 / 5", or "No ratings yet". */
+  function ratingText(meanRating) {
+    return typeof meanRating === "number" && Number.isFinite(meanRating)
+      ? `★ ${meanRating.toFixed(1)} / 5`
+      : "No ratings yet";
+  }
+
+  /** Number of ratings, e.g. "102,929 ratings" or "1 rating" (empty when there are none). */
+  function ratingsCountText(count) {
+    if (!Number.isInteger(count) || count <= 0) return "";
+    return `${count.toLocaleString("en-US")} ${count === 1 ? "rating" : "ratings"}`;
   }
 
   /**
@@ -226,6 +241,8 @@
     toggleGenre,
     pageInfo,
     toMovieRows,
+    ratingText,
+    ratingsCountText,
     catalogueSummary,
     catalogueError,
   };

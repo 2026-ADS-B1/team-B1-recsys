@@ -88,7 +88,7 @@ def test_project_moods_only_use_movielens_genres(monkeypatch):
         "Action",
         "Adventure",
         "Animation",
-        "Children",
+        "Children's",
         "Comedy",
         "Crime",
         "Documentary",

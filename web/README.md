@@ -36,6 +36,16 @@ open http://127.0.0.1:8000/ in the browser.
 > Serving the folder from the API is done in the backend task
 > "API: serve the JavaScript web app and catalogue endpoint GET /movies".
 
+### Personal or popular
+
+Each movie card has a badge, from the `source` field of each recommendation (API task #129):
+
+- 🎯 **Personal**: it comes from the personalized model in use (known users).
+- ⭐ **Popular**: it comes from the popularity fallback (guests, new users, or when no personalized model is loaded).
+
+Above the cards the page shows **which model is in use**, e.g. "Model in use: recommender (version 3)",
+from the `model_name` and `model_version` fields of the answer.
+
 ### Messages the page shows
 
 - **Unknown user ID** (404): explains it and offers a "Continue as guest" button.

@@ -62,7 +62,26 @@
       year: parseYear(rec.title),
       genres: Array.isArray(rec.genres) ? rec.genres : [],
       score: formatScore(rec.score),
+      badge: badgeFor(rec.source),
     }));
+  }
+
+  /**
+   * Badge of a recommendation: "personal" when it comes from the personalized
+   * model in use, "popular" when it comes from the popularity fallback
+   * (field `source` of each recommendation, API task #129).
+   */
+  function badgeFor(source) {
+    return source === "personal"
+      ? { kind: "personal", label: "🎯 Personal" }
+      : { kind: "popular", label: "⭐ Popular" };
+  }
+
+  /** Text that says which model is in use (fields model_name / model_version of the answer). */
+  function modelText(data) {
+    if (!data || !data.model_name) return "";
+    const version = data.model_version ? ` (version ${data.model_version})` : "";
+    return `Model in use: ${data.model_name}${version}`;
   }
 
   /**
@@ -121,6 +140,8 @@
     isValidUserId,
     formatScore,
     toCards,
+    badgeFor,
+    modelText,
     errorForStatus,
     errorForNetwork,
     summaryText,

@@ -42,6 +42,22 @@ tracking:
   uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
   experiment: "recommender"
 
+registry:
+  # MLflow Model Registry on the same DagsHub server (Epic 4). Every trained model is
+  # a version of `model_name`; the API (Epic 6) serves models:/<model_name>@<champion_alias>.
+  model_name: "recommender"
+  champion_alias: "champion"
+  # Alias kept on the version that was champion before the last promotion.
+  previous_alias: "previous-champion"
+  # US4.2: a version becomes champion only if `metric` (from its training run) is better
+  # than the champion's by more than `min_improvement`; ties keep the champion.
+  metric: "ndcg_at_10"
+  higher_is_better: true
+  min_improvement: 0.0
+  # Only versions evaluated the same way are compared: these run tags must be equal
+  # (e.g. a MovieLens 1M score is never compared with a MovieLens 32M score).
+  comparable_tags: ["dataset", "evaluation"]
+
 app:
   # Address of the recommendation service (POST /recommend).
   # Can be overridden with the SERVICE_URL environment variable.

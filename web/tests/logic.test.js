@@ -1,0 +1,78 @@
+// Tests of the page logic of the web app. Run with:  node --test web/tests/*.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const L = require("../js/logic.js");
+
+test("year and clean title come from the title", () => {
+  assert.equal(L.parseYear("Toy Story (1995)"), 1995);
+  assert.equal(L.cleanTitle("Toy Story (1995)"), "Toy Story");
+  assert.equal(L.parseYear("Movie without year"), null);
+  assert.equal(L.cleanTitle("Movie without year"), "Movie without year");
+});
+
+test("known user sends user_id; guest does not", () => {
+  assert.deepEqual(L.buildPayload({ isGuest: false, userId: "7", filterType: "none" }), { user_id: 7 });
+  assert.deepEqual(L.buildPayload({ isGuest: true, userId: "7", filterType: "none" }), {});
+});
+
+test("only one of genre or mood is sent", () => {
+  assert.deepEqual(
+    L.buildPayload({ isGuest: true, filterType: "genre", genre: "Comedy", mood: "relaxed" }),
+    { genre: "Comedy" }
+  );
+  assert.deepEqual(
+    L.buildPayload({ isGuest: true, filterType: "mood", genre: "Comedy", mood: "relaxed" }),
+    { mood: "relaxed" }
+  );
+  assert.deepEqual(L.buildPayload({ isGuest: true, filterType: "none", genre: "Comedy", mood: "relaxed" }), {});
+});
+
+test("user ID must be a whole number of 1 or more", () => {
+  assert.equal(L.isValidUserId("1"), true);
+  assert.equal(L.isValidUserId("0"), false);
+  assert.equal(L.isValidUserId("2.5"), false);
+  assert.equal(L.isValidUserId(""), false);
+  assert.equal(L.isValidUserId("abc"), false);
+});
+
+test("cards keep the order received and show title, year, genres and score", () => {
+  const cards = L.toCards({
+    recommendations: [
+      { rank: 1, movie_id: 10, title: "First (1995)", genres: ["Comedy"], score: 4.912 },
+      { rank: 2, movie_id: 20, title: "Second (2001)", genres: ["Drama", "War"], score: 4.5 },
+    ],
+  });
+  assert.deepEqual(
+    cards.map((c) => c.rank),
+    [1, 2]
+  );
+  assert.deepEqual(cards[0], { rank: 1, movieId: 10, title: "First", year: 1995, genres: ["Comedy"], score: "4.91" });
+  assert.deepEqual(cards[1].genres, ["Drama", "War"]);
+  assert.deepEqual(L.toCards({}), []);
+});
+
+test("unknown user (404) offers to continue as guest", () => {
+  const error = L.errorForStatus(404, "User 99999 is not in the system.", "99999");
+  assert.equal(error.kind, "unknown_user");
+  assert.match(error.message, /99999/);
+  assert.match(error.message, /continue as a guest/);
+});
+
+test("wrong genre or mood (422) shows the API detail", () => {
+  const error = L.errorForStatus(422, "Mood 'sleepy' doesn't exist.", "1");
+  assert.equal(error.kind, "bad_choice");
+  assert.match(error.message, /sleepy/);
+});
+
+test("service not available and service too slow have friendly messages", () => {
+  assert.equal(L.errorForNetwork(false).kind, "unavailable");
+  assert.match(L.errorForNetwork(false).message, /not available/);
+  assert.equal(L.errorForNetwork(true).kind, "timeout");
+  assert.match(L.errorForNetwork(true).message, /taking too long/);
+});
+
+test("summary says who asked and with which filter", () => {
+  assert.equal(L.summaryText({ isGuest: true, filterType: "none" }), "Guest · No filter");
+  assert.equal(L.summaryText({ isGuest: false, userId: "3", filterType: "genre", genre: "Drama" }), "User 3 · Genre: Drama");
+  assert.equal(L.summaryText({ isGuest: true, filterType: "mood", mood: "relaxed" }), "Guest · Mood: Relaxed");
+});

@@ -10,19 +10,22 @@ From the root of the repository (Python 3.10 or newer):
 
 ```bash
 pip install -r api/requirements.txt
-dvc pull                       # or copy MovieLens 1M into data/raw/ml-1m/
+dvc pull                       # downloads the versioned data into data/raw/ml-32m/
 uvicorn api.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs to see and try every endpoint.
 
-The service reads `data/raw/ml-1m/ratings.dat` and `data/raw/ml-1m/movies.dat` by default.
-To use other files (for example the Parquet files of the pipeline), set:
+By default, the service reads the versioned MovieLens 32M paths from `params.yaml`
+(`data/raw/ml-32m/movies.csv` and `data/raw/ml-32m/ratings.csv`). If a data file is
+missing, the service stops with a clear error telling you to run `dvc pull` (see
+the root `README.md` for DVC credentials setup).
+To use other files (for example the Parquet files of the pipeline), override them with:
 
-| Variable | Default | Meaning |
+| Variable | Default (in `params.yaml`) | Meaning |
 |---|---|---|
-| `RATINGS_PATH` | `data/raw/ml-1m/ratings.dat` | Ratings (`.dat`, `.csv` or `.parquet`) |
-| `MOVIES_PATH` | `data/raw/ml-1m/movies.dat` | Movies with title and genres |
+| `RATINGS_PATH` | `data/raw/ml-32m/ratings.csv` | Ratings (`.dat`, `.csv` or `.parquet`) |
+| `MOVIES_PATH` | `data/raw/ml-32m/movies.csv` | Movies with title and genres |
 
 ## Settings (`params.yaml`)
 
@@ -31,6 +34,8 @@ root of the repository. Change them there, not in the code:
 
 ```yaml
 serving:
+  movies_path: "data/raw/ml-32m/movies.csv"
+  ratings_path: "data/raw/ml-32m/ratings.csv"
   min_ratings: 50   # a movie needs at least 50 ratings to be recommended
 ```
 
@@ -127,6 +132,37 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/genres` | Lists the genres you can ask for |
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
+| GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/` | The JavaScript web app (folder `web/`) |
+
+### Web app
+
+The API also serves the web app of the folder `web/`. With the API running, open
+http://127.0.0.1:8000/ (recommendations) or http://127.0.0.1:8000/catalogue.html.
+The page and the API share the same address, so no CORS settings are needed.
+
+### GET /movies
+
+```
+GET /movies?search=toy&genre=Comedy&genre=Drama&page=1&page_size=20
+```
+
+All parameters are optional:
+
+- `search`: part of the title, upper or lower case (`toy` finds "Toy Story (1995)").
+- `genre`: keep movies of that genre; repeat it to keep movies of **any** of them. A genre that doesn't exist answers 422.
+- `page` (from 1, default 1) and `page_size` (1 to 100, default 20).
+
+Movies are ordered by number of ratings (most rated first). Answer:
+
+```json
+{"total": 2, "page": 1, "page_size": 20,
+ "movies": [{"movie_id": 1, "title": "Toy Story (1995)", "year": 1995,
+             "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+             "n_ratings": 68469, "mean_rating": 3.9}]}
+```
+
+`mean_rating` is `null` for a movie without ratings. A page after the last one has an empty `movies` list.
 
 ### POST /recommend
 
@@ -180,7 +216,7 @@ restart the service (genre names must be written as in `GET /genres`).
 
 | Mood | Genres |
 |---|---|
-| `relaxed` | Comedy, Animation, Children's, Musical |
+| `relaxed` | Comedy, Animation, Children, Musical |
 | `adventurous` | Action, Adventure, Sci-Fi, Fantasy, Western |
 | `romantic` | Romance |
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |

@@ -102,3 +102,89 @@ test("the model in use is shown with its name and version", () => {
   assert.equal(L.modelText({ model_name: "popularity-baseline", model_version: "local" }), "Model in use: popularity-baseline (version local)");
   assert.equal(L.modelText({}), "");
 });
+
+// ---------- catalogue page (US6.4) ----------
+
+const MOVIES_ANSWER = {
+  total: 87585,
+  page: 1,
+  page_size: 20,
+  movies: [
+    { movie_id: 318, title: "Shawshank Redemption, The (1994)", year: 1994, genres: ["Crime", "Drama"], n_ratings: 102929, mean_rating: 4.4 },
+    { movie_id: 999999, title: "Movie without year", year: null, genres: [], n_ratings: 0, mean_rating: null },
+  ],
+};
+
+test("catalogue asks GET /movies for one page", () => {
+  assert.equal(L.catalogueUrl(), "/movies?page=1&page_size=20");
+  assert.equal(L.catalogueUrl({ page: 3 }), "/movies?page=3&page_size=20");
+});
+
+test("catalogue rows keep the API order and show title, year and genres", () => {
+  assert.deepEqual(L.toMovieRows(MOVIES_ANSWER), [
+    {
+      movieId: 318, title: "Shawshank Redemption, The", year: 1994, genres: ["Crime", "Drama"],
+      rating: "★ 4.4 / 5", ratingsCount: "102,929 ratings",
+    },
+    {
+      movieId: 999999, title: "Movie without year", year: null, genres: [],
+      rating: "No ratings yet", ratingsCount: "",
+    },
+  ]);
+  assert.deepEqual(L.toMovieRows({}), []);
+});
+
+test("catalogue summary says which movies are shown of the total", () => {
+  assert.equal(L.catalogueSummary(MOVIES_ANSWER, 20), "Showing 1–20 of 87,585 movies");
+  assert.equal(L.catalogueSummary({ ...MOVIES_ANSWER, page: 2 }, 20), "Showing 21–40 of 87,585 movies");
+  assert.equal(L.catalogueSummary({ total: 2, page: 1, page_size: 20 }, 2), "Showing 2 of 2 movies");
+});
+
+test("catalogue not available or too slow has a friendly message", () => {
+  assert.match(L.catalogueError(false), /not available/);
+  assert.match(L.catalogueError(true), /too long/);
+});
+
+// ---------- catalogue: genre filter and pages (US6.4 task 2) ----------
+
+test("catalogue sends every chosen genre with the page", () => {
+  assert.equal(
+    L.catalogueUrl({ page: 2, genres: ["Comedy", "Drama"] }),
+    "/movies?genre=Comedy&genre=Drama&page=2&page_size=20"
+  );
+  assert.equal(L.catalogueUrl({ genres: [] }), "/movies?page=1&page_size=20");
+});
+
+test("clicking a genre chooses it, clicking it again removes it", () => {
+  let chosen = [];
+  chosen = L.toggleGenre(chosen, "Comedy");
+  chosen = L.toggleGenre(chosen, "Drama");
+  assert.deepEqual(chosen, ["Comedy", "Drama"]);
+  assert.deepEqual(L.toggleGenre(chosen, "Comedy"), ["Drama"]);
+});
+
+test("pages: first, middle and last page, and no results", () => {
+  const first = L.pageInfo({ total: 45, page: 1, page_size: 20 });
+  assert.deepEqual(first, { page: 1, totalPages: 3, hasPrevious: false, hasNext: true, text: "Page 1 of 3" });
+  const middle = L.pageInfo({ total: 45, page: 2, page_size: 20 });
+  assert.equal(middle.hasPrevious && middle.hasNext, true);
+  const last = L.pageInfo({ total: 45, page: 3, page_size: 20 });
+  assert.equal(last.hasNext, false);
+  assert.equal(L.pageInfo({ total: 87585, page: 1, page_size: 20 }).text, "Page 1 of 4,380");
+  assert.deepEqual(L.pageInfo({ total: 0, page: 1, page_size: 20 }).totalPages, 1);
+});
+
+// ---------- catalogue: details of each movie (US6.4 task 3) ----------
+
+test("average rating with one decimal, or 'No ratings yet'", () => {
+  assert.equal(L.ratingText(4.4), "★ 4.4 / 5");
+  assert.equal(L.ratingText(3.456), "★ 3.5 / 5");
+  assert.equal(L.ratingText(null), "No ratings yet");
+  assert.equal(L.ratingText(undefined), "No ratings yet");
+});
+
+test("number of ratings in words", () => {
+  assert.equal(L.ratingsCountText(102929), "102,929 ratings");
+  assert.equal(L.ratingsCountText(1), "1 rating");
+  assert.equal(L.ratingsCountText(0), "");
+});

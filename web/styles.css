@@ -422,3 +422,133 @@ body {
     width: 100%;
   }
 }
+
+/* ---------- catalogue page ---------- */
+
+.movie-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.movie {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+
+.movie__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.movie__year {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.movie .card__genres {
+  grid-column: 1 / -1;
+}
+
+/* ---------- catalogue: genre filter and pages ---------- */
+
+.filters {
+  margin-bottom: 20px;
+}
+
+.filters__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filters__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.button--link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  padding: 4px 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.genre-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.genre-chip {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.genre-chip:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.genre-chip--on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.pager__text {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- catalogue: details of each movie (US6.4 task 3) ---------- */
+
+.movie__rating {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.movie__stars {
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.movie__count {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.movie__rating--none .movie__stars {
+  color: var(--muted);
+  font-weight: 400;
+  font-style: italic;
+}

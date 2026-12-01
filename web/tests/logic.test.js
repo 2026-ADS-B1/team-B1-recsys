@@ -102,3 +102,37 @@ test("the model in use is shown with its name and version", () => {
   assert.equal(L.modelText({ model_name: "popularity-baseline", model_version: "local" }), "Model in use: popularity-baseline (version local)");
   assert.equal(L.modelText({}), "");
 });
+
+// ---------- catalogue page (US6.4) ----------
+
+const MOVIES_ANSWER = {
+  total: 87585,
+  page: 1,
+  page_size: 20,
+  movies: [
+    { movie_id: 318, title: "Shawshank Redemption, The (1994)", year: 1994, genres: ["Crime", "Drama"], n_ratings: 102929, mean_rating: 4.4 },
+    { movie_id: 999999, title: "Movie without year", year: null, genres: [], n_ratings: 0, mean_rating: null },
+  ],
+};
+
+test("catalogue asks GET /movies for one page", () => {
+  assert.equal(L.catalogueUrl(), "/movies?page=1&page_size=20");
+  assert.equal(L.catalogueUrl({ page: 3 }), "/movies?page=3&page_size=20");
+});
+
+test("catalogue rows keep the API order and show title, year and genres", () => {
+  assert.deepEqual(L.toMovieRows(MOVIES_ANSWER), [
+    { movieId: 318, title: "Shawshank Redemption, The", year: 1994, genres: ["Crime", "Drama"] },
+    { movieId: 999999, title: "Movie without year", year: null, genres: [] },
+  ]);
+  assert.deepEqual(L.toMovieRows({}), []);
+});
+
+test("catalogue summary says how many movies are shown of the total", () => {
+  assert.equal(L.catalogueSummary(MOVIES_ANSWER, 2), "Showing 2 of 87,585 movies");
+});
+
+test("catalogue not available or too slow has a friendly message", () => {
+  assert.match(L.catalogueError(false), /not available/);
+  assert.match(L.catalogueError(true), /too long/);
+});

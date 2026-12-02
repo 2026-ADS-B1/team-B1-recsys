@@ -7,7 +7,7 @@ Fulfills US 2.2 Acceptance Criteria:
 - 3-Way Split: Train (learning), Validation (early stopping / tuning), Test (unbiased benchmark).
 """
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, Tuple, Union
 import numpy as np
 import pandas as pd
 import yaml

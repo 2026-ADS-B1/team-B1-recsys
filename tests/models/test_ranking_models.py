@@ -7,9 +7,9 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from src.models.bpr import BPRRecommender
-from src.models.clean_data import clean_data_info, file_md5, load_clean_ratings
-from src.models.ease import EASERecommender
+from src.models.bpr import BPRRecommender  # noqa: E402
+from src.models.clean_data import clean_data_info, file_md5, load_clean_ratings  # noqa: E402
+from src.models.ease import EASERecommender  # noqa: E402
 
 needs_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="no GPU")
 

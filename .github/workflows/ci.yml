@@ -38,11 +38,13 @@ jobs:
             api/requirements.txt
             app/requirements.txt
             src/tracking/requirements.txt
+            src/models/requirements.txt
 
       - name: Install dependencies
+        # CPU-only PyTorch: the EASE/BPR tests run on CPU and the CUDA build is several GB.
         run: |
           pip install --upgrade pip
-          pip install -r api/requirements.txt -r app/requirements.txt -r src/tracking/requirements.txt
+          pip install -r api/requirements.txt -r app/requirements.txt -r src/tracking/requirements.txt -r src/models/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Run pytest
         run: pytest

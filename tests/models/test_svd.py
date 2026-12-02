@@ -1,6 +1,5 @@
 """Unit tests for Matrix Factorization / SVD recommender model (US 2.2 AC2 & AC6)."""
 import pytest
-import numpy as np
 import pandas as pd
 
 from src.models.svd import MatrixFactorizationSVDModel

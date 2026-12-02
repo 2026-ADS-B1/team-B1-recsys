@@ -18,6 +18,11 @@ data:
   profile_thresholds: [1, 2, 3, 5, 10, 15, 20, 30, 50, 100]
 
 serving:
+  # Versioned MovieLens 32M data paths (downloaded with `dvc pull`).
+  # Override with MOVIES_PATH / RATINGS_PATH environment variables if needed.
+  movies_path: "data/raw/ml-32m/movies.csv"
+  ratings_path: "data/raw/ml-32m/ratings.csv"
+
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
   min_ratings: 50
@@ -26,7 +31,7 @@ serving:
   # A movie matches a mood if it has at least one of its genres.
   # Genre names must be written exactly as in MovieLens (see GET /genres).
   moods:
-    relaxed: [Comedy, Animation, Children's, Musical]
+    relaxed: [Comedy, Animation, Children, Musical]
     adventurous: [Action, Adventure, Sci-Fi, Fantasy, Western]
     romantic: [Romance]
     thrilling: [Thriller, Crime, Mystery, Film-Noir]

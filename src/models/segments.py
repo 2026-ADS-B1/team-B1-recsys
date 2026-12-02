@@ -101,7 +101,7 @@ def segment_report(
                 lo, hi = paired_bootstrap_ci(diff, n_boot=n_boot)
                 base_mean = float(base.loc[common].mean()) if len(common) else 0.0
                 vs[model] = {
-                    f"ndcg_diff": round(float(diff.mean()), 4) if len(diff) else 0.0,
+                    "ndcg_diff": round(float(diff.mean()), 4) if len(diff) else 0.0,
                     "ndcg_diff_ci95": [lo, hi],
                     "ndcg_lift_percent": round(float(diff.mean()) / base_mean * 100, 1) if base_mean else None,
                     "significantly_better": bool(lo > 0),

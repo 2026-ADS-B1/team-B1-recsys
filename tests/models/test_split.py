@@ -1,6 +1,5 @@
 """Unit tests for reproducible train/test split (US 2.2 AC4 & AC6)."""
 import pytest
-import numpy as np
 import pandas as pd
 
 from src.models.split import train_test_split_ratings, load_split_params

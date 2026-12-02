@@ -12,20 +12,20 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 # Ensure repository root is in sys.path
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import pandas as pd
-import yaml
+import pandas as pd  # noqa: E402
+import yaml  # noqa: E402
 
-from src.models.metrics import evaluate_model
-from src.models.reference import PopularityReferenceModel
-from src.models.split import load_split_params, train_val_test_split_ratings
-from src.models.svd import MatrixFactorizationSVDModel
+from src.models.metrics import evaluate_model  # noqa: E402
+from src.models.reference import PopularityReferenceModel  # noqa: E402
+from src.models.split import load_split_params, train_val_test_split_ratings  # noqa: E402
+from src.models.svd import MatrixFactorizationSVDModel  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)

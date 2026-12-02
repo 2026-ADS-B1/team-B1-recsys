@@ -46,20 +46,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import numpy as np
-import pandas as pd
-import yaml
+import pandas as pd  # noqa: E402
+import yaml  # noqa: E402
 
-from src.models.bpr import BPRRecommender
-from src.models.clean_data import clean_data_info, load_clean_ratings
-from src.models.ease import EASERecommender
-from src.models.popularity_ranking import PopularityRanking
-from src.models.ranking_base import resolve_device
-from src.models.ranking_eval import evaluate_ranking, evaluation_users, split_summary
-from src.models.reference import PopularityReferenceModel
-from src.models.segments import SEGMENT_ORDER, assign_segments, segment_report
-from src.models.split import load_split_params, train_val_test_split_ratings
-from src.models.svd import MatrixFactorizationSVDModel
+from src.models.bpr import BPRRecommender  # noqa: E402
+from src.models.clean_data import clean_data_info, load_clean_ratings  # noqa: E402
+from src.models.ease import EASERecommender  # noqa: E402
+from src.models.popularity_ranking import PopularityRanking  # noqa: E402
+from src.models.ranking_base import resolve_device  # noqa: E402
+from src.models.ranking_eval import evaluate_ranking, evaluation_users, split_summary  # noqa: E402
+from src.models.reference import PopularityReferenceModel  # noqa: E402
+from src.models.segments import SEGMENT_ORDER, assign_segments, segment_report  # noqa: E402
+from src.models.split import load_split_params, train_val_test_split_ratings  # noqa: E402
+from src.models.svd import MatrixFactorizationSVDModel  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

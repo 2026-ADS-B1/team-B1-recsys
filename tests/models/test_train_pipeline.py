@@ -1,10 +1,8 @@
 """Integration test for training and comparison pipeline (US 2.2 AC3, AC4 & AC5)."""
 import json
-import pytest
 import numpy as np
 import pandas as pd
 import yaml
-from pathlib import Path
 
 from src.models.train import run_training_pipeline
 
@@ -63,7 +61,7 @@ def test_training_pipeline_end_to_end(tmp_path):
 
     out_dir = tmp_path / "reports"
 
-    report = run_training_pipeline(
+    run_training_pipeline(
         config_path=config_file,
         ratings_path=ratings_file,
         enable_tracking=False,  # Offline test mode

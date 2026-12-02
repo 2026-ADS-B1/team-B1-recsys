@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Movie Night · Catalogue</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="brand" href="index.html">🎬 Movie Night</a>
+        <nav class="nav" aria-label="Main">
+          <a class="nav__link" href="index.html">Recommendations</a>
+          <a class="nav__link nav__link--active" href="catalogue.html" aria-current="page">Catalogue</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <h1>Movie catalogue</h1>
+        <p>All the movies we can recommend, most rated first.</p>
+      </section>
+
+      <section class="panel filters" aria-label="Filters">
+        <div class="field search">
+          <label for="search">Search by title</label>
+          <input id="search" type="search" placeholder="e.g. toy story" autocomplete="off" />
+        </div>
+
+        <div class="filters__header">
+          <h2 class="filters__title">Genres</h2>
+          <button id="clear-genres" class="button button--link" type="button" hidden>Clear genres</button>
+        </div>
+        <p class="hint">Choose one or more genres: we show the movies that have at least one of them.</p>
+        <div id="genre-chips" class="genre-chips" role="group" aria-label="Genres"></div>
+      </section>
+
+      <div id="catalogue-message" class="message" role="status" hidden></div>
+
+      <section id="catalogue" class="results" hidden>
+        <div class="results__header">
+          <p id="catalogue-summary" class="results__summary"></p>
+        </div>
+        <ol id="movie-list" class="movie-list"></ol>
+        <nav id="pager" class="pager" aria-label="Pages">
+          <button id="previous-page" class="button button--secondary" type="button">← Previous</button>
+          <span id="page-text" class="pager__text"></span>
+          <button id="next-page" class="button button--secondary" type="button">Next →</button>
+        </nav>
+      </section>
+
+      <p id="catalogue-loading" class="hint">Loading movies…</p>
+    </main>
+
+    <footer class="footer">Team B1 · MovieLens recommender</footer>
+
+    <script src="js/logic.js"></script>
+    <script src="catalogue.js"></script>
+  </body>
+</html>

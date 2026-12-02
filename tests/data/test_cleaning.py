@@ -7,7 +7,6 @@ Covers:
 - Saving clean data and execution report with problems found and ratings removed.
 """
 
-from pathlib import Path
 import json
 import numpy as np
 import pandas as pd

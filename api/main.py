@@ -1,9 +1,15 @@
-"""Recommendation service (US6.1). Start it with:  uvicorn api.main:app --reload"""
+"""Recommendation service (US6.1). Start it with:  uvicorn api.main:app --reload
+
+It also serves the JavaScript web app (folder web/) at http://127.0.0.1:8000/
+and its movie catalogue at GET /movies (task #142).
+"""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.staticfiles import StaticFiles
 
 from api.schemas import (
     EXAMPLE_RESPONSE,
@@ -19,8 +25,16 @@ from api.service import (
 )
 
 
-def create_app(service: RecommenderService | None = None) -> FastAPI:
-    """Build the app. Tests pass their own small service; normally the data is loaded at startup."""
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+def create_app(
+    service: RecommenderService | None = None, web_dir: str | Path | None = WEB_DIR
+) -> FastAPI:
+    """Build the app. Tests pass their own small service; normally the data is loaded at startup.
+
+    web_dir is the folder of the web app served at "/" (None: don't serve it).
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -91,6 +105,8 @@ def create_app(service: RecommenderService | None = None) -> FastAPI:
             genre=genre,
             mood=mood,
             source=svc.source,
+            model_name=str(svc.model_info.get("name", "")),
+            model_version=str(svc.model_info.get("version", "")),
             recommendations=movies,
         )
 
@@ -103,6 +119,42 @@ def create_app(service: RecommenderService | None = None) -> FastAPI:
     def moods(request: Request) -> dict:
         """The moods you can ask for, and the genres linked to each one (from params.yaml)."""
         return {"moods": request.app.state.service.moods}
+
+    @app.get("/movies")
+    def movies(
+        request: Request,
+        search: Annotated[
+            str | None, Query(description="Part of the title, any case (e.g. toy)")
+        ] = None,
+        genre: Annotated[
+            list[str] | None,
+            Query(description="Genre; repeat it to keep movies of any of them"),
+        ] = None,
+        page: Annotated[int, Query(ge=1, description="Page number, from 1")] = 1,
+        page_size: Annotated[
+            int, Query(ge=1, le=100, description="Movies per page (1 to 100)")
+        ] = 20,
+    ) -> dict:
+        """The movie catalogue, most rated first, one page at a time (used by the web app).
+
+        Each movie has movie_id, title, year, genres, n_ratings and mean_rating
+        (null when it has no ratings). `total` is the number of movies that match.
+        """
+        svc: RecommenderService = request.app.state.service
+        try:
+            return svc.catalogue(
+                search=search, genres=genre, page=page, page_size=page_size
+            )
+        except UnknownGenreError as error:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+            )
+
+    # The web app, at the same address as the API (no CORS needed). Mounted last so
+    # /docs, /health, /recommend... keep working.
+    if web_dir is not None and Path(web_dir).is_dir():
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
 
     return app
 

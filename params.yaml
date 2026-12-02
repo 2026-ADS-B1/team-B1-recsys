@@ -1,6 +1,28 @@
 # Settings shared by the project. Change them here, not in the code.
 
+data:
+  # Minimum number of ratings a user and a movie need for data cleaning / training.
+  # Threshold recommended by the EDA (k >= 10, see notebooks/eda_ratings.ipynb).
+  # Kept separate from serving.min_ratings.
+  min_ratings: 10
+
+  # Paths for data pipeline execution
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  report_path: "data/processed/cleaning_report.json"
+
+  # Analyst dashboard: summary tables made by `python -m src.data.profiling`.
+  # The dashboard reads these small files instead of the 32M raw ratings.
+  profile_dir: "data/profile"
+  # Thresholds k compared in the dashboard. k=1 (before) and min_ratings are always added.
+  profile_thresholds: [1, 2, 3, 5, 10, 15, 20, 30, 50, 100]
+
 serving:
+  # Versioned MovieLens 32M data paths (downloaded with `dvc pull`).
+  # Override with MOVIES_PATH / RATINGS_PATH environment variables if needed.
+  movies_path: "data/raw/ml-32m/movies.csv"
+  ratings_path: "data/raw/ml-32m/ratings.csv"
+
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
   min_ratings: 50
@@ -9,14 +31,138 @@ serving:
   # A movie matches a mood if it has at least one of its genres.
   # Genre names must be written exactly as in MovieLens (see GET /genres).
   moods:
-    relaxed: [Comedy, Animation, Children's, Musical]
+    relaxed: [Comedy, Animation, Children, Musical]
     adventurous: [Action, Adventure, Sci-Fi, Fantasy, Western]
     romantic: [Romance]
     thrilling: [Thriller, Crime, Mystery, Film-Noir]
     scary: [Horror]
     thoughtful: [Drama, Documentary, War]
 
+tracking:
+  # Shared MLflow server of the team on DagsHub (US3.2). Every training is logged here.
+  # Credentials are never written here: they come from MLFLOW_TRACKING_USERNAME /
+  # MLFLOW_TRACKING_PASSWORD or, if those are not set, from your DVC login in
+  # .dvc/config.local (same DagsHub user and token). See README -> Experiments.
+  # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
+  uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
+  experiment: "recommender"
+
+registry:
+  # MLflow Model Registry on the same DagsHub server (Epic 4). Every trained model is
+  # a version of `model_name`; the API (Epic 6) serves models:/<model_name>@<champion_alias>.
+  model_name: "recommender"
+  champion_alias: "champion"
+  # Alias kept on the version that was champion before the last promotion.
+  previous_alias: "previous-champion"
+  # US4.2: a version becomes champion only if `metric` (from its training run) is better
+  # than the champion's by more than `min_improvement`; ties keep the champion.
+  metric: "ndcg_at_10"
+  higher_is_better: true
+  min_improvement: 0.0
+  # Only versions evaluated the same way are compared: these run tags must be equal
+  # (e.g. a MovieLens 1M score is never compared with a MovieLens 32M score).
+  comparable_tags: ["dataset", "evaluation"]
+
 app:
   # Address of the recommendation service (POST /recommend).
   # Can be overridden with the SERVICE_URL environment variable.
   service_url: "http://127.0.0.1:8000"
+
+models:
+  # Split settings for training and fair evaluation (US2.2 AC4 & AC6)
+  split:
+    val_size: 0.1
+    test_size: 0.1
+    random_state: 42
+    stratified_by_user: true
+    min_user_ratings: 5
+    temporal: true
+
+  # Evaluation settings for ranking and rating benchmarks (US2.2 AC4 & AC5)
+  evaluation:
+    k: 10
+    threshold: 4.0
+    # Users scored in VALIDATION / TEST by src.models.train_ranking (US2.2 Task5):
+    # null = every user (200,947 with MovieLens 32M); a number = fixed random sample
+    # drawn with sample_seed (the same users for every model).
+    sample_users: null
+    sample_seed: 42
+
+  # Baseline reference models configuration (US2.2 AC1 & AC6)
+  baselines:
+    popularity:
+      min_ratings: 50
+
+  # Advanced Matrix Factorization / SVD model configuration (US2.2 AC2 & AC6)
+  svd:
+    n_factors: 20
+    learning_rate: 0.005
+    reg: 0.02
+    epochs: 40
+    random_state: 42
+    early_stopping: true
+    patience: 5
+
+  # ---- Ranking models trained on the CLEAN data (US2.2 Task4) -------------------
+  # Top-N models learned from implicit feedback (who watched what), trained on the
+  # team's clean MovieLens 32M (data/processed.dvc, US1.3). They are compared with the
+  # popularity baseline on Precision/Recall/NDCG@10 (US2.2 Task5).
+  # implicit_min_rating: null = every rating counts as an interaction;
+  #                      4.0  = only liked movies count.
+
+  # Where the ranking models train and score: auto = GPU if PyTorch sees one, else CPU.
+  compute:
+    device: auto
+
+  # EASE (Steck 2019): closed-form item-item model, one hyperparameter (l2_reg).
+  # topk_neighbors: keep the K strongest neighbours of each movie (~300 MB model with
+  # the user histories instead of ~4 GB for 32k movies); null = dense.
+  # Best on validation with 32M (SLURM job 42778): l2_reg 1000, liked only -> NDCG@10
+  # 0.1084 dense / 0.1045 pruned; test 0.1055. 1000 is the lowest value of the grid.
+  ease:
+    l2_reg: 1000.0
+    implicit_min_rating: 4.0
+    topk_neighbors: 200
+
+  # BPR-MF (Rendle 2009) in PyTorch, reproducible (seeded, deterministic mode).
+  # Adam optimiser; early stopping on validation NDCG@10 every `eval_every` epochs.
+  # Best on validation with 32M (job 42778): 128 factors, reg 1e-5 -> NDCG@10 0.0874
+  # at epoch 60 (the limit, still improving); test 0.0875.
+  bpr:
+    n_factors: 128
+    learning_rate: 0.001
+    reg: 0.00001
+    epochs: 60
+    batch_size: 16384
+    random_state: 42
+    eval_every: 5
+    patience: 3
+    implicit_min_rating: 4.0
+    init_std: 0.01
+
+  # Hyperparameter grids for the fair top-N comparison (US2.2 Task5,
+  # python -m src.models.train_ranking). Every combination is trained on TRAIN and
+  # scored on VALIDATION (NDCG@10); the best one is retrained on TRAIN+VALIDATION and
+  # scored on TEST. BPR takes the rest of its settings from models.bpr above.
+  # With 32M ratings the best EASE l2_reg is larger than with 1M, so the grid goes up.
+  ranking_tuning:
+    ease:
+      l2_reg: [1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0]
+      implicit_min_rating: [null, 4.0]
+    bpr:
+      n_factors: [64, 128]
+      reg: [0.00001, 0.0001]
+
+  # Models compared by src.models.train_ranking (US2.2 Task5). The SVD of US2.2 is not
+  # in the default list with MovieLens 32M: its pure-Python SGD needs ~8 h on CPU.
+  # Add "svd" (or use --models) to include it.
+  comparison:
+    models: [popularity, ease, bpr]
+
+  # Casual users vs superusers (US2.2 Task6). Users are grouped by their number of ratings
+  # before the test period (train + validation). Superusers = 10 % most active, as in
+  # the EDA (notebooks/eda_ratings.ipynb, section 5); casual = 25 % least active.
+  segments:
+    casual_quantile: 0.25
+    super_quantile: 0.90
+    bootstrap_samples: 1000

@@ -26,7 +26,7 @@ import argparse
 import logging
 import math
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.registry.connection import connect, registry_settings
+from src.registry.connection import connect, registry_settings  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.registry.connection import connect, registry_settings
+from src.registry.connection import connect, registry_settings  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

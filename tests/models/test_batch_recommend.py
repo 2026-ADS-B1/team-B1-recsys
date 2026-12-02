@@ -5,12 +5,11 @@ Validates Acceptance Criteria for US 2.1:
 - AC5: Parquet export format and structure for downstream services.
 - AC6: Execution status and metadata logging.
 """
-from pathlib import Path
 import pytest
 import pandas as pd
 
 from src.models.baseline import export_recommendations_to_parquet
-from src.models.batch_recommend import run_batch_job, setup_logger
+from src.models.batch_recommend import run_batch_job
 
 
 @pytest.fixture

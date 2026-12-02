@@ -8,8 +8,8 @@ import pytest
 
 mlflow = pytest.importorskip("mlflow")
 
-from src.registry.connection import connect
-from src.tracking.config import TrackingSettings
+from src.registry.connection import connect  # noqa: E402
+from src.tracking.config import TrackingSettings  # noqa: E402
 
 
 class ConstantModel(mlflow.pyfunc.PythonModel):

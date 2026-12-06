@@ -69,7 +69,6 @@ def test_mlflow_model_has_a_predict_callable(monkeypatch, ratings, movies):
 
 def test_mlflow_predict_receives_user_id_and_movie_id(monkeypatch, ratings, movies):
     """model.predict must be called with a DataFrame that has both user_id and movie_id."""
-    import pandas as pd
 
     received = {}
 
@@ -101,7 +100,6 @@ def test_two_users_get_different_lists_with_personalized_model(
     """Core E6 requirement: two users receive a different personalised ranking."""
     # User 1 → prefers low movie_ids; user 2 → prefers high movie_ids
     def _user_aware_scores(df):
-        import pandas as pd
         result = []
         for _, row in df.iterrows():
             if row["user_id"] == 1:

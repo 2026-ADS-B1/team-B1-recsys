@@ -204,7 +204,6 @@ def validate_raw_data(
 
     # Return structured report for logging and downstream tasks
     u_col = _resolve_col(ratings_df, ["userId", "user_id", "UserId", "user"])
-    m_col = _resolve_col(ratings_df, ["movieId", "movie_id", "MovieId", "movie"])
     r_col = _resolve_col(ratings_df, ["rating", "Rating", "score"])
 
     return {

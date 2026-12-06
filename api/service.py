@@ -11,7 +11,6 @@ The model is chosen at startup (api/model_loader.py):
   - Guest / new user → popularity fallback (pre-computed ranked_movies).
 """
 
-import os
 import re
 
 import pandas as pd

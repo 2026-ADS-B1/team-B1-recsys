@@ -474,3 +474,65 @@ NDCG@10 by segment:
 - EASE pruning to K = 200 neighbours costs 3.6 % of validation NDCG (0.1084 dense → 0.1045 pruned) in exchange for a ~300 MB model instead of ~4 GB.
 - `data/processed.dvc` lists a `.DS_Store` file that `.dvcignore` excludes, so `dvc status` (and the `data.modified_locally` tag) reports a change although the parquet files are identical to the DVC version (`data.matches_dvc_remote = true`).
 - The 1M runs of the first version (`9931acf2…`, `738b908d…`, `538b4dde…`, `9369bc78…`) are tagged `superseded` in MLflow.
+
+---
+
+## Model Registry & Champion (Epic 4 / US4.1 – US4.2)
+
+Every trained model is a **version** of the registered model `recommender` in the team's MLflow
+Model Registry (DagsHub). The **champion** is the version with the alias `champion`: it is the one
+the API serves (`MODEL_SOURCE=mlflow`, `models:/recommender@champion`, see `api/README.md`).
+Settings in `params.yaml → registry`.
+
+```
+training run (US2.2 / US3.2) ──register (US4.1)──▶ recommender vN ──champion check (US4.2)──▶ @champion?
+```
+
+### 1. Register a version (US4.1)
+
+```bash
+python -m src.registry.register --run-id <run_id> --note "why this version"
+```
+
+Each version stores its code version (Git commit), data version (DVC hashes), scores (`metric.*`)
+and the note. Details and rules in [`src/registry/README.md`](src/registry/README.md).
+
+### 2. Promote only if it is better (US4.2)
+
+```bash
+python -m src.registry.champion --version 5 --dry-run   # what would happen
+python -m src.registry.champion --version 5             # compare with the champion and decide
+python -m src.registry.champion --version 3 4 5         # several, in order
+```
+
+A version becomes champion **only if**:
+
+| Check | Setting | Otherwise |
+|---|---|---|
+| Its training run has NDCG@10 | `metric: ndcg_at_10` | not promoted ("has no ndcg_at_10") |
+| It was evaluated like the champion (same dataset and evaluation protocol) | `comparable_tags: [dataset, evaluation]` | not promoted ("not comparable"); a 1M score never replaces a 32M champion |
+| Its NDCG@10 is **strictly** higher than the champion's (by more than `min_improvement`) | `higher_is_better: true`, `min_improvement: 0.0` | not promoted ("not better"); a tie keeps the champion |
+
+With no champion yet, the first version with the metric is promoted. Nothing else ever moves the
+alias, so **a model worse than the champion is never promoted**.
+
+**Audit**: every decision is written on the candidate version as tags (`champion.decision` =
+promoted/rejected, `champion.reason`, `champion.compared_with`, `champion.candidate_value`,
+`champion.champion_value`, `champion.checked_at`). In the MLflow UI: Models → recommender → version → Tags.
+
+**Roll back**: the replaced champion keeps the alias `previous-champion`:
+
+```python
+from mlflow import MlflowClient
+c = MlflowClient()
+v = c.get_model_version_by_alias("recommender", "previous-champion").version
+c.set_registered_model_alias("recommender", "champion", v)
+```
+
+### Tests
+
+`pytest tests/registry` runs against a real local MLflow server + registry (SQLite in a temporary
+folder, no DagsHub). `tests/registry/test_never_promote_worse.py` checks the pipeline with the
+US2.2 results (popularity 0.0121 → EASE 0.1055 → BPR 0.0875 ⇒ EASE is champion, BPR rejected), that
+the champion's NDCG@10 never decreases over a random sequence of versions, ties, incomparable
+datasets/protocols, missing metrics, dry runs, `min_improvement` and lower-is-better metrics.

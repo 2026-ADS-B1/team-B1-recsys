@@ -1,0 +1,6 @@
+outs:
+- md5: aa34a9089fdc8c1e38e014733ad3b8c2.dir
+  size: 20748126
+  nfiles: 1
+  hash: md5
+  path: movie_details

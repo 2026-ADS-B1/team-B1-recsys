@@ -1,4 +1,4 @@
-"""One-command model retraining up to a chosen cutoff date (Epic 5 / US5.2 Task 1).
+"""One-command model retraining up to a chosen cutoff date (Epic 5 / US5.2).
 
     python -m src.monitoring.retrain                          # settings from params.yaml
     python -m src.monitoring.retrain --cutoff-date 2022-12-31 # override cutoff date
@@ -6,15 +6,18 @@
     python -m src.monitoring.retrain --dry-run                # register & check, do not move champion
     python -m src.monitoring.retrain --no-tracking            # local train + score only
 
-Protocol (AC1, AC2, AC3):
+Protocol (AC1, AC2, AC3, AC4):
     1. Load the team's clean ratings (US1.3) and filter to ratings on or before
        `params.yaml -> retraining.cutoff_date` (no code changes needed to pick a date).
     2. Run the exact US2.2 per-user temporal split (`src/models/split.py`), train
        (optionally tuning on validation), and evaluate on the held-out TEST split
        with `NDCG@10` (`src/models/ranking_eval.py`).
-    3. Log the trained model, settings, scores, and code/data versions to MLflow (US3.2).
-    4. Register the new model version in the MLflow Model Registry (US4.1) and run
-       the champion gate (US4.2) so a model replaces `@champion` only if it beats it.
+    3. Log the trained model, settings, scores, cutoff date, and code/data versions
+       to MLflow (US3.2).
+    4. Register the new model version in the MLflow Model Registry (US4.1), run the
+       champion gate (US4.2) so a worse model never replaces `@champion`, and record
+       the date used plus the score comparison against the previous champion directly
+       on the retraining MLflow run (metrics, tags and JSON report artifact).
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ import argparse
 import json
 import logging
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -52,7 +56,12 @@ from src.models.train_ranking import (  # noqa: E402
     environment_info,
     load_config,
 )
-from src.registry.champion import current_champion, promote_if_better  # noqa: E402
+from src.registry.champion import (  # noqa: E402
+    current_champion,
+    is_better,
+    promote_if_better,
+    version_metric,
+)
 from src.registry.connection import connect, registry_settings  # noqa: E402
 from src.registry.register import register_run  # noqa: E402
 from src.tracking.config import TrackingSettings, load_settings  # noqa: E402
@@ -198,6 +207,150 @@ def _default_model_params(model_name: str, cfg: Dict[str, Any], config_path: Uni
     raise ValueError(f"Unknown model '{model_name}'; choose from {ALL_MODELS}")
 
 
+# -------------------------------------------------- champion comparison (AC4)
+def get_champion_snapshot(
+    client: Any,
+    model_name: str,
+    alias: str,
+    *,
+    metric_names: Sequence[str],
+) -> Optional[Dict[str, Any]]:
+    """Capture the current champion's version, run id and scores before promotion."""
+    champ = current_champion(client, model_name, alias)
+    if champ is None:
+        return None
+    metrics: Dict[str, float] = {}
+    for metric in metric_names:
+        val = version_metric(client, champ, metric)
+        if val is not None:
+            metrics[metric] = float(val)
+    return {
+        "version": str(champ.version),
+        "run_id": champ.run_id or (champ.tags or {}).get("run_id"),
+        "model_type": (champ.tags or {}).get("model_type"),
+        "metrics": metrics,
+    }
+
+
+def build_champion_comparison(
+    candidate_metrics: Dict[str, Any],
+    previous_champion: Optional[Dict[str, Any]],
+    *,
+    cutoff_date: Optional[str],
+    effective_max_date: str,
+    primary_metric: str = "ndcg_at_10",
+    higher_is_better: bool = True,
+    min_improvement: float = 0.0,
+    registry_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compare retrained model scores against the previous best model (US5.2 AC4)."""
+    prev_metrics = (previous_champion or {}).get("metrics", {})
+    metric_diffs: Dict[str, Dict[str, Any]] = {}
+
+    for metric_name, cand_raw in candidate_metrics.items():
+        if not isinstance(cand_raw, (int, float)) or metric_name == "n_users":
+            continue
+        cand_val = float(cand_raw)
+        prev_val = prev_metrics.get(metric_name)
+        entry: Dict[str, Any] = {
+            "candidate": round(cand_val, 6),
+            "previous_champion": None if prev_val is None else round(float(prev_val), 6),
+            "delta": None,
+            "relative_change_percent": None,
+        }
+        if prev_val is not None:
+            delta = cand_val - float(prev_val)
+            entry["delta"] = round(delta, 6)
+            if float(prev_val) != 0.0:
+                entry["relative_change_percent"] = round((delta / float(prev_val)) * 100.0, 2)
+        metric_diffs[metric_name] = entry
+
+    cand_primary = candidate_metrics.get(primary_metric)
+    prev_primary = prev_metrics.get(primary_metric)
+    beats_prev: Optional[bool] = None
+    if cand_primary is not None:
+        beats_prev = is_better(
+            float(cand_primary),
+            None if prev_primary is None else float(prev_primary),
+            higher_is_better=higher_is_better,
+            min_improvement=min_improvement,
+        )
+
+    if registry_result is not None:
+        if registry_result["dry_run"]:
+            decision = "dry_run_promoted" if registry_result["promoted"] else "dry_run_rejected"
+        else:
+            decision = "promoted" if registry_result["promoted"] else "rejected"
+        reason = registry_result["reason"]
+    elif previous_champion is None:
+        decision = "comparison_only"
+        reason = "no previous champion in registry"
+    elif prev_primary is None:
+        decision = "comparison_only"
+        reason = f"previous champion v{previous_champion['version']} has no {primary_metric}"
+    else:
+        delta = float(cand_primary) - float(prev_primary)
+        decision = "comparison_only"
+        verb = "beats" if beats_prev else "does not beat"
+        reason = (
+            f"{primary_metric} {float(cand_primary):.4f} {verb} previous champion "
+            f"v{previous_champion['version']} ({float(prev_primary):.4f}, {delta:+.4f})"
+        )
+
+    return {
+        "cutoff_date": cutoff_date or "all",
+        "effective_max_date": effective_max_date,
+        "has_previous_champion": previous_champion is not None,
+        "previous_champion_version": None if previous_champion is None else previous_champion["version"],
+        "previous_champion_run_id": None if previous_champion is None else previous_champion["run_id"],
+        "primary_metric": primary_metric,
+        "beats_previous_champion": beats_prev,
+        "decision": decision,
+        "reason": reason,
+        "metrics": metric_diffs,
+    }
+
+
+def record_comparison_on_run(
+    client: Any,
+    run_id: str,
+    comparison: Dict[str, Any],
+    report: Dict[str, Any],
+) -> None:
+    """Persist retraining date and comparison with previous champion onto the MLflow run."""
+    prev_ver = comparison["previous_champion_version"] or "none"
+    prev_run = comparison["previous_champion_run_id"] or "none"
+    beats = comparison["beats_previous_champion"]
+
+    tags = {
+        "retraining.cutoff_date": str(comparison["cutoff_date"]),
+        "retraining.effective_max_date": str(comparison["effective_max_date"]),
+        "retraining.previous_champion_version": str(prev_ver),
+        "retraining.previous_champion_run_id": str(prev_run),
+        "retraining.comparison_metric": str(comparison["primary_metric"]),
+        "retraining.comparison_decision": str(comparison["decision"]),
+        "retraining.comparison_reason": str(comparison["reason"]),
+        "retraining.beats_previous_champion": "none" if beats is None else str(bool(beats)).lower(),
+    }
+    for key, value in tags.items():
+        client.set_tag(run_id, key, value)
+
+    for metric_name, vals in comparison["metrics"].items():
+        if vals["previous_champion"] is not None:
+            client.log_metric(run_id, f"prev_champion_{metric_name}", float(vals["previous_champion"]))
+        if vals["delta"] is not None:
+            client.log_metric(run_id, f"delta_{metric_name}", float(vals["delta"]))
+
+    reg = report.get("registry")
+    if reg is not None:
+        client.log_metric(run_id, "retraining_promoted", 1.0 if reg["promoted"] else 0.0)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        artifact_file = Path(tmp) / "retraining_report.json"
+        artifact_file.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+        client.log_artifact(run_id, str(artifact_file), artifact_path="retraining")
+
+
 # ------------------------------------------------------------------ pipeline
 def run_retraining_pipeline(
     config_path: Union[str, Path] = "params.yaml",
@@ -302,12 +455,30 @@ def run_retraining_pipeline(
     timings["evaluate"] = round(time.time() - t0, 2)
     logger.info("[%s] Retrained TEST metrics (cutoff=%s): %s", chosen_model, chosen_cutoff or "all", test_metrics)
 
-    # 3. Log to MLflow (US3.2) + Register (US4.1) + Champion check (US4.2) (AC3)
+    # 3. Log to MLflow (US3.2) + Register (US4.1) + Champion check (US4.2) + AC4 metadata
     run_id: Optional[str] = None
     registry_result: Optional[Dict[str, Any]] = None
+    previous_champion: Optional[Dict[str, Any]] = None
+    effective_max_date = datetime.fromtimestamp(
+        int(df["timestamp"].max()), tz=timezone.utc
+    ).strftime("%Y-%m-%d")
+    reg_cfg = registry_settings(config_path)
+    primary_metric = str(reg_cfg["metric"])
+    compared_metrics = list(
+        dict.fromkeys([primary_metric, f"ndcg_at_{k}", f"precision_at_{k}", f"recall_at_{k}"])
+    )
+    mlflow_client = None
 
     if enable_tracking:
         resolved_tracking = tracking_settings or load_settings(config_path)
+        mlflow_client = connect(resolved_tracking)
+        previous_champion = get_champion_snapshot(
+            mlflow_client,
+            str(reg_cfg["model_name"]),
+            str(reg_cfg["champion_alias"]),
+            metric_names=compared_metrics,
+        )
+
         env = environment_info(device)
         data_paths = [str(clean_data_dir(config_path))] if ratings_df is None else None
         data_info = clean_data_info(config_path) if ratings_df is None else {}
@@ -322,6 +493,7 @@ def run_retraining_pipeline(
             "evaluation": "temporal-test-train+val",
             "device": str(env.get("gpu") or env.get("device")),
             "retraining.cutoff_date": chosen_cutoff or "all",
+            "retraining.effective_max_date": effective_max_date,
             "retraining.tune": str(do_tune).lower(),
             "data.clean_ratings_rows": str(len(df)),
         }
@@ -336,6 +508,10 @@ def run_retraining_pipeline(
                 "split": split_cfg,
                 "evaluation.users": int(len(users)),
                 "retraining.cutoff_date": chosen_cutoff or "all",
+                "retraining.effective_max_date": effective_max_date,
+                "retraining.previous_champion_version": (
+                    "none" if previous_champion is None else previous_champion["version"]
+                ),
                 "retraining.tune": do_tune,
             },
             seed=int(chosen_params.get("random_state", split_cfg["random_state"])),
@@ -349,23 +525,23 @@ def run_retraining_pipeline(
         logger.info("Logged retraining run %s to MLflow", run_id)
 
         if enable_registry:
-            reg_cfg = registry_settings(config_path)
-            client = connect(resolved_tracking)
             reg_note = note or f"Retrained {chosen_model} up to {chosen_cutoff or 'latest data'} (US5.2)"
             mv, created = register_run(
                 run_id,
-                client=client,
+                client=mlflow_client,
                 note=reg_note,
                 allow_dirty=allow_dirty,
                 params_path=config_path,
             )
             decision = promote_if_better(
                 mv.version,
-                client=client,
+                client=mlflow_client,
                 params_path=config_path,
                 dry_run=dry_run,
             )
-            champ_after = current_champion(client, reg_cfg["model_name"], reg_cfg["champion_alias"])
+            champ_after = current_champion(
+                mlflow_client, str(reg_cfg["model_name"]), str(reg_cfg["champion_alias"])
+            )
             registry_result = {
                 "model_name": reg_cfg["model_name"],
                 "version": str(mv.version),
@@ -380,11 +556,23 @@ def run_retraining_pipeline(
                 "reason": decision.reason,
             }
 
+    comparison = build_champion_comparison(
+        test_metrics,
+        previous_champion,
+        cutoff_date=chosen_cutoff,
+        effective_max_date=effective_max_date,
+        primary_metric=primary_metric,
+        higher_is_better=bool(reg_cfg["higher_is_better"]),
+        min_improvement=float(reg_cfg["min_improvement"]),
+        registry_result=registry_result,
+    )
+
     timings["total"] = round(time.time() - t_start, 2)
 
     report: Dict[str, Any] = {
         "retraining_config": {
             "cutoff_date": chosen_cutoff,
+            "effective_max_date": effective_max_date,
             "model": chosen_model,
             "tune": do_tune,
             "dry_run": dry_run,
@@ -407,10 +595,14 @@ def run_retraining_pipeline(
         "model_params": chosen_params,
         "tuning": tuning_summary,
         "test_metrics": test_metrics,
+        "comparison_with_previous_champion": comparison,
         "mlflow_run_id": run_id,
         "registry": registry_result,
         "timings_seconds": timings,
     }
+
+    if enable_tracking and mlflow_client is not None and run_id is not None:
+        record_comparison_on_run(mlflow_client, run_id, comparison, report)
 
     out_path = Path(report_path or retrain_cfg.report_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -426,9 +618,13 @@ def print_retraining_summary(report: Dict[str, Any]) -> None:
     k = int(report["evaluation_config"]["k"])
     m = report["test_metrics"]
     reg = report.get("registry")
+    comp = report.get("comparison_with_previous_champion") or {}
 
     print("\n" + "=" * 74)
-    print(f"  MODEL RETRAINING SUMMARY — {cfg['model']} (cutoff: {cfg['cutoff_date'] or 'all'})")
+    print(
+        f"  MODEL RETRAINING SUMMARY — {cfg['model']} "
+        f"(cutoff: {cfg['cutoff_date'] or 'all'}, max data: {cfg.get('effective_max_date', 'n/a')})"
+    )
     print("=" * 74)
     print(
         f"  Ratings used : {report['data']['ratings_used']:,} / "
@@ -439,6 +635,16 @@ def print_retraining_summary(report: Dict[str, Any]) -> None:
         f"  Test scores  : NDCG@{k}={m[f'ndcg_at_{k}']:.4f} | "
         f"Precision@{k}={m[f'precision_at_{k}']:.4f} | Recall@{k}={m[f'recall_at_{k}']:.4f}"
     )
+    if comp.get("has_previous_champion"):
+        primary = comp.get("primary_metric", f"ndcg_at_{k}")
+        p_info = comp.get("metrics", {}).get(primary, {})
+        delta = p_info.get("delta")
+        delta_str = "n/a" if delta is None else f"{delta:+.4f}"
+        print(
+            f"  vs Champion  : v{comp['previous_champion_version']} "
+            f"({primary}: {p_info.get('previous_champion')} -> {p_info.get('candidate')}, "
+            f"delta {delta_str})"
+        )
     if report.get("mlflow_run_id"):
         print(f"  MLflow run   : {report['mlflow_run_id']}")
     if reg:

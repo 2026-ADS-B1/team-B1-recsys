@@ -1,11 +1,13 @@
-"""Tests for one-command retraining pipeline with cutoff date (Epic 5 / US5.2 Task 1).
+"""Tests for one-command retraining pipeline with cutoff date (Epic 5 / US5.2 Tasks 1 & 2).
 
 Covers:
     - Reading retraining cutoff date and settings from params.yaml (AC2)
     - Filtering ratings strictly up to the configured cutoff date (AC2)
-    - Running the full pipeline from data to scores in one command (AC1)
+    - Running the full pipeline from data to scores in one command and via CLI (AC1)
     - Registering the new model in MLflow Model Registry and running the US4.2 champion
       gate so a worse model never replaces the champion (AC3)
+    - Saving the cutoff date and comparison against the previous best model directly
+      in the MLflow retraining run (params, tags, delta metrics, artifact) (AC4)
 """
 from __future__ import annotations
 
@@ -21,8 +23,10 @@ import yaml
 mlflow = pytest.importorskip("mlflow")
 
 from src.monitoring.retrain import (  # noqa: E402
+    build_champion_comparison,
     filter_ratings_until_date,
     load_retraining_settings,
+    main as retrain_cli_main,
     parse_cutoff_date,
     run_retraining_pipeline,
 )
@@ -70,9 +74,11 @@ def local_mlflow(tmp_path, monkeypatch):
     client = connect(settings)
     exp_id = client.create_experiment("retrain-test", artifact_location=(tmp_path / "artifacts").as_uri())
 
-    def seed_champion(ndcg: float) -> str:
+    def seed_champion(ndcg: float, precision: float = 0.01, recall: float = 0.02) -> str:
         with mlflow.start_run(experiment_id=exp_id, run_name="ranking-seed") as run:
-            mlflow.log_metrics({"ndcg_at_10": ndcg})
+            mlflow.log_metrics(
+                {"ndcg_at_10": ndcg, "precision_at_10": precision, "recall_at_10": recall}
+            )
             mlflow.set_tags(
                 {
                     "code.git_commit": "1111111111111111111111111111111111111111",
@@ -208,6 +214,31 @@ def test_retraining_reads_cutoff_from_params_registers_and_promotes_if_better(
     champ = current_champion(local_mlflow.client, "recommender", "champion")
     assert str(champ.version) == reg["version"]
 
+    # AC4: verify date used and comparison with previous champion saved directly on the MLflow run
+    run = local_mlflow.client.get_run(report["mlflow_run_id"])
+    assert run.data.params["retraining.cutoff_date"] == "2022-12-31"
+    assert run.data.params["retraining.effective_max_date"] <= "2022-12-31"
+    assert run.data.params["retraining.previous_champion_version"] == old_champ
+    assert run.data.tags["retraining.cutoff_date"] == "2022-12-31"
+    assert run.data.tags["retraining.previous_champion_version"] == old_champ
+    assert run.data.tags["retraining.comparison_decision"] == "promoted"
+    assert run.data.tags["retraining.beats_previous_champion"] == "true"
+    assert run.data.metrics["prev_champion_ndcg_at_10"] == pytest.approx(0.0001)
+    assert run.data.metrics["delta_ndcg_at_10"] == pytest.approx(
+        report["test_metrics"]["ndcg_at_10"] - 0.0001
+    )
+    assert run.data.metrics["retraining_promoted"] == 1.0
+
+    # Artifact stored on the MLflow run contains the full comparison
+    artifact_dir = Path(
+        mlflow.artifacts.download_artifacts(
+            run_id=report["mlflow_run_id"], artifact_path="retraining"
+        )
+    )
+    run_report = json.loads((artifact_dir / "retraining_report.json").read_text(encoding="utf-8"))
+    assert run_report["comparison_with_previous_champion"]["cutoff_date"] == "2022-12-31"
+    assert run_report["comparison_with_previous_champion"]["previous_champion_version"] == old_champ
+
     # Local JSON report written
     saved = json.loads((tmp_path / "reports" / "retraining_report.json").read_text(encoding="utf-8"))
     assert saved["mlflow_run_id"] == report["mlflow_run_id"]
@@ -236,6 +267,66 @@ def test_retraining_never_promotes_worse_model_than_champion(tmp_path, local_mlf
 
     champ = current_champion(local_mlflow.client, "recommender", "champion")
     assert str(champ.version) == old_champ
+
+    # AC4: rejected retraining still records date and negative delta in the MLflow run
+    run = local_mlflow.client.get_run(report["mlflow_run_id"])
+    assert run.data.tags["retraining.cutoff_date"] == "2023-12-31"
+    assert run.data.tags["retraining.comparison_decision"] == "rejected"
+    assert run.data.tags["retraining.beats_previous_champion"] == "false"
+    assert run.data.metrics["prev_champion_ndcg_at_10"] == pytest.approx(0.9999)
+    assert run.data.metrics["delta_ndcg_at_10"] < 0.0
+    assert run.data.metrics["retraining_promoted"] == 0.0
+
+
+def test_build_champion_comparison_without_previous_champion():
+    comp = build_champion_comparison(
+        {"ndcg_at_10": 0.12, "precision_at_10": 0.07, "n_users": 100},
+        previous_champion=None,
+        cutoff_date="2023-06-30",
+        effective_max_date="2023-06-29",
+    )
+    assert comp["cutoff_date"] == "2023-06-30"
+    assert comp["effective_max_date"] == "2023-06-29"
+    assert comp["has_previous_champion"] is False
+    assert comp["previous_champion_version"] is None
+    assert comp["beats_previous_champion"] is True
+    assert comp["metrics"]["ndcg_at_10"]["delta"] is None
+
+
+def test_retrain_cli_command_runs_end_to_end_with_cutoff_date(tmp_path, capsys):
+    # Prepare clean parquet directory so the CLI runs from data to scores with zero mocks
+    processed_dir = tmp_path / "processed"
+    processed_dir.mkdir()
+    _synthetic_ratings().to_parquet(processed_dir / "ratings.parquet", index=False)
+
+    params_file = _write_params(tmp_path, cutoff_date="2022-12-31", model="popularity")
+    cfg = yaml.safe_load(params_file.read_text(encoding="utf-8"))
+    cfg["data"] = {"min_ratings": 10, "processed_dir": str(processed_dir)}
+    params_file.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+
+    out_report = tmp_path / "cli_report.json"
+    exit_code = retrain_cli_main(
+        [
+            "--config",
+            str(params_file),
+            "--cutoff-date",
+            "2022-12-31",
+            "--model",
+            "popularity",
+            "--no-tracking",
+            "--output",
+            str(out_report),
+        ]
+    )
+    assert exit_code == 0
+    assert out_report.exists()
+    data = json.loads(out_report.read_text(encoding="utf-8"))
+    assert data["retraining_config"]["cutoff_date"] == "2022-12-31"
+    assert data["data"]["ratings_used"] == 200
+    assert data["comparison_with_previous_champion"]["cutoff_date"] == "2022-12-31"
+    stdout = capsys.readouterr().out
+    assert "MODEL RETRAINING SUMMARY" in stdout
+    assert "2022-12-31" in stdout
 
 
 def test_retraining_local_no_tracking_with_tuning_flag(tmp_path):

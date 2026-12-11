@@ -166,3 +166,12 @@ models:
     casual_quantile: 0.25
     super_quantile: 0.90
     bootstrap_samples: 1000
+
+monitoring:
+  # Period-based quality monitoring of the model in use (Epic 5 / US5.1).
+  # Consecutive time periods used to split the US2.2 test ratings:
+  # "Y" (year), "Q" (quarter), "M" (month), or fixed windows like "90D", "180D", "365D".
+  period_freq: "Y"
+  # Output path for the local JSON report.
+  report_path: "reports/monitoring_quality.json"
+

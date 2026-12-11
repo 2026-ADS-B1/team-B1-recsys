@@ -166,3 +166,18 @@ models:
     casual_quantile: 0.25
     super_quantile: 0.90
     bootstrap_samples: 1000
+
+monitoring:
+  # Period-based quality monitoring of the model in use (Epic 5 / US5.1).
+  # Consecutive time periods used to split the US2.2 test ratings:
+  # "Y" (year), "Q" (quarter), "M" (month), or fixed windows like "90D", "180D", "365D".
+  period_freq: "Y"
+  # Minimum number of test ratings required for a period to be considered reliable (US5.1 AC2).
+  # Periods with fewer ratings are flagged and excluded from quality judgement.
+  min_ratings_per_period: 500
+  # Minimum acceptable NDCG@10 on reliable periods (US5.1 AC4).
+  # A reliable period below this threshold raises a warning in logs and in the saved report.
+  min_ndcg_at_10: 0.08
+  # Output path for the local JSON report.
+  report_path: "reports/monitoring_quality.json"
+

@@ -184,6 +184,38 @@ Settings in `params.yaml` → `data`: `profile_dir` (where the profile is saved)
 
 ---
 
+## Movie Details from TMDB (posters, directors, overviews)
+
+The web shows the poster, director, overview and runtime of each movie. They come from
+[TMDB](https://www.themoviedb.org), asked **once** by a script and saved in a file versioned with DVC,
+so the web and the API never call TMDB.
+
+```bash
+dvc pull   # downloads data/movie_details/movie_details.parquet
+```
+
+Columns: `movie_id`, `poster_url` (empty if there is no poster: show a generated cover), `director`,
+`overview`, `runtime_min` and `found` (False if TMDB does not know the movie).
+
+### Rebuild it (only one person, when needed)
+
+1. Put a TMDB API key (themoviedb.org → Settings → API) in a `.env` file at the repository root.
+   `.env` is ignored by Git: **never commit the key**.
+   ```
+   TMDB_API_KEY=your_key
+   ```
+2. Run the script (needs `data/raw/links.csv` from the raw MovieLens data):
+   ```bash
+   python -m src.data.tmdb --limit 100   # quick test with the first 100 movies
+   python -m src.data.tmdb --dvc         # every movie (~45 min) and `dvc add`
+   git add data/movie_details.dvc data/.gitignore && git commit -m "Update movie details"
+   dvc push && git push
+   ```
+
+The web must credit TMDB as the source of the images and details (TMDB terms of use).
+
+---
+
 ## Configuration (`params.yaml`)
 
 Application, serving, and data settings are defined in `params.yaml` at the root of the repository so they can be modified without altering source code:

@@ -536,3 +536,54 @@ folder, no DagsHub). `tests/registry/test_never_promote_worse.py` checks the pip
 US2.2 results (popularity 0.0121 → EASE 0.1055 → BPR 0.0875 ⇒ EASE is champion, BPR rejected), that
 the champion's NDCG@10 never decreases over a random sequence of versions, ties, incomparable
 datasets/protocols, missing metrics, dry runs, `min_improvement` and lower-is-better metrics.
+
+---
+
+## One-Command Retraining (Epic 5 / US5.2)
+
+When monitoring detects a drop in quality (or new ratings are ready), `src/monitoring/retrain.py`
+reruns the full pipeline — from the clean ratings up to a configurable date, through temporal split,
+training, test scoring, MLflow logging, Model Registry registration (US4.1), and the champion
+comparison gate (US4.2) — with a single command.
+
+### Settings (`params.yaml → retraining`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `cutoff_date` | `"2023-10-13"` | Only ratings on or before this UTC date (`YYYY-MM-DD`) are used (`null` = all ratings). |
+| `model` | `"ease"` | Model to retrain (`"ease"`, `"bpr"`, `"popularity"`, or `"svd"`). |
+| `tune` | `false` | If `true`, reruns validation hyperparameter tuning; if `false`, uses `models.<model>` defaults. |
+| `report_path` | `"reports/retraining_report.json"` | Local JSON report with data counts, scores, comparison vs previous champion, and registry decision. |
+
+### Run retraining
+
+```bash
+python -m src.monitoring.retrain                           # uses cutoff_date and model from params.yaml
+python -m src.monitoring.retrain --cutoff-date 2022-12-31  # override cutoff date from CLI
+python -m src.monitoring.retrain --tune                    # include validation hyperparameter tuning
+python -m src.monitoring.retrain --dry-run                 # register and compare, without moving @champion
+python -m src.monitoring.retrain --no-tracking             # local train + score report only
+```
+
+### What is recorded in MLflow (AC4)
+
+Every retraining run stores the date used and the exact comparison against the previous champion
+directly on the MLflow run (and in `reports/retraining_report.json`):
+* **Parameters**: `retraining.cutoff_date`, `retraining.effective_max_date`, `retraining.previous_champion_version`, `retraining.tune`, plus all model and split settings.
+* **Tags**: `purpose=retraining`, `user_story=US5.2`, `retraining.cutoff_date`, `retraining.previous_champion_version`, `retraining.comparison_decision` (`promoted` / `rejected`), `retraining.comparison_reason`, `retraining.beats_previous_champion`.
+* **Metrics**: the new test scores (`ndcg_at_10`, `precision_at_10`, `recall_at_10`) alongside `prev_champion_<metric>`, `delta_<metric>` (`candidate - previous_champion`), and `retraining_promoted` (`1` or `0`).
+* **Artifact**: `retraining/retraining_report.json` with the full comparison breakdown.
+
+As in US4.2, `@champion` only moves if the retrained model strictly beats the previous champion on
+`NDCG@10` under the same evaluation protocol.
+
+### Tests
+
+```bash
+pytest tests/monitoring/test_retrain.py
+```
+
+Runs end-to-end against a real local SQLite MLflow server + Model Registry (no DagsHub network
+calls), checking cutoff-date filtering, CLI execution, registration, champion promotion/rejection,
+and that the date and score comparison are saved on the MLflow run.
+

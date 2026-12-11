@@ -233,5 +233,8 @@ __pycache__/
 mlruns/
 mlartifacts/
 
+# Precomputed files of the model in use (built by #82, shared through the bucket, #44)
+/artifacts/
+
 # SLURM job logs (scripts/slurm)
 logs/

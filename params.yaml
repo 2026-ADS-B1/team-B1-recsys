@@ -23,6 +23,10 @@ serving:
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
 
+  # Precomputed files of the model in use (US6.7, #82): catalogue, popular ranking,
+  # EASE matrix, liked movies... with a manifest.json. Online they come from the bucket.
+  artifacts_dir: "artifacts/serving"
+
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
   min_ratings: 50
@@ -46,6 +50,15 @@ tracking:
   # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
   uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
   experiment: "recommender"
+
+bucket:
+  # Shared bucket for the files of the model in use (US6.7 task 2, #44): DagsHub Storage of
+  # the team repo (S3 compatible, free, no credit card). Layout: <prefix>/<model_version>/...
+  # and <prefix>/champion.json, which says the version in use. Credentials are never here:
+  # BUCKET_ACCESS_KEY_ID / BUCKET_SECRET_ACCESS_KEY, or your DagsHub token (see README).
+  endpoint_url: "https://dagshub.com/api/v1/repo-buckets/s3/e26-kairi"
+  name: "team-B1-recsys"
+  prefix: "serving"
 
 registry:
   # MLflow Model Registry on the same DagsHub server (Epic 4). Every trained model is

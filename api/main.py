@@ -17,6 +17,7 @@ from api.schemas import (
     RecommendRequest,
     RecommendResponse,
 )
+from src.serving.bucket import ensure_local_files
 from api.service import (
     RecommenderService,
     UnknownGenreError,
@@ -38,6 +39,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if service is None:
+            # Precomputed files of the model in use: from the shared bucket online
+            # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
+            app.state.serving_files = ensure_local_files()
         app.state.service = (
             service if service is not None else RecommenderService.from_env()
         )
@@ -53,7 +58,17 @@ def create_app(
     @app.get("/health")
     def health(request: Request) -> dict:
         """Quick check that the service is running, and which model it has loaded."""
-        return {"status": "ok", "model": request.app.state.service.model_info}
+        body = {"status": "ok", "model": request.app.state.service.model_info}
+        files = getattr(request.app.state, "serving_files", None)
+        if files:
+            # Version of the precomputed files in use and where they came from (#44).
+            body["serving_files"] = {
+                "model_name": files.get("model_name"),
+                "model_version": files.get("model_version"),
+                "source": files.get("files_source"),
+                "created_at": files.get("created_at"),
+            }
+        return body
 
     @app.post(
         "/recommend",

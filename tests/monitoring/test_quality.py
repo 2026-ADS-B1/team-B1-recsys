@@ -1,15 +1,19 @@
-"""Tests for period-by-period quality monitoring (Epic 5 / US5.1 Task 1).
+"""Tests for period-by-period quality monitoring (Epic 5 / US5.1 Tasks 1 & 2).
 
 Covers:
     - Splitting test ratings into consecutive time periods (Y, Q, M, fixed days, gaps)
     - Computing NDCG@10 of the model in use per period (reusing US2.2 metrics)
     - Loading the champion from a real local MLflow Model Registry (SQLite)
     - Saving each period's score and dates in MLflow (step-indexed chart + artifacts)
+    - Reading min_ratings_per_period and min_ndcg_at_10 from params.yaml (AC2, AC4)
+    - Flagging unreliable periods (not judged even if score is low, AC2)
+    - Logging and saving warnings when a reliable period drops below threshold (AC4)
 """
 from __future__ import annotations
 
 import csv
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,8 +27,12 @@ mlflow = pytest.importorskip("mlflow")
 
 from src.models.popularity_ranking import PopularityRanking  # noqa: E402
 from src.monitoring.quality import (  # noqa: E402
+    STATUS_BELOW_THRESHOLD,
+    STATUS_INSUFFICIENT_RATINGS,
+    STATUS_OK,
     build_consecutive_periods,
     evaluate_periods,
+    judge_periods,
     load_monitoring_settings,
     run_period_monitoring,
     split_test_into_periods,
@@ -93,7 +101,12 @@ def local_mlflow(tmp_path, monkeypatch):
     mlflow.set_tracking_uri(None)
 
 
-def _write_params(tmp_path: Path, period_freq: str = "Y") -> Path:
+def _write_params(
+    tmp_path: Path,
+    period_freq: str = "Y",
+    min_ratings_per_period: int = 1,
+    min_ndcg_at_10: float = 0.08,
+) -> Path:
     params_file = tmp_path / "params.yaml"
     cfg = {
         "tracking": {"uri": "http://unused", "experiment": "monitoring-test"},
@@ -112,6 +125,8 @@ def _write_params(tmp_path: Path, period_freq: str = "Y") -> Path:
         },
         "monitoring": {
             "period_freq": period_freq,
+            "min_ratings_per_period": min_ratings_per_period,
+            "min_ndcg_at_10": min_ndcg_at_10,
             "report_path": str(tmp_path / "reports" / "monitoring_quality.json"),
         },
     }
@@ -199,7 +214,147 @@ def test_evaluate_periods_computes_ndcg_per_period_and_handles_empty_periods():
 def test_load_monitoring_settings_from_project_params():
     settings = load_monitoring_settings("params.yaml")
     assert settings.period_freq in ("Y", "Q", "M") or settings.period_freq.endswith(("D", "W"))
+    assert settings.min_ratings_per_period >= 1
+    assert 0.0 < settings.min_ndcg_at_10 <= 1.0
     assert settings.report_path.endswith(".json")
+
+
+def test_load_monitoring_settings_validates_thresholds(tmp_path):
+    bad_ratings = _write_params(tmp_path, min_ratings_per_period=-5)
+    with pytest.raises(ValueError, match="min_ratings_per_period"):
+        load_monitoring_settings(bad_ratings)
+
+    bad_score = _write_params(tmp_path, min_ndcg_at_10=1.5)
+    with pytest.raises(ValueError, match="min_ndcg_at_10"):
+        load_monitoring_settings(bad_score)
+
+
+# -------------------------------------------- thresholds & warnings (AC2 + AC4)
+def test_unreliable_periods_flagged_and_not_judged_even_with_zero_score(caplog):
+    raw_periods = [
+        {
+            "period_index": 1,
+            "period_label": "2021",
+            "start_date": "2021-01-01",
+            "end_date": "2021-12-31",
+            "n_ratings": 5,  # below minimum -> unreliable
+            "n_users": 2,
+            "ndcg_at_10": 0.0,  # would fail min_score if judged, but must NOT warn!
+        },
+        {
+            "period_index": 2,
+            "period_label": "2022",
+            "start_date": "2022-01-01",
+            "end_date": "2022-12-31",
+            "n_ratings": 0,  # empty gap -> unreliable
+            "n_users": 0,
+            "ndcg_at_10": None,
+        },
+        {
+            "period_index": 3,
+            "period_label": "2023",
+            "start_date": "2023-01-01",
+            "end_date": "2023-12-31",
+            "n_ratings": 100,
+            "n_users": 50,
+            "ndcg_at_10": 0.12,
+        },
+    ]
+
+    with caplog.at_level(logging.WARNING, logger="src.monitoring.quality"):
+        judged, warnings_list = judge_periods(
+            raw_periods, k=10, min_ratings_per_period=20, min_score=0.08
+        )
+
+    assert judged[0]["reliable"] is False
+    assert judged[0]["status"] == STATUS_INSUFFICIENT_RATINGS
+    assert judged[0]["below_threshold"] is False
+    assert judged[0]["warning"] is None
+
+    assert judged[1]["reliable"] is False
+    assert judged[1]["status"] == STATUS_INSUFFICIENT_RATINGS
+
+    assert judged[2]["reliable"] is True
+    assert judged[2]["status"] == STATUS_OK
+    assert judged[2]["below_threshold"] is False
+
+    assert warnings_list == []
+    assert caplog.records == []
+
+
+def test_reliable_period_below_min_score_logs_warning_and_writes_to_report(tmp_path, caplog):
+    ratings_df = _synthetic_ratings()
+    # Recommender that predicts completely wrong movies -> NDCG@10 = 0.0
+    bad_model = PerfectMovieRecommender([901, 902, 903, 904, 905])
+    # In _synthetic_ratings, 2021 has 14 test ratings (7 users x 2), 2022 has 14, 2023 has 12.
+    # Setting min_ratings_per_period=13 makes 2021 & 2022 reliable (drop!) and 2023 unreliable.
+    params_file = _write_params(
+        tmp_path,
+        period_freq="Y",
+        min_ratings_per_period=13,
+        min_ndcg_at_10=0.08,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="src.monitoring.quality"):
+        report = run_period_monitoring(
+            config_path=params_file,
+            ratings_df=ratings_df,
+            model=bad_model,
+            enable_tracking=False,
+        )
+
+    assert report["summary"]["n_reliable_periods"] == 2
+    assert report["summary"]["n_unreliable_periods"] == 1
+    assert report["summary"]["n_warnings"] == 2
+    assert report["summary"]["quality_drop_detected"] is True
+
+    by_label = {p["period_label"]: p for p in report["periods"]}
+    assert by_label["2021"]["status"] == STATUS_BELOW_THRESHOLD
+    assert by_label["2021"]["below_threshold"] is True
+    assert by_label["2022"]["status"] == STATUS_BELOW_THRESHOLD
+    assert by_label["2023"]["status"] == STATUS_INSUFFICIENT_RATINGS
+    assert by_label["2023"]["reliable"] is False
+    assert by_label["2023"]["below_threshold"] is False
+
+    # Warnings recorded both in logs and in saved JSON report
+    warning_messages = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warning_messages) == 2
+    assert "2021" in warning_messages[0]
+    assert "2022" in warning_messages[1]
+
+    saved = json.loads((tmp_path / "reports" / "monitoring_quality.json").read_text(encoding="utf-8"))
+    assert len(saved["warnings"]) == 2
+    assert {w["period_label"] for w in saved["warnings"]} == {"2021", "2022"}
+    assert saved["monitoring_config"]["min_ratings_per_period"] == 13
+    assert saved["monitoring_config"]["min_ndcg_at_10"] == pytest.approx(0.08)
+
+
+def test_mlflow_run_records_drop_tags_and_thresholds(tmp_path, local_mlflow, caplog):
+    ratings_df = _synthetic_ratings()
+    params_file = _write_params(
+        tmp_path,
+        period_freq="Y",
+        min_ratings_per_period=10,
+        min_ndcg_at_10=0.5,
+    )
+    bad_model = PerfectMovieRecommender([901, 902, 903])
+
+    with caplog.at_level(logging.WARNING, logger="src.monitoring.quality"):
+        report = run_period_monitoring(
+            config_path=params_file,
+            ratings_df=ratings_df,
+            model=bad_model,
+            enable_tracking=True,
+            tracking_settings=local_mlflow.settings,
+        )
+
+    run = local_mlflow.client.get_run(report["mlflow_run_id"])
+    assert run.data.params["min_ratings_per_period"] == "10"
+    assert run.data.params["min_ndcg_at_10"] == "0.5"
+    assert run.data.tags["monitoring.quality_drop_detected"] == "true"
+    assert run.data.tags["monitoring.warnings_count"] == "3"
+    assert run.data.metrics["n_warnings"] == 3.0
+    assert run.data.metrics["n_reliable_periods"] == 3.0
 
 
 # -------------------------------------------------- MLflow end-to-end (AC1+AC3)

@@ -1,4 +1,4 @@
-"""Period-by-period recommendation quality monitoring (Epic 5 / US5.1 Task 1).
+"""Period-by-period recommendation quality monitoring (Epic 5 / US5.1).
 
     python -m src.monitoring.quality                        # champion from MLflow, logs to MLflow
     python -m src.monitoring.quality --no-tracking          # local report only
@@ -13,8 +13,11 @@ Protocol:
     3. Load the model in use (the MLflow Model Registry `champion` by default) and
        compute NDCG@K (plus Precision@K and Recall@K) for every period using the
        shared evaluation functions of US2.2 (`src/models/ranking_eval.py`).
-    4. Save each period's score together with its start/end dates in MLflow
-       (step-indexed metrics for the evolution chart + CSV/JSON period artifacts)
+    4. Flag periods with fewer than `monitoring.min_ratings_per_period` ratings as
+       unreliable (not used to judge the model, AC2), and log + record a warning
+       whenever a reliable period drops below `monitoring.min_ndcg_at_10` (AC4).
+    5. Save each period's score together with its start/end dates in MLflow
+       (step-indexed metrics for the evolution chart + CSV/JSON period artifacts, AC3)
        and write the report to `reports/monitoring_quality.json`.
 """
 from __future__ import annotations
@@ -60,8 +63,14 @@ from src.tracking.versions import version_tags  # noqa: E402
 logger = logging.getLogger(__name__)
 
 DEFAULT_PERIOD_FREQ = "Y"
+DEFAULT_MIN_RATINGS_PER_PERIOD = 500
+DEFAULT_MIN_NDCG_AT_10 = 0.08
 DEFAULT_REPORT_PATH = "reports/monitoring_quality.json"
 MAX_TAG_LENGTH = 5000
+
+STATUS_OK = "ok"
+STATUS_INSUFFICIENT_RATINGS = "insufficient_ratings"
+STATUS_BELOW_THRESHOLD = "below_threshold"
 
 _WINDOW_RE = re.compile(r"^(\d+)([DW])$")
 
@@ -71,6 +80,8 @@ class MonitoringSettings:
     """Settings read from `params.yaml -> monitoring`."""
 
     period_freq: str = DEFAULT_PERIOD_FREQ
+    min_ratings_per_period: int = DEFAULT_MIN_RATINGS_PER_PERIOD
+    min_ndcg_at_10: float = DEFAULT_MIN_NDCG_AT_10
     report_path: str = DEFAULT_REPORT_PATH
     experiment: Optional[str] = None
 
@@ -95,8 +106,18 @@ def load_monitoring_settings(params_path: Union[str, Path] = "params.yaml") -> M
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             cfg = (yaml.safe_load(f) or {}).get("monitoring", {}) or {}
+
+    min_ratings = int(cfg.get("min_ratings_per_period", DEFAULT_MIN_RATINGS_PER_PERIOD))
+    min_score = float(cfg.get("min_ndcg_at_10", DEFAULT_MIN_NDCG_AT_10))
+    if min_ratings < 0:
+        raise ValueError(f"monitoring.min_ratings_per_period must be >= 0, got {min_ratings}")
+    if not (0.0 <= min_score <= 1.0):
+        raise ValueError(f"monitoring.min_ndcg_at_10 must be in [0, 1], got {min_score}")
+
     return MonitoringSettings(
         period_freq=str(cfg.get("period_freq", DEFAULT_PERIOD_FREQ)).strip(),
+        min_ratings_per_period=min_ratings,
+        min_ndcg_at_10=min_score,
         report_path=str(cfg.get("report_path", DEFAULT_REPORT_PATH)),
         experiment=cfg.get("experiment"),
     )
@@ -388,6 +409,87 @@ def load_model_in_use(
 
 
 # ----------------------------------------------------------- period evaluation
+def judge_periods(
+    periods: Sequence[Dict[str, Any]],
+    *,
+    k: int = 10,
+    min_ratings_per_period: int = DEFAULT_MIN_RATINGS_PER_PERIOD,
+    min_score: float = DEFAULT_MIN_NDCG_AT_10,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Flag unreliable periods (AC2) and emit warnings on quality drops (AC4).
+
+    - Periods with `n_ratings < min_ratings_per_period` (or no score) are marked
+      `reliable=False`, `status="insufficient_ratings"`, and are never judged as a
+      quality drop.
+    - Reliable periods with `ndcg_at_{k} < min_score` are marked
+      `status="below_threshold"`, `below_threshold=True`, emit a `WARNING` log, and
+      append a structured warning entry to the returned `warnings` list.
+    """
+    if min_ratings_per_period < 0:
+        raise ValueError(f"min_ratings_per_period must be >= 0, got {min_ratings_per_period}")
+    if not (0.0 <= min_score <= 1.0):
+        raise ValueError(f"min_score must be in [0, 1], got {min_score}")
+
+    ndcg_key = f"ndcg_at_{k}"
+    judged: List[Dict[str, Any]] = []
+    warnings_list: List[Dict[str, Any]] = []
+
+    for period in periods:
+        entry = dict(period)
+        n_ratings = int(entry.get("n_ratings", 0))
+        score = entry.get(ndcg_key)
+        label = entry["period_label"]
+        start_date = entry["start_date"]
+        end_date = entry["end_date"]
+
+        if score is None or n_ratings < min_ratings_per_period:
+            entry["reliable"] = False
+            entry["status"] = STATUS_INSUFFICIENT_RATINGS
+            entry["below_threshold"] = False
+            entry["warning"] = None
+            logger.info(
+                "Period %s (%s..%s) flagged as unreliable: %d ratings < minimum %d (not judged).",
+                label,
+                start_date,
+                end_date,
+                n_ratings,
+                min_ratings_per_period,
+            )
+        elif float(score) < min_score:
+            msg = (
+                f"Quality drop detected in period {label} ({start_date}..{end_date}): "
+                f"{ndcg_key}={float(score):.4f} < minimum {min_score:.4f} "
+                f"(n_ratings={n_ratings})"
+            )
+            entry["reliable"] = True
+            entry["status"] = STATUS_BELOW_THRESHOLD
+            entry["below_threshold"] = True
+            entry["warning"] = msg
+            logger.warning(msg)
+            warnings_list.append(
+                {
+                    "period_index": int(entry["period_index"]),
+                    "period_label": label,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "metric": ndcg_key,
+                    "score": float(score),
+                    "min_score": float(min_score),
+                    "n_ratings": n_ratings,
+                    "message": msg,
+                }
+            )
+        else:
+            entry["reliable"] = True
+            entry["status"] = STATUS_OK
+            entry["below_threshold"] = False
+            entry["warning"] = None
+
+        judged.append(entry)
+
+    return judged, warnings_list
+
+
 def evaluate_periods(
     model: Any,
     test_df: pd.DataFrame,
@@ -395,8 +497,10 @@ def evaluate_periods(
     period_freq: str = DEFAULT_PERIOD_FREQ,
     k: int = 10,
     threshold: float = 4.0,
+    min_ratings_per_period: int = 0,
+    min_score: float = 0.0,
 ) -> Dict[str, Any]:
-    """Compute NDCG@K (and Precision@K / Recall@K) for every consecutive test period."""
+    """Compute NDCG@K per consecutive test period and judge against thresholds."""
     period_slices = split_test_into_periods(test_df, period_freq=period_freq)
     all_users = test_df["user_id"].unique()
     recommendations = recommend_top_k(model, all_users, k=k)
@@ -410,7 +514,7 @@ def evaluate_periods(
     prec_key = f"precision_at_{k}"
     rec_key = f"recall_at_{k}"
 
-    results: List[Dict[str, Any]] = []
+    raw_results: List[Dict[str, Any]] = []
     for period, p_df in period_slices:
         entry: Dict[str, Any] = {
             "period_index": period.index,
@@ -432,12 +536,26 @@ def evaluate_periods(
             entry[ndcg_key] = p_summary[ndcg_key]
             entry[prec_key] = p_summary[prec_key]
             entry[rec_key] = p_summary[rec_key]
-        results.append(entry)
+        raw_results.append(entry)
+
+    results, warnings_list = judge_periods(
+        raw_results,
+        k=k,
+        min_ratings_per_period=min_ratings_per_period,
+        min_score=min_score,
+    )
 
     evaluated_scores = [r[ndcg_key] for r in results if r[ndcg_key] is not None]
+    reliable_scores = [r[ndcg_key] for r in results if r["reliable"] and r[ndcg_key] is not None]
+    unreliable_count = sum(1 for r in results if not r["reliable"])
+
     summary: Dict[str, Any] = {
         "n_periods": len(results),
         "n_evaluated_periods": len(evaluated_scores),
+        "n_reliable_periods": len(reliable_scores),
+        "n_unreliable_periods": unreliable_count,
+        "n_warnings": len(warnings_list),
+        "quality_drop_detected": len(warnings_list) > 0,
         f"overall_{ndcg_key}": overall_metrics[ndcg_key],
         f"overall_{prec_key}": overall_metrics[prec_key],
         f"overall_{rec_key}": overall_metrics[rec_key],
@@ -447,8 +565,17 @@ def evaluate_periods(
         summary[f"mean_period_{ndcg_key}"] = round(float(np.mean(evaluated_scores)), 4)
         summary[f"min_period_{ndcg_key}"] = round(float(np.min(evaluated_scores)), 4)
         summary[f"max_period_{ndcg_key}"] = round(float(np.max(evaluated_scores)), 4)
+    if reliable_scores:
+        summary[f"mean_reliable_period_{ndcg_key}"] = round(float(np.mean(reliable_scores)), 4)
+        summary[f"min_reliable_period_{ndcg_key}"] = round(float(np.min(reliable_scores)), 4)
+        summary[f"max_reliable_period_{ndcg_key}"] = round(float(np.max(reliable_scores)), 4)
 
-    return {"periods": results, "summary": summary, "overall": overall_metrics}
+    return {
+        "periods": results,
+        "warnings": warnings_list,
+        "summary": summary,
+        "overall": overall_metrics,
+    }
 
 
 # -------------------------------------------------------------- MLflow logging
@@ -466,6 +593,10 @@ def _write_periods_csv(periods: Sequence[Dict[str, Any]], path: Path, k: int) ->
         ndcg_key,
         prec_key,
         rec_key,
+        "reliable",
+        "status",
+        "below_threshold",
+        "warning",
     ]
     with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -504,6 +635,7 @@ def log_monitoring_run(
     }
     period_dates_json = json.dumps(period_dates_map, separators=(",", ":"))
 
+    warnings_list = report.get("warnings", [])
     tags: Dict[str, str] = {
         **versions,
         "purpose": "quality-monitoring",
@@ -513,6 +645,8 @@ def log_monitoring_run(
         "monitoring.model_version": str(model_info.get("version", "unknown")),
         "monitoring.model_source": str(model_info.get("source", "unknown")),
         "monitoring.period_freq": str(report.get("monitoring_config", {}).get("period_freq", "")),
+        "monitoring.quality_drop_detected": str(bool(warnings_list)).lower(),
+        "monitoring.warnings_count": str(len(warnings_list)),
     }
     if model_info.get("run_id"):
         tags["monitoring.model_run_id"] = str(model_info["run_id"])
@@ -521,6 +655,8 @@ def log_monitoring_run(
 
     params_payload = {
         "period_freq": report.get("monitoring_config", {}).get("period_freq"),
+        "min_ratings_per_period": report.get("monitoring_config", {}).get("min_ratings_per_period"),
+        "min_ndcg_at_10": report.get("monitoring_config", {}).get("min_ndcg_at_10"),
         "k": k,
         "threshold": report.get("evaluation_config", {}).get("threshold"),
         "n_periods": len(periods),
@@ -540,6 +676,7 @@ def log_monitoring_run(
             step = int(p["period_index"])
             mlflow.log_metric("period_n_ratings", float(p["n_ratings"]), step=step)
             mlflow.log_metric("period_n_users", float(p["n_users"]), step=step)
+            mlflow.log_metric("period_reliable", 1.0 if p.get("reliable") else 0.0, step=step)
             if p.get(ndcg_key) is not None:
                 mlflow.log_metric(f"period_{ndcg_key}", float(p[ndcg_key]), step=step)
                 mlflow.log_metric(f"period_{prec_key}", float(p[prec_key]), step=step)
@@ -576,6 +713,8 @@ def run_period_monitoring(
     model_info: Optional[Dict[str, Any]] = None,
     model_source: str = "mlflow",
     period_freq: Optional[str] = None,
+    min_ratings_per_period: Optional[int] = None,
+    min_score: Optional[float] = None,
     sample_users: Optional[int] = None,
     enable_tracking: bool = True,
     tracking_settings: Optional[TrackingSettings] = None,
@@ -588,6 +727,14 @@ def run_period_monitoring(
     eval_cfg = cfg.get("models", {}).get("evaluation", {}) or {}
 
     freq = period_freq or mon_cfg.period_freq
+    eff_min_ratings = (
+        int(min_ratings_per_period)
+        if min_ratings_per_period is not None
+        else mon_cfg.min_ratings_per_period
+    )
+    eff_min_score = (
+        float(min_score) if min_score is not None else mon_cfg.min_ndcg_at_10
+    )
     k = int(eval_cfg.get("k", 10))
     threshold = float(eval_cfg.get("threshold", 4.0))
     effective_sample = sample_users if sample_users is not None else eval_cfg.get("sample_users")
@@ -627,17 +774,23 @@ def run_period_monitoring(
             "run_id": None,
         }
 
-    # 3. Evaluate across consecutive periods
+    # 3. Evaluate across consecutive periods and apply reliability/score thresholds
     evaluation = evaluate_periods(
         model,
         test_eval,
         period_freq=freq,
         k=k,
         threshold=threshold,
+        min_ratings_per_period=eff_min_ratings,
+        min_score=eff_min_score,
     )
 
     report: Dict[str, Any] = {
-        "monitoring_config": {"period_freq": freq},
+        "monitoring_config": {
+            "period_freq": freq,
+            "min_ratings_per_period": eff_min_ratings,
+            "min_ndcg_at_10": eff_min_score,
+        },
         "evaluation_config": {
             "k": k,
             "threshold": threshold,
@@ -649,6 +802,7 @@ def run_period_monitoring(
         "split_summary": split_summary(train_df, val_df, test_df),
         "model": resolved_info,
         "summary": evaluation["summary"],
+        "warnings": evaluation["warnings"],
         "periods": evaluation["periods"],
         "mlflow_run_id": None,
     }
@@ -680,34 +834,50 @@ def run_period_monitoring(
 
 
 def print_period_table(report: Dict[str, Any]) -> None:
-    """Print a compact summary table of per-period quality."""
+    """Print a compact summary table of per-period quality and threshold alerts."""
     k = int(report.get("evaluation_config", {}).get("k", 10))
     ndcg_key = f"ndcg_at_{k}"
     model_info = report.get("model", {})
+    mon_cfg = report.get("monitoring_config", {})
 
-    print("\n" + "=" * 78)
+    print("\n" + "=" * 98)
     print(
         f"  QUALITY MONITORING PER PERIOD — {model_info.get('name')} "
         f"v{model_info.get('version')} ({model_info.get('alias') or model_info.get('source')})"
     )
-    print("=" * 78)
-    print(f"  {'#':<4} {'Period':<14} {'Dates':<24} {'Ratings':>9} {'Users':>8} {f'NDCG@{k}':>10}")
-    print("-" * 78)
+    print(
+        f"  Thresholds: min_ratings_per_period={mon_cfg.get('min_ratings_per_period')} | "
+        f"min_ndcg_at_{k}={mon_cfg.get('min_ndcg_at_10')}"
+    )
+    print("=" * 98)
+    print(
+        f"  {'#':<4} {'Period':<14} {'Dates':<24} {'Ratings':>9} "
+        f"{'Users':>8} {f'NDCG@{k}':>10} {'Status':<20}"
+    )
+    print("-" * 98)
     for p in report.get("periods", []):
         score = p.get(ndcg_key)
         score_str = "n/a" if score is None else f"{score:.4f}"
         dates = f"{p['start_date']}..{p['end_date']}"
+        status = p.get("status", STATUS_OK)
         print(
             f"  {p['period_index']:<4} {p['period_label']:<14} {dates:<24} "
-            f"{p['n_ratings']:>9,} {p['n_users']:>8,} {score_str:>10}"
+            f"{p['n_ratings']:>9,} {p['n_users']:>8,} {score_str:>10} {status:<20}"
         )
-    print("-" * 78)
+    print("-" * 98)
     overall = report.get("summary", {}).get(f"overall_{ndcg_key}")
     if overall is not None:
         print(f"  Overall test NDCG@{k}: {overall:.4f}")
+    warnings_list = report.get("warnings", [])
+    if warnings_list:
+        print(f"  WARNINGS ({len(warnings_list)}):")
+        for w in warnings_list:
+            print(f"    ! {w['message']}")
+    else:
+        print("  Status: no quality drops detected on reliable periods.")
     if report.get("mlflow_run_id"):
         print(f"  MLflow run id: {report['mlflow_run_id']}")
-    print("=" * 78)
+    print("=" * 98)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -719,6 +889,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--period-freq",
         default=None,
         help="Period frequency: Y (year), Q (quarter), M (month), or <N>D / <N>W (overrides params.yaml)",
+    )
+    parser.add_argument(
+        "--min-ratings",
+        type=int,
+        default=None,
+        help="Minimum test ratings required to judge a period (overrides params.yaml)",
+    )
+    parser.add_argument(
+        "--min-score",
+        type=float,
+        default=None,
+        help="Minimum acceptable NDCG@10 on reliable periods (overrides params.yaml)",
     )
     parser.add_argument(
         "--model-source",
@@ -741,6 +923,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         config_path=args.config,
         model_source=args.model_source,
         period_freq=args.period_freq,
+        min_ratings_per_period=args.min_ratings,
+        min_score=args.min_score,
         sample_users=args.sample_users,
         enable_tracking=not args.no_tracking,
         report_path=args.output,

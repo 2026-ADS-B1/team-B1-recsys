@@ -1,0 +1,24 @@
+# Keep the image small: only api/, src/, web/ and params.yaml are copied (see Dockerfile).
+.git
+.github
+.venv
+.dvc/config.local
+.dvc/cache
+.dvc/tmp
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.env
+*.db
+mlruns
+mlartifacts
+data
+notebooks
+reports
+scripts
+dashboard
+app
+.streamlit
+tests
+web/tests

@@ -48,3 +48,15 @@ jobs:
 
       - name: Run pytest
         run: pytest
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the service image (US6.7)
+        run: docker build -t team-b1-recsys:ci .
+
+      - name: The service code imports inside the image
+        run: docker run --rm team-b1-recsys:ci python -c "import api.main"

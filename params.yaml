@@ -166,3 +166,15 @@ models:
     casual_quantile: 0.25
     super_quantile: 0.90
     bootstrap_samples: 1000
+
+retraining:
+  # One-command model retraining up to a chosen date (Epic 5 / US5.2).
+  # Only ratings on or before this UTC date (YYYY-MM-DD) are used; null = all ratings.
+  cutoff_date: "2023-10-13"
+  # Model trained during retraining ("ease", "bpr", "popularity", "svd").
+  model: "ease"
+  # Whether to run validation hyperparameter tuning before refitting on train+val.
+  tune: false
+  # Output path for the local JSON retraining report.
+  report_path: "reports/retraining_report.json"
+

@@ -72,7 +72,7 @@ Running the full application requires starting both the **FastAPI recommendation
 
 ### 1. Environment Setup
 
-From the root of the repository (Python 3.10+):
+From the root of the repository (**Python 3.12**, the version the champion model was saved with):
 
 ```bash
 # Create and activate virtual environment

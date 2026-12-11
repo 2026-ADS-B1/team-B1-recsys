@@ -98,7 +98,39 @@ Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
 
 **Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
 
-**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*.
+**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*. With the precomputed serving artifacts below, the service starts in seconds and fits inside 512 MB RAM (Render free tier).
+
+### Precomputed Serving Artifacts (US6.7 / #82)
+
+Online (Render / Docker), reading the 32M ratings or loading `mlflow` / `torch` at startup is too
+slow and exceeds 512 MB RAM. Instead, `src/serving/build_artifacts.py` exports everything the API
+needs from the clean data and the champion model into lightweight files (`artifacts/serving/`) that
+the service loads with only `numpy`, `scipy` and `pandas`:
+
+| File | Content |
+|---|---|
+| `manifest.json` | `model_name`, `model_version`, `alias`, `run_id`, `created_at`, `data_version`, `liked_threshold`, `n_movies`, and MD5 of every file (`/health` reads model version from here). |
+| `catalogue.parquet` | `movie_id`, `title`, `year`, `genres`, `n_ratings`, `mean_rating` (ordered most-rated first; TMDB metadata joins on `movie_id`). |
+| `popular.parquet` | `movie_id`, `score` ordered best-first, already filtered by `serving.min_ratings` (guest / new-user fallback). |
+| `ease_B.npz` | Pruned EASE item–item matrix `B` (`scipy.sparse.csr_matrix`, `float32`, `scores = x @ B`). |
+| `item_index.parquet` | `idx`, `movie_id` mapping matrix rows/columns to MovieLens IDs. |
+| `liked_movies.parquet` | `user_id`, `movie_id`, `rating` (`int32`/`int32`/`float32`), only ratings `>= liked_threshold` (restricted to `serving.demo_user_ids` / `--user-ids`). |
+
+**Build the files locally:**
+
+```bash
+python -m src.serving.build_artifacts                      # champion from MLflow + data/processed/
+python -m src.serving.build_artifacts --user-ids 1,2,3     # keep liked movies only for demo users
+python -m src.serving.build_artifacts --model-source baseline  # popularity-only (no MLflow needed)
+```
+
+**When to rebuild them:**
+1. After **every champion promotion or rollback** (US4.3) so `ease_B.npz`, `item_index.parquet`, and `manifest.json` reflect the new champion version.
+2. Whenever the clean dataset (`data/processed.dvc`), `serving.min_ratings`, or `serving.demo_user_ids` changes.
+
+Once rebuilt, upload `artifacts/serving/` to the shared bucket under `serving/<model_version>/` and
+update `serving/champion.json` (US6.7 task 2, #44). At startup, if `SERVING_ARTIFACTS_DIR` contains
+`manifest.json` (or `MODEL_SOURCE=precomputed`), FastAPI loads these files automatically in seconds.
 
 ---
 

@@ -1,8 +1,8 @@
 # Web app (JavaScript)
 
 The user web app of the recommender, written in plain **HTML + CSS + JavaScript**
-(no framework, nothing to build). It replaces the Streamlit app (`app/`), which stays
-until this page does everything it did.
+(no framework, nothing to build). It replaced the first Streamlit app (`app/`, US 7.2),
+removed in v1.0 (#208) once this page did everything it did.
 
 The page only talks to the recommendation API:
 

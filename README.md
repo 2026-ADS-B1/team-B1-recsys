@@ -10,7 +10,7 @@ In Sprint 1, the end-to-end recommendation pipeline and user interface were esta
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│              Streamlit Web App (Epic 7 / US 7.2)        │
+│     JavaScript Web App (web/, served by the API)       │
 │          • User ID / Guest Mode                        │
 │          • Genre or Mood Selector (Mutually Exclusive) │
 │          • Ranked Movie Results & Friendly Feedback    │
@@ -39,36 +39,23 @@ In Sprint 1, the end-to-end recommendation pipeline and user interface were esta
 
 ---
 
-## Web Application (Epic 7 / US 7.2)
+## Web Application
 
-The web application allows users to request personalized movie recommendations directly through an interactive web interface without manually interacting with the REST API.
+The user web app is written in plain **HTML + CSS + JavaScript** (folder `web/`) and is served by the
+recommendation API at the same address: start the API and open `http://127.0.0.1:8000/`.
+It asks for recommendations as a known user or as a guest, by genre or mood, shows the catalogue,
+and explains errors (unknown user, service not available, service too slow). See
+[web/README.md](web/README.md) for its pages and tests.
 
-### Key Features
-
-1. **User Identification:**
-   * **Registered Users:** Enter a MovieLens User ID to receive recommendations tailored to their history (movies already rated are automatically filtered out).
-   * **Guest Mode:** Check *"Continue as guest"* to browse recommendations as a new user with no past ratings (served the highest-rated movies satisfying the minimum rating threshold).
-
-2. **Filter Preferences (Mutual Exclusion):**
-   * Filter recommendations **By Genre** or **By Mood**, or choose **No filter**.
-   * Only one filter can be active at a time to avoid conflicting constraints.
-   * **Genres** are extracted dynamically from the movie catalogue.
-   * **Moods** are read dynamically from `params.yaml` (e.g. *relaxed*, *adventurous*, *thoughtful*, *scary*, etc.).
-
-3. **Real-Time Integration & Feedback:**
-   * Connects directly to `POST /recommend` with a visual waiting spinner (`st.spinner`).
-   * Displays movies in the exact ranked order received, showing **Rank**, **Title**, **Genres**, and **Score**.
-
-4. **Friendly User Experience & Error Handling (AC4 & AC5):**
-   * **Unregistered User ID (404):** Displays a friendly message explaining that the User ID was not found and offers a single-click button to continue as a guest.
-   * **Service Unavailable:** Informs the user when the backend API is not running, with instructions on how to start it.
-   * **Service Timeout:** Informs the user if the service takes too long to respond, suggesting a retry.
+It replaces the first Streamlit app of Sprint 1 (US 7.2, removed in v1.0; it is still in the git
+history and in the Sprint 2 release on `main`). The **analyst dashboard** (`dashboard/`) still uses
+Streamlit, see *Analyst Dashboard* below.
 
 ---
 
 ## How to Run the Project
 
-Running the full application requires starting both the **FastAPI recommendation backend** and the **Streamlit web frontend**.
+Running the application only needs the **FastAPI recommendation service**, which also serves the web app (`web/`). The quickest way is Docker (see above).
 
 ### 1. Environment Setup
 
@@ -82,7 +69,7 @@ python -m venv .venv
 
 # Install dependencies
 pip install -r api/requirements.txt
-pip install -r app/requirements.txt
+pip install -r dashboard/requirements.txt     # only for the analyst dashboard (Streamlit)
 pip install -r src/tracking/requirements.txt   # MLflow, to log trainings (see Experiment Tracking)
 ```
 
@@ -125,14 +112,10 @@ uvicorn api.main:app --reload
 * Interactive API documentation: `http://127.0.0.1:8000/docs`
 * Health check: `http://127.0.0.1:8000/health`
 
-### 5. Start the Web Application (Terminal 2)
+### 5. Open the Web Application
 
-In a separate terminal:
-
-```bash
-streamlit run app/main.py
-```
-* The browser will automatically open at: `http://localhost:8501`
+The API serves the web app, so there is nothing else to start: open `http://127.0.0.1:8000/`
+(catalogue at `http://127.0.0.1:8000/catalogue.html`).
 
 ---
 

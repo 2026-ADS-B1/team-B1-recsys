@@ -1,0 +1,31 @@
+# Start the recommendation service and the web app with one command (US6.7 task 1, issue #43):
+#
+#   docker compose up --build
+#
+# Then open http://localhost:8000 (web app), /docs (API) and /health.
+# Settings come from .env (copy .env.example). The data comes from `dvc pull` (see README).
+services:
+  recsys:
+    build: .
+    image: team-b1-recsys:latest
+    ports:
+      - "${PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8000"
+      # Local database of accounts and ratings (US6.11): a SQLite file in the volume below.
+      # Online, DATABASE_URL is set in Render and points to Postgres (task #83).
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/var/recsys.db}
+      MOVIES_PATH: ${MOVIES_PATH:-data/processed/movies.parquet}
+      RATINGS_PATH: ${RATINGS_PATH:-data/processed/ratings.parquet}
+    volumes:
+      # MovieLens data downloaded with `dvc pull`, read only.
+      - ./data:/app/data:ro
+      # The database survives `docker compose down` / restarts.
+      - recsys-db:/app/var
+    restart: unless-stopped
+
+volumes:
+  recsys-db:

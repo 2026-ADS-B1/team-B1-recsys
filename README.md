@@ -66,6 +66,42 @@ The web application allows users to request personalized movie recommendations d
 
 ---
 
+## Run with Docker (one command)
+
+The quickest way to start the recommendation service **and** the web app on any computer (US6.7, issue #43). You only need [Git](https://git-scm.com/), [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [DVC](https://dvc.org/doc/install) (`pip install dvc`); no Python setup.
+
+```bash
+# 1. Get the code
+git clone https://github.com/2026-ADS-B1/team-B1-recsys.git
+cd team-B1-recsys
+
+# 2. Get the clean MovieLens 32M data (~210 MB). Needs your DagsHub access once,
+#    see "Data Management & DVC" below for the two credential commands.
+dvc pull data/processed.dvc
+
+# 3. (Optional) your own settings: copy the example and edit it. Without .env the defaults are used.
+cp .env.example .env
+
+# 4. Start everything
+docker compose up --build
+```
+
+Then open:
+
+* Web app: `http://localhost:8000`
+* API documentation: `http://localhost:8000/docs`
+* Health check (shows the model in use): `http://localhost:8000/health`
+
+Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
+
+**What runs:** one container (`Dockerfile`, Python 3.12) where FastAPI serves the API and the web app at the same address. `data/` is mounted read only, so the image does not contain the data. Accounts and ratings are kept in a SQLite file in the Docker volume `recsys-db`, so they survive a restart; online, `DATABASE_URL` points to Postgres instead. `docker compose down -v` deletes that volume (and the local accounts).
+
+**Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
+
+**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*.
+
+---
+
 ## How to Run the Project
 
 Running the full application requires starting both the **FastAPI recommendation backend** and the **Streamlit web frontend**.

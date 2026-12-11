@@ -1,0 +1,6 @@
+# Analyst dashboard (US1.5): `streamlit run dashboard/main.py`. Theme in .streamlit/config.toml.
+streamlit>=1.30.0
+altair>=5.0
+pandas>=2.0
+pyarrow>=14.0
+pyyaml>=6.0

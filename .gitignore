@@ -238,3 +238,6 @@ mlartifacts/
 
 # SLURM job logs (scripts/slurm)
 logs/
+
+# Precomputed serving artifacts (built locally or downloaded from bucket at startup, US6.7)
+/artifacts/

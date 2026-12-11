@@ -13,6 +13,7 @@
 *.db
 mlruns
 mlartifacts
+artifacts
 data
 notebooks
 reports

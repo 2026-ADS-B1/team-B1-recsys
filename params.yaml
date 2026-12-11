@@ -23,9 +23,15 @@ serving:
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
 
-  # Precomputed files of the model in use (US6.7, #82): catalogue, popular ranking,
-  # EASE matrix, liked movies... with a manifest.json. Online they come from the bucket.
+  # Precomputed serving artifacts built by `python -m src.serving.build_artifacts` (US6.7 #82).
+  # When manifest.json is present here, the API loads these lightweight files in seconds
+  # instead of reading the 32M ratings or loading mlflow/torch. Override with SERVING_ARTIFACTS_DIR.
+  # Online (SERVING_FILES_SOURCE=bucket) they are downloaded from the shared bucket (#44).
   artifacts_dir: "artifacts/serving"
+
+  # Demo MovieLens user IDs kept in liked_movies.parquet (US6.11 #188 / US6.7 #82).
+  # Empty list = include all users unless --user-ids is passed to build_artifacts.
+  demo_user_ids: []
 
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).

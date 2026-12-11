@@ -98,6 +98,40 @@ Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
 
 **Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
 
+**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*. With the precomputed serving artifacts below, the service starts in seconds and fits inside 512 MB RAM (Render free tier).
+
+### Precomputed Serving Artifacts (US6.7 / #82)
+
+Online (Render / Docker), reading the 32M ratings or loading `mlflow` / `torch` at startup is too
+slow and exceeds 512 MB RAM. Instead, `src/serving/build_artifacts.py` exports everything the API
+needs from the clean data and the champion model into lightweight files (`artifacts/serving/`) that
+the service loads with only `numpy`, `scipy` and `pandas`:
+
+| File | Content |
+|---|---|
+| `manifest.json` | `model_name`, `model_version`, `alias`, `run_id`, `created_at`, `data_version`, `liked_threshold`, `n_movies`, and MD5 of every file (`/health` reads model version from here). |
+| `catalogue.parquet` | `movie_id`, `title`, `year`, `genres`, `n_ratings`, `mean_rating` (ordered most-rated first; TMDB metadata joins on `movie_id`). |
+| `popular.parquet` | `movie_id`, `score` ordered best-first, already filtered by `serving.min_ratings` (guest / new-user fallback). |
+| `ease_B.npz` | Pruned EASE item–item matrix `B` (`scipy.sparse.csr_matrix`, `float32`, `scores = x @ B`). |
+| `item_index.parquet` | `idx`, `movie_id` mapping matrix rows/columns to MovieLens IDs. |
+| `liked_movies.parquet` | `user_id`, `movie_id`, `rating` (`int32`/`int32`/`float32`), only ratings `>= liked_threshold` (restricted to `serving.demo_user_ids` / `--user-ids`). |
+
+**Build the files locally:**
+
+```bash
+python -m src.serving.build_artifacts                      # champion from MLflow + data/processed/
+python -m src.serving.build_artifacts --user-ids 1,2,3     # keep liked movies only for demo users
+python -m src.serving.build_artifacts --model-source baseline  # popularity-only (no MLflow needed)
+```
+
+**When to rebuild them:**
+1. After **every champion promotion or rollback** (US4.3) so `ease_B.npz`, `item_index.parquet`, and `manifest.json` reflect the new champion version.
+2. Whenever the clean dataset (`data/processed.dvc`), `serving.min_ratings`, or `serving.demo_user_ids` changes.
+
+Once rebuilt, upload them to the shared bucket with `python -m src.serving.bucket upload` (see
+the next section). At startup, if `SERVING_ARTIFACTS_DIR` contains
+`manifest.json` (or `MODEL_SOURCE=precomputed`), FastAPI loads these files automatically in seconds.
+
 ### How the online model is updated (shared bucket)
 
 The online service does not train nor read MLflow: it uses the **precomputed files of the model in use** (catalogue, popular ranking, EASE matrix, liked movies, with a `manifest.json`; built by the command of task #82 into `artifacts/serving/`). They are shared through the team bucket, **DagsHub Storage** of our DagsHub repo (S3 compatible, free, no credit card; settings in `params.yaml -> bucket`).
@@ -111,6 +145,7 @@ After promoting a model (US4.3):
 
 ```bash
 # 1. build the files of the new champion into artifacts/serving/ (task #82)
+python -m src.serving.build_artifacts
 # 2. copy them to the bucket and mark them as the version in use
 python -m src.serving.bucket upload
 # check which version the bucket points to
@@ -122,8 +157,6 @@ Then restart the online service (Render: *Manual Deploy → Restart*, or any new
 On local (`SERVING_FILES_SOURCE=local`, the default) the service uses `artifacts/serving/` as it is; `python -m src.serving.bucket download` gets the files of the version in use from the bucket.
 
 Access: your DagsHub token is used (the same as DVC and MLflow, from `MLFLOW_TRACKING_PASSWORD` or `.dvc/config.local`). Online, set `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both = a DagsHub token) in Render, never in the repository.
-
-**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*.
 
 ---
 

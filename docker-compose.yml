@@ -20,10 +20,12 @@ services:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////app/var/recsys.db}
       MOVIES_PATH: ${MOVIES_PATH:-data/processed/movies.parquet}
       RATINGS_PATH: ${RATINGS_PATH:-data/processed/ratings.parquet}
+      SERVING_ARTIFACTS_DIR: ${SERVING_ARTIFACTS_DIR:-artifacts/serving}
     volumes:
       # MovieLens data downloaded with `dvc pull`, read only.
       - ./data:/app/data:ro
-      # Precomputed files of the model in use (#82), or downloaded from the bucket (#44).
+      # Precomputed serving artifacts built with `python -m src.serving.build_artifacts` (#82).
+      # Writable: with SERVING_FILES_SOURCE=bucket they are downloaded here at start-up (#44).
       - ./artifacts:/app/artifacts
       # The database survives `docker compose down` / restarts.
       - recsys-db:/app/var

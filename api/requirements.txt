@@ -1,7 +1,11 @@
+# Recommendation service (Epic 6). Python 3.12: the version the champion model was saved with.
 fastapi>=0.109
 uvicorn>=0.27
 pandas>=2.0
 pyarrow>=14.0
 pyyaml>=6.0
+# Loads the champion from the team's MLflow registry (MODEL_SOURCE=mlflow, issue #206).
+mlflow>=2.16,<4
+# Tests: recent Starlette TestClient asks for httpx2 (httpx is deprecated there).
 httpx2
 pytest>=8.0

@@ -54,9 +54,9 @@ different model, change the variables (or promote another model in MLflow) and
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODEL_SOURCE` | `baseline` | `baseline` = popularity baseline computed at startup. `mlflow` = model from the MLflow registry |
-| `MODEL_NAME` | `recommender` | Registered model name (only with `MODEL_SOURCE=mlflow`) |
-| `MODEL_ALIAS` | `champion` | Alias of the version to load, e.g. `champion` or `challenger` |
-| `MLFLOW_TRACKING_URI` | – | Where the MLflow server is, e.g. `http://localhost:5000` |
+| `MODEL_NAME` | `registry.model_name` in params.yaml (`recommender`) | Registered model name (only with `MODEL_SOURCE=mlflow`) |
+| `MODEL_ALIAS` | `registry.champion_alias` in params.yaml (`champion`) | Alias of the version to load, e.g. `champion` or `challenger` |
+| `MLFLOW_TRACKING_URI` | `tracking.uri` in params.yaml (team DagsHub server) | Only to use another MLflow server, e.g. `http://localhost:5000` |
 
 `GET /health` shows the model that is loaded, for example:
 
@@ -64,10 +64,12 @@ different model, change the variables (or promote another model in MLflow) and
 {"status": "ok", "model": {"source": "mlflow", "name": "recommender", "alias": "champion", "version": "3"}}
 ```
 
-Example with MLflow (needs `pip install mlflow` and a registered model):
+Example with the team champion (mlflow is in `api/requirements.txt`). The server address comes from
+`params.yaml` and the DagsHub login from `.dvc/config.local` or `MLFLOW_TRACKING_USERNAME` /
+`MLFLOW_TRACKING_PASSWORD`, so only the model source has to be set:
 
 ```bash
-MODEL_SOURCE=mlflow MLFLOW_TRACKING_URI=http://localhost:5000 uvicorn api.main:app
+MODEL_SOURCE=mlflow uvicorn api.main:app
 ```
 
 ## Model contract

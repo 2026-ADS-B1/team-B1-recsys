@@ -1,26 +1,32 @@
 """Recommendation logic used by the API.
 
-The model is chosen at startup (api/model_loader.py):
+The model is chosen at startup (api/model_loader.py or api/precomputed.py):
 
-* Baseline (default): pre-computed popularity ranking.  Every user, known or not,
-  is served from this global list.
+* Precomputed artifacts (US6.7 #82): loaded in seconds from `artifacts/serving/`
+  using only numpy/scipy/pandas (no 32M ratings read, no mlflow, no torch).
+* Baseline (default when no artifacts exist): pre-computed popularity ranking.
+  Every user, known or not, is served from this global list.
 * MLflow champion: a personalized model whose `predict` callable accepts a
   DataFrame with [user_id, movie_id] and returns one score per row.
   - Known user  → candidate movies (≥ min_ratings, genre/mood filter, rated-out)
-                   are scored at request time by the MLflow model.
+                   are scored at request time by the model.
   - Guest / new user → popularity fallback (pre-computed ranked_movies).
 """
 
+import os
 import re
+from pathlib import Path
 
 import pandas as pd
 
 from api.config import load_settings
 from api.data import load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
+from api.precomputed import load_precomputed_bundle, make_ease_predict
 
 DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
 DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
+DEFAULT_ARTIFACTS_DIR = "artifacts/serving"
 DEFAULT_MIN_RATINGS = 50
 
 
@@ -55,15 +61,9 @@ class RecommenderService:
         #    Without a model given, use the one chosen in the environment (baseline by default).
         if model is None:
             model = load_model(ratings_df, movies_df, min_ratings)
-        self.model_info = model.info
-        self.source = model.label
         ranked = model.ranked_movies
 
-        # Personalized scorer (None → popularity fallback for every user)
-        self._predict = model.predict
-
-        # 2. Keep a light list of the ranked movies (popularity fallback / baseline)
-        self._items: list[dict] = [
+        items: list[dict] = [
             {
                 "movie_id": int(row.movie_id),
                 "title": str(row.title) if pd.notna(row.title) else "Unknown title",
@@ -72,8 +72,38 @@ class RecommenderService:
             }
             for row in ranked.itertuples(index=False)
         ]
+        catalogue = _build_catalogue(movies_df, ratings_df)
+        rated: dict[int, frozenset[int]] = {
+            int(user): frozenset(movies)
+            for user, movies in ratings_df.groupby("user_id")["movie_id"]
+        }
+        self._init_state(
+            model_info=model.info,
+            source=model.label,
+            predict=model.predict,
+            items=items,
+            catalogue=catalogue,
+            rated=rated,
+            moods=moods,
+        )
 
-        # 3. For every genre, the positions of its movies in the ranked list (case is ignored)
+    def _init_state(
+        self,
+        *,
+        model_info: dict,
+        source: str,
+        predict,
+        items: list[dict],
+        catalogue: list[dict],
+        rated: dict[int, frozenset[int]],
+        moods: dict[str, list[str]] | None = None,
+    ) -> None:
+        self.model_info = model_info
+        self.source = source
+        self._predict = predict
+        self._items = items
+
+        # For every genre, the positions of its movies in the ranked list (case is ignored)
         self._by_genre: dict[str, list[int]] = {}
         for position, item in enumerate(self._items):
             for genre in item["genres"]:
@@ -81,7 +111,7 @@ class RecommenderService:
         self._genre_lookup = {g.lower(): g for g in self._by_genre}
         self.genres = sorted(self._by_genre)
 
-        # 4. Moods from params.yaml: mood name -> genres (checked against the catalogue)
+        # Moods from params.yaml: mood name -> genres (checked against the catalogue)
         self.moods: dict[str, list[str]] = {}
         for mood, mood_genres in (moods or {}).items():
             unknown = [
@@ -95,21 +125,66 @@ class RecommenderService:
                 self._genre_lookup[g.strip().lower()] for g in mood_genres
             ]
 
-        # 5. Catalogue for the web app (GET /movies): every movie, most rated first
-        self._catalogue = _build_catalogue(movies_df, ratings_df)
+        self._catalogue = catalogue
+        self._rated = rated
+        # Optional precomputed matrix references (populated by from_artifacts)
+        self._ease_B = None
+        self._movie_to_idx: dict[int, int] = {}
+        self._idx_to_movie = None
+        self._liked_ratings_by_user: dict[int, list[tuple[int, float]]] = {}
 
-        # 6. For every user, the set of movies they have already rated
-        self._rated: dict[int, frozenset[int]] = {
-            int(user): frozenset(movies)
-            for user, movies in ratings_df.groupby("user_id")["movie_id"]
-        }
+    @classmethod
+    def from_artifacts(
+        cls,
+        artifacts_dir: str | Path,
+        *,
+        moods: dict[str, list[str]] | None = None,
+        verify_checksums: bool = False,
+    ) -> "RecommenderService":
+        """Build the service in seconds from precomputed files (no 32M ratings, no mlflow/torch)."""
+        bundle = load_precomputed_bundle(
+            artifacts_dir, verify_checksums=verify_checksums
+        )
+        predict = (
+            make_ease_predict(bundle.ease_B, bundle.movie_to_idx, bundle.liked_by_user)
+            if bundle.ease_B is not None
+            else None
+        )
+        service = cls.__new__(cls)
+        service._init_state(
+            model_info=bundle.model_info,
+            source=bundle.label,
+            predict=predict,
+            items=bundle.popular_items,
+            catalogue=bundle.catalogue,
+            rated=bundle.liked_by_user,
+            moods=moods,
+        )
+        service._ease_B = bundle.ease_B
+        service._movie_to_idx = bundle.movie_to_idx
+        service._idx_to_movie = bundle.idx_to_movie
+        service._liked_ratings_by_user = bundle.liked_ratings_by_user
+        return service
 
     @classmethod
     def from_env(cls) -> "RecommenderService":
-        """Build the service from the data files and the settings in params.yaml."""
+        """Build the service from precomputed artifacts (when available) or raw/clean data."""
         settings = (
             load_settings()
-        )  # params.yaml -> serving.movies_path, ratings_path, min_ratings, moods
+        )  # params.yaml -> serving.movies_path, ratings_path, artifacts_dir, min_ratings, moods
+        model_source = os.getenv("MODEL_SOURCE", "").strip().lower()
+
+        if model_source == "precomputed":
+            target_dir = settings.artifacts_dir or DEFAULT_ARTIFACTS_DIR
+            return cls.from_artifacts(target_dir, moods=settings.moods)
+
+        if (
+            not model_source
+            and settings.artifacts_dir
+            and (Path(settings.artifacts_dir) / "manifest.json").exists()
+        ):
+            return cls.from_artifacts(settings.artifacts_dir, moods=settings.moods)
+
         ratings = load_ratings(settings.ratings_path)
         movies = load_movies(settings.movies_path)
         return cls(

@@ -27,6 +27,7 @@ class ServingSettings:
     moods: dict[str, list[str]] = field(default_factory=dict)  # mood -> genres
     movies_path: str = DEFAULT_MOVIES_PATH
     ratings_path: str = DEFAULT_RATINGS_PATH
+    artifacts_dir: str | None = None
 
 
 def load_settings(path: str | Path | None = None) -> ServingSettings:
@@ -57,11 +58,14 @@ def load_settings(path: str | Path | None = None) -> ServingSettings:
     ratings_path = os.getenv(
         "RATINGS_PATH", serving.get("ratings_path") or DEFAULT_RATINGS_PATH
     )
+    raw_artifacts = os.getenv("SERVING_ARTIFACTS_DIR", serving.get("artifacts_dir"))
+    artifacts_dir = str(raw_artifacts).strip() if raw_artifacts else None
     return ServingSettings(
         min_ratings=min_ratings,
         moods=_read_moods(serving, path),
         movies_path=str(movies_path),
         ratings_path=str(ratings_path),
+        artifacts_dir=artifacts_dir,
     )
 
 

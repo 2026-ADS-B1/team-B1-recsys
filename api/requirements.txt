@@ -2,6 +2,7 @@ fastapi>=0.109
 uvicorn>=0.27
 pandas>=2.0
 pyarrow>=14.0
+scipy>=1.11
 pyyaml>=6.0
 httpx2
 pytest>=8.0

@@ -141,11 +141,17 @@
    * Address of GET /movies for one page of the catalogue.
    * genres: keep movies with at least one of them (sent as genre=A&genre=B).
    */
-  function catalogueUrl({ page = 1, pageSize = CATALOGUE_PAGE_SIZE, genres = [], search = "" } = {}) {
+  function catalogueUrl({
+    page = 1, pageSize = CATALOGUE_PAGE_SIZE, genres = [], search = "", director = "", decade = "", order = "most_rated",
+  } = {}) {
     const params = new URLSearchParams();
     const text = cleanSearch(search);
     if (text) params.set("search", text);
     genres.forEach((genre) => params.append("genre", genre));
+    const name = cleanSearch(director);
+    if (name) params.set("director", name);
+    if (decade) params.set("decade", String(decade));
+    if (order && order !== "most_rated") params.set("order", order); // most_rated is the API default
     params.set("page", String(page));
     params.set("page_size", String(pageSize));
     return `/movies?${params.toString()}`;
@@ -168,8 +174,17 @@
   }
 
   /** Message when the catalogue has no movie for the search and genres chosen. */
-  function noMoviesMessage({ search = "", genres = [] } = {}) {
+  function noMoviesMessage({ search = "", genres = [], director = "", decade = "" } = {}) {
     const text = cleanSearch(search);
+    const name = cleanSearch(director);
+    if (name || decade) {
+      const parts = [];
+      if (text) parts.push(`"${text}"`);
+      if (name) parts.push(`director "${name}"`);
+      if (decade) parts.push(`the ${decade}s`);
+      if (genres.length) parts.push(genres.join(", "));
+      return `No movies found for ${parts.join(", ")}. Try other filters.`;
+    }
     if (text && genres.length) return `No movies found for "${text}" in ${genres.join(", ")}. Try another title or other genres.`;
     if (text) return `No movies found for "${text}". Try another title.`;
     if (genres.length) return `No movies found in ${genres.join(", ")}. Try other genres.`;

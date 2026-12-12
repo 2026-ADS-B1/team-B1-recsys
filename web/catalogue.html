@@ -20,13 +20,49 @@
     <main class="container">
       <section class="hero">
         <h1>Movie catalogue</h1>
-        <p>All the movies we can recommend, most rated first.</p>
+        <p>All the movies we can recommend.</p>
       </section>
 
       <section class="panel filters" aria-label="Filters">
         <div class="field search">
           <label for="search">Search by title</label>
           <input id="search" type="search" placeholder="e.g. toy story" autocomplete="off" />
+        </div>
+
+        <div class="field search">
+          <label for="director">Search by director</label>
+          <input id="director" type="search" placeholder="e.g. nolan" autocomplete="off" />
+        </div>
+
+        <div class="filters__row">
+          <div class="field">
+            <label for="decade">Decade</label>
+            <select id="decade">
+            <option value="">All decades</option>
+            <option value="1900">1900s</option>
+            <option value="1910">1910s</option>
+            <option value="1920">1920s</option>
+            <option value="1930">1930s</option>
+            <option value="1940">1940s</option>
+            <option value="1950">1950s</option>
+            <option value="1960">1960s</option>
+            <option value="1970">1970s</option>
+            <option value="1980">1980s</option>
+            <option value="1990">1990s</option>
+            <option value="2000">2000s</option>
+            <option value="2010">2010s</option>
+            <option value="2020">2020s</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="order">Order</label>
+            <select id="order">
+              <option value="most_rated">Most rated</option>
+              <option value="best_rated">Best rated</option>
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+            </select>
+          </div>
         </div>
 
         <div class="filters__header">

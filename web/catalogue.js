@@ -2,8 +2,8 @@
  * Catalogue page of the web app (US6.4).
  *
  * The page only talks to the API:
- *   GET /genres                                   -> genres for the filter
- *   GET /movies?search=&genre=&page=&page_size=   -> one page of the catalogue (API task #142)
+ *   GET /genres  -> genres for the filter
+ *   GET /movies?search=&genre=&director=&decade=&order=&page=&page_size=  -> one page of the catalogue
  * The page logic (address, paging, rows, messages) is in js/logic.js.
  */
 (function () {
@@ -27,11 +27,15 @@
     pageText: document.getElementById("page-text"),
     pager: document.getElementById("pager"),
     search: document.getElementById("search"),
+    director: document.getElementById("director"),
+    decade: document.getElementById("decade"),
+    order: document.getElementById("order"),
   };
 
-  // What the user has chosen: page number, genres and search text.
-  const state = { page: 1, genres: [], search: "" };
+  // What the user has chosen: page number, genres, search text, director, decade and order.
+  const state = { page: 1, genres: [], search: "", director: "", decade: "", order: "most_rated" };
   let searchTimer = null;
+  let directorTimer = null;
   let lastRequest = 0; // only the answer of the last request is shown
 
   function fetchWithTimeout(url) {
@@ -142,7 +146,7 @@
     els.loading.hidden = false;
     els.message.hidden = true;
     try {
-      const url = L.catalogueUrl({ page: state.page, genres: state.genres, search: state.search });
+      const url = L.catalogueUrl(state);
       const response = await fetchWithTimeout(`${API_BASE}${url}`);
       if (request !== lastRequest) return; // the user typed again meanwhile
       if (!response.ok) {
@@ -155,7 +159,7 @@
       const rows = L.toMovieRows(data);
       if (rows.length === 0) {
         els.section.hidden = true;
-        showMessage("info", L.noMoviesMessage({ search: state.search, genres: state.genres }));
+        showMessage("info", L.noMoviesMessage(state));
         return;
       }
       els.summary.textContent = L.catalogueSummary(data, rows.length);
@@ -189,6 +193,32 @@
       state.page = 1;
       loadPage();
     }, L.SEARCH_DELAY_MS);
+  });
+
+  // ---------- director, decade and order ----------
+
+  // Searches while typing, like the title.
+  els.director.addEventListener("input", () => {
+    clearTimeout(directorTimer);
+    directorTimer = setTimeout(() => {
+      const name = L.cleanSearch(els.director.value);
+      if (name === state.director) return;
+      state.director = name;
+      state.page = 1;
+      loadPage();
+    }, L.SEARCH_DELAY_MS);
+  });
+
+  els.decade.addEventListener("change", () => {
+    state.decade = els.decade.value;
+    state.page = 1;
+    loadPage();
+  });
+
+  els.order.addEventListener("change", () => {
+    state.order = els.order.value;
+    state.page = 1;
+    loadPage();
   });
 
   // ---------- start ----------

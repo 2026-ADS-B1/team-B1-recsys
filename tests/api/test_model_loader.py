@@ -18,6 +18,15 @@ from api.model_loader import ModelLoadError, load_model
 from api.service import RecommenderService
 
 
+@pytest.fixture(autouse=True)
+def isolated_mlflow_settings(monkeypatch):
+    """Same settings on every computer: no real server, no real DagsHub login."""
+    for var in ("MLFLOW_TRACKING_URI", "MODEL_NAME", "MODEL_ALIAS", "PARAMS_PATH"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("MLFLOW_TRACKING_USERNAME", "test-user")
+    monkeypatch.setenv("MLFLOW_TRACKING_PASSWORD", "test-token")
+
+
 def install_fake_mlflow(monkeypatch, version="3", scores=None):
     """Put a fake `mlflow` module in place. It records which model was asked for.
 
@@ -48,6 +57,7 @@ def install_fake_mlflow(monkeypatch, version="3", scores=None):
     fake = types.ModuleType("mlflow")
     fake.MlflowClient = FakeClient
     fake.pyfunc = types.SimpleNamespace(load_model=fake_load_model)
+    fake.set_tracking_uri = lambda uri: asked.setdefault("tracking_uri", uri)
     monkeypatch.setitem(sys.modules, "mlflow", fake)
     return asked
 
@@ -83,6 +93,7 @@ def test_mlflow_predict_receives_user_id_and_movie_id(monkeypatch, ratings, movi
 
     fake = types.ModuleType("mlflow")
     fake.MlflowClient = FakeClient
+    fake.set_tracking_uri = lambda uri: None
     fake.pyfunc = types.SimpleNamespace(load_model=lambda uri: FakeModel())
     monkeypatch.setitem(sys.modules, "mlflow", fake)
     monkeypatch.setenv("MODEL_SOURCE", "mlflow")
@@ -120,6 +131,7 @@ def test_two_users_get_different_lists_with_personalized_model(
 
     fake = types.ModuleType("mlflow")
     fake.MlflowClient = FakeClient
+    fake.set_tracking_uri = lambda uri: None
     fake.pyfunc = types.SimpleNamespace(
         load_model=lambda uri: PersonalizedModel()
     )
@@ -266,9 +278,42 @@ def test_registry_problems_give_a_clear_error(monkeypatch, ratings, movies):
             raise RuntimeError("registry not reachable")
 
     fake.MlflowClient = BrokenClient
+
+    fake.set_tracking_uri = lambda uri: None
     fake.pyfunc = types.SimpleNamespace(load_model=lambda uri: None)
     monkeypatch.setitem(sys.modules, "mlflow", fake)
     monkeypatch.setenv("MODEL_SOURCE", "mlflow")
 
     with pytest.raises(ModelLoadError, match="models:/recommender@champion"):
         load_model(ratings, movies, min_ratings=3)
+
+
+def test_mlflow_server_comes_from_params_yaml(monkeypatch, ratings, movies, tmp_path):
+    """Issue #206: the MLflow address is read from params.yaml, not typed by hand."""
+    params = tmp_path / "params.yaml"
+    params.write_text(
+        "serving:\n  min_ratings: 3\n"
+        "tracking:\n  uri: https://mlflow.example.org\n  experiment: e\n"
+        "registry:\n  model_name: team-model\n  champion_alias: best\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PARAMS_PATH", str(params))
+    asked = install_fake_mlflow(monkeypatch, version="2")
+    monkeypatch.setenv("MODEL_SOURCE", "mlflow")
+
+    model = load_model(ratings, movies, min_ratings=3)
+
+    assert asked["tracking_uri"] == "https://mlflow.example.org"
+    assert asked["uri"] == "models:/team-model@best"
+    assert model.info["name"] == "team-model"
+    assert model.info["alias"] == "best"
+
+
+def test_mlflow_tracking_uri_variable_wins_over_params_yaml(monkeypatch, ratings, movies):
+    asked = install_fake_mlflow(monkeypatch)
+    monkeypatch.setenv("MODEL_SOURCE", "mlflow")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
+
+    load_model(ratings, movies, min_ratings=3)
+
+    assert asked["tracking_uri"] == "http://localhost:5000"

@@ -1,8 +1,11 @@
 """GET /movies (catalogue of the web app) and serving the web app from the API (task #142)."""
 
+import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from api.service import RecommenderService
 
 
 def get_movies(service, **params):
@@ -24,6 +27,10 @@ def test_catalogue_has_every_movie_most_rated_first(service, ratings):
         "genres",
         "n_ratings",
         "mean_rating",
+        "poster_url",
+        "director",
+        "overview",
+        "runtime_min",
     }
     expected = ratings[ratings.movie_id == first["movie_id"]]
     assert first["n_ratings"] == len(expected)
@@ -85,6 +92,10 @@ def test_year_comes_from_the_title_and_no_ratings_means_null(ratings, movies):
         "genres": [],
         "n_ratings": 0,
         "mean_rating": None,
+        "poster_url": None,
+        "director": None,
+        "overview": None,
+        "runtime_min": None,
     }
 
 
@@ -96,3 +107,83 @@ def test_the_api_serves_the_web_app(service, tmp_path):
         assert "Movie catalogue" in client.get("/catalogue.html").text
         assert client.get("/health").json()["status"] == "ok"
         assert client.get("/docs").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Movie details (poster, director, overview, runtime), director, decade and order
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def service_with_details(ratings, movies):
+    """Movies 1-4 have a year and details; the others have neither."""
+    movies = movies.copy()
+    for movie_id, year in {1: 1994, 2: 1999, 3: 2008, 4: 2010}.items():
+        movies.loc[movies.movie_id == movie_id, "title"] = f"Movie {movie_id} ({year})"
+    details = pd.DataFrame({
+        "movie_id": [1, 2, 3, 4],
+        "poster_url": ["https://image.tmdb.org/t/p/w342/1.jpg", None, "https://x/3.jpg", "https://x/4.jpg"],
+        "director": ["Christopher Nolan", "Sofia Coppola", "Christopher Nolan", "Greta Gerwig"],
+        "overview": ["About one.", None, "About three.", "About four."],
+        "runtime_min": pd.array([148, None, 152, 120], dtype="Int64"),
+    })
+    return RecommenderService(ratings, movies, min_ratings=3, movie_details=details)
+
+
+def ids(answer):
+    return [m["movie_id"] for m in answer["movies"]]
+
+
+def test_movies_have_their_details(service_with_details):
+    by_id = {m["movie_id"]: m for m in get_movies(service_with_details, page_size=100).json()["movies"]}
+    assert by_id[1]["poster_url"] == "https://image.tmdb.org/t/p/w342/1.jpg"
+    assert by_id[1]["director"] == "Christopher Nolan"
+    assert by_id[1]["overview"] == "About one." and by_id[1]["runtime_min"] == 148
+    assert by_id[2]["poster_url"] is None and by_id[2]["runtime_min"] is None
+    assert by_id[10]["director"] is None  # no details for this movie
+
+
+def test_director_is_partial_and_ignores_case(service_with_details):
+    assert sorted(ids(get_movies(service_with_details, director="NOLAN").json())) == [1, 3]
+    assert get_movies(service_with_details, director="nobody").json()["total"] == 0
+
+
+def test_decade_keeps_the_ten_years(service_with_details):
+    assert sorted(ids(get_movies(service_with_details, decade=1990).json())) == [1, 2]
+    assert sorted(ids(get_movies(service_with_details, decade=2000).json())) == [3]
+
+
+def test_newest_and_oldest_put_movies_without_year_last(service_with_details):
+    newest = ids(get_movies(service_with_details, order="newest", page_size=100).json())
+    oldest = ids(get_movies(service_with_details, order="oldest", page_size=100).json())
+    assert newest[:4] == [4, 3, 2, 1] and oldest[:4] == [1, 2, 3, 4]
+
+
+def test_best_rated_needs_enough_ratings(ratings, movies):
+    """A movie with one 5-star rating must not go before well rated movies with many ratings."""
+    ratings = pd.concat([ratings, pd.DataFrame([[1, 21, 5.0, 0]], columns=ratings.columns)])
+    movies = pd.concat([movies, pd.DataFrame([[21, "Obscure (2001)", "Drama"]], columns=movies.columns)])
+    svc = RecommenderService(ratings, movies, min_ratings=3)
+    answer = get_movies(svc, order="best_rated", page_size=100).json()["movies"]
+    assert answer[-1]["movie_id"] == 21  # only 1 rating: after the movies with 3 or more
+    means = [m["mean_rating"] for m in answer[:-1]]
+    assert means == sorted(means, reverse=True)
+
+
+def test_new_filters_work_together_with_search_and_genre(service_with_details):
+    answer = get_movies(
+        service_with_details, director="nolan", decade=2000, search="movie", genre="Action", order="oldest"
+    ).json()
+    assert ids(answer) == [3]  # movie 3: Nolan, 2008, "Action|Comedy"
+
+
+def test_wrong_order_or_decade_answer_422(service_with_details):
+    assert get_movies(service_with_details, order="random").status_code == 422
+    assert get_movies(service_with_details, decade=1995).status_code == 422
+
+
+def test_catalogue_works_without_the_details_file(ratings, movies, tmp_path):
+    from api.data import load_movie_details
+
+    details = load_movie_details(tmp_path / "missing.parquet")
+    svc = RecommenderService(ratings, movies, min_ratings=3, movie_details=details)
+    first = get_movies(svc).json()["movies"][0]
+    assert first["poster_url"] is None and first["director"] is None

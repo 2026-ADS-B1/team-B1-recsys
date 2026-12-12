@@ -22,6 +22,8 @@ serving:
   # Override with MOVIES_PATH / RATINGS_PATH environment variables if needed.
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
+  # Poster, director, overview and runtime of each movie (made by `python -m src.data.tmdb`).
+  movie_details_path: "data/movie_details/movie_details.parquet"
 
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).

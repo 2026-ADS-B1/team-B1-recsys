@@ -15,7 +15,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install ruff
         run: pip install ruff
@@ -32,11 +32,11 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: "pip"
           cache-dependency-path: |
             api/requirements.txt
-            app/requirements.txt
+            dashboard/requirements.txt
             src/tracking/requirements.txt
             src/models/requirements.txt
 
@@ -44,7 +44,7 @@ jobs:
         # CPU-only PyTorch: the EASE/BPR tests run on CPU and the CUDA build is several GB.
         run: |
           pip install --upgrade pip
-          pip install -r api/requirements.txt -r app/requirements.txt -r src/tracking/requirements.txt -r src/models/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install -r api/requirements.txt -r dashboard/requirements.txt -r src/tracking/requirements.txt -r src/models/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
       - name: Run pytest
         run: pytest

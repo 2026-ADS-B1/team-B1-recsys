@@ -98,6 +98,16 @@ Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
 
 **Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
 
+### Publish on Render (US6.7, issue #45)
+
+[render.yaml](render.yaml) describes the online service: one free Docker web service (API + web app, same public address) with `/health` as health check.
+
+1. Upload the files of the model in use: `python -m src.serving.build_artifacts` and `python -m src.serving.bucket upload`.
+2. In [Render](https://render.com) sign in with GitHub, *New → Blueprint*, and choose this repository (the Render GitHub app must be installed on the `2026-ADS-B1` organisation).
+3. Fill in the secrets Render asks for: `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both a DagsHub token). `DATABASE_URL` waits for the online database (#83).
+
+A push to the deploy branch publishes it again when the GitHub checks pass. The free plan sleeps after a while without visits, so the first load is slow.
+
 **Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*. With the precomputed serving artifacts below, the service starts in seconds and fits inside 512 MB RAM (Render free tier).
 
 ### Precomputed Serving Artifacts (US6.7 / #82)

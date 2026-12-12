@@ -128,9 +128,35 @@ python -m src.serving.build_artifacts --model-source baseline  # popularity-only
 1. After **every champion promotion or rollback** (US4.3) so `ease_B.npz`, `item_index.parquet`, and `manifest.json` reflect the new champion version.
 2. Whenever the clean dataset (`data/processed.dvc`), `serving.min_ratings`, or `serving.demo_user_ids` changes.
 
-Once rebuilt, upload `artifacts/serving/` to the shared bucket under `serving/<model_version>/` and
-update `serving/champion.json` (US6.7 task 2, #44). At startup, if `SERVING_ARTIFACTS_DIR` contains
+Once rebuilt, upload them to the shared bucket with `python -m src.serving.bucket upload` (see
+the next section). At startup, if `SERVING_ARTIFACTS_DIR` contains
 `manifest.json` (or `MODEL_SOURCE=precomputed`), FastAPI loads these files automatically in seconds.
+
+### How the online model is updated (shared bucket)
+
+The online service does not train nor read MLflow: it uses the **precomputed files of the model in use** (catalogue, popular ranking, EASE matrix, liked movies, with a `manifest.json`; built by the command of task #82 into `artifacts/serving/`). They are shared through the team bucket, **DagsHub Storage** of our DagsHub repo (S3 compatible, free, no credit card; settings in `params.yaml -> bucket`).
+
+```text
+serving/<model_version>/manifest.json, catalogue.parquet, ease_B.npz, ...   one folder per promoted version
+serving/champion.json                                                         says which version is in use
+```
+
+After promoting a model (US4.3):
+
+```bash
+# 1. build the files of the new champion into artifacts/serving/ (task #82)
+python -m src.serving.build_artifacts
+# 2. copy them to the bucket and mark them as the version in use
+python -m src.serving.bucket upload
+# check which version the bucket points to
+python -m src.serving.bucket status
+```
+
+Then restart the online service (Render: *Manual Deploy → Restart*, or any new deploy). On start-up, with `SERVING_FILES_SOURCE=bucket`, it reads `champion.json`, downloads that version (only if it does not have it yet), checks every file with its md5 and starts; `GET /health` shows it in `serving_files.model_version`. `upload` writes the pointer last, so a half-copied version is never used, and old versions stay in the bucket.
+
+On local (`SERVING_FILES_SOURCE=local`, the default) the service uses `artifacts/serving/` as it is; `python -m src.serving.bucket download` gets the files of the version in use from the bucket.
+
+Access: your DagsHub token is used (the same as DVC and MLflow, from `MLFLOW_TRACKING_PASSWORD` or `.dvc/config.local`). Online, set `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both = a DagsHub token) in Render, never in the repository.
 
 ---
 

@@ -26,11 +26,13 @@ serving:
   # Precomputed serving artifacts built by `python -m src.serving.build_artifacts` (US6.7 #82).
   # When manifest.json is present here, the API loads these lightweight files in seconds
   # instead of reading the 32M ratings or loading mlflow/torch. Override with SERVING_ARTIFACTS_DIR.
+  # Online (SERVING_FILES_SOURCE=bucket) they are downloaded from the shared bucket (#44).
   artifacts_dir: "artifacts/serving"
 
   # Demo MovieLens user IDs kept in liked_movies.parquet (US6.11 #188 / US6.7 #82).
-  # Empty list = include all users unless --user-ids is passed to build_artifacts.
-  demo_user_ids: []
+  # Chosen by Carla (notebooks/pick_demo_users.ipynb). Empty list = all users, which does not
+  # fit in the free online server (3.6 GB of RAM instead of ~200 MB).
+  demo_user_ids: [176963, 144335, 974]
 
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
@@ -55,6 +57,15 @@ tracking:
   # MLFLOW_TRACKING_URI and MLFLOW_EXPERIMENT_NAME override these values.
   uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
   experiment: "recommender"
+
+bucket:
+  # Shared bucket for the files of the model in use (US6.7 task 2, #44): DagsHub Storage of
+  # the team repo (S3 compatible, free, no credit card). Layout: <prefix>/<model_version>/...
+  # and <prefix>/champion.json, which says the version in use. Credentials are never here:
+  # BUCKET_ACCESS_KEY_ID / BUCKET_SECRET_ACCESS_KEY, or your DagsHub token (see README).
+  endpoint_url: "https://dagshub.com/api/v1/repo-buckets/s3/e26-kairi"
+  name: "team-B1-recsys"
+  prefix: "serving"
 
 registry:
   # MLflow Model Registry on the same DagsHub server (Epic 4). Every trained model is

@@ -23,10 +23,11 @@ COPY api/ api/
 COPY src/ src/
 COPY web/ web/
 
-# Non-root user. /app/var holds the local SQLite database (a volume in docker compose).
+# Non-root user. /app/var holds the local SQLite database (a volume in docker compose);
+# /app/artifacts the precomputed files of the model in use (downloaded from the bucket online).
 RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /app/var /app/data \
-    && chown -R appuser /app/var
+    && mkdir -p /app/var /app/data /app/artifacts \
+    && chown -R appuser /app/var /app/artifacts
 USER appuser
 
 # Render (and other hosts) give the port in $PORT; 8000 on local.

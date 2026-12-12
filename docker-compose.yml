@@ -24,8 +24,9 @@ services:
     volumes:
       # MovieLens data downloaded with `dvc pull`, read only.
       - ./data:/app/data:ro
-      # Precomputed serving artifacts built with `python -m src.serving.build_artifacts`, read only.
-      - ./artifacts:/app/artifacts:ro
+      # Precomputed serving artifacts built with `python -m src.serving.build_artifacts` (#82).
+      # Writable: with SERVING_FILES_SOURCE=bucket they are downloaded here at start-up (#44).
+      - ./artifacts:/app/artifacts
       # The database survives `docker compose down` / restarts.
       - recsys-db:/app/var
     restart: unless-stopped

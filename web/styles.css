@@ -563,3 +563,12 @@ body {
   width: 100%;
   font-size: 1rem;
 }
+
+/* ---------- catalogue: decade and order ---------- */
+
+.filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
+}

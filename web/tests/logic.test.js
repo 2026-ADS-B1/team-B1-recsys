@@ -213,3 +213,30 @@ test("genre buttons are sorted and leave out '(no genres listed)'", () => {
   assert.deepEqual(L.filterableGenres(["Drama", "(no genres listed)", "Action"]), ["Action", "Drama"]);
   assert.deepEqual(L.filterableGenres(undefined), []);
 });
+
+test("catalogue address with director, decade and order", () => {
+  assert.equal(
+    L.catalogueUrl({ director: "  Nolan ", decade: "1990", order: "newest", page: 1 }),
+    "/movies?director=Nolan&decade=1990&order=newest&page=1&page_size=20"
+  );
+  // "Most rated" is the default order of the API, so it is not sent
+  assert.equal(L.catalogueUrl({ order: "most_rated", director: "  ", decade: "" }), "/movies?page=1&page_size=20");
+});
+
+test("director, decade and order work together with the title search and the genres", () => {
+  assert.equal(
+    L.catalogueUrl({ search: "dark", genres: ["Drama"], director: "nolan", decade: "2000", order: "best_rated", page: 2 }),
+    "/movies?search=dark&genre=Drama&director=nolan&decade=2000&order=best_rated&page=2&page_size=20"
+  );
+});
+
+test("'No movies found' also says the director and the decade", () => {
+  assert.equal(
+    L.noMoviesMessage({ director: "nobody", decade: "1950" }),
+    'No movies found for director "nobody", the 1950s. Try other filters.'
+  );
+  assert.equal(
+    L.noMoviesMessage({ search: "toy", genres: ["Horror"], decade: "1920" }),
+    'No movies found for "toy", the 1920s, Horror. Try other filters.'
+  );
+});

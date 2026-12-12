@@ -30,8 +30,9 @@ serving:
   artifacts_dir: "artifacts/serving"
 
   # Demo MovieLens user IDs kept in liked_movies.parquet (US6.11 #188 / US6.7 #82).
-  # Empty list = include all users unless --user-ids is passed to build_artifacts.
-  demo_user_ids: []
+  # Chosen by Carla (notebooks/pick_demo_users.ipynb). Empty list = all users, which does not
+  # fit in the free online server (3.6 GB of RAM instead of ~200 MB).
+  demo_user_ids: [176963, 144335, 974]
 
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).

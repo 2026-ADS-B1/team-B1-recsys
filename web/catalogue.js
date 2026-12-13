@@ -129,7 +129,9 @@
         rating.appendChild(count);
       }
 
-      item.append(title, year, genres, rating);
+      const poster = window.RecsysPoster.render(row, "thumb");
+
+      item.append(poster, title, year, genres, rating);
       els.list.appendChild(item);
     });
   }

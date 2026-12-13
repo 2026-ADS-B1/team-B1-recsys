@@ -153,8 +153,8 @@ The sidebar shows the DVC version of the data on screen.
 
 ### Update the profile (only when the data or the thresholds change)
 
-Needs the raw MovieLens 32M in `data/raw/` (download it from
-<https://files.grouplens.org/datasets/movielens/ml-32m.zip> and unzip; checksums in `data/raw/checksums.txt`).
+Needs the raw MovieLens 32M in `data/raw/ml-32m/`: get it with `dvc pull data/raw/ml-32m.dvc` (or download
+<https://files.grouplens.org/datasets/movielens/ml-32m.zip> and unzip; checksums in `data/raw/ml-32m/checksums.txt`).
 
 ```bash
 python -m src.data.profiling --dvc        # builds data/profile/ (~1 min) and runs `dvc add data/profile`
@@ -174,7 +174,7 @@ Application, serving, and data settings are defined in `params.yaml` at the root
 ```yaml
 data:
   min_ratings: 10   # Minimum ratings per user and per movie for data cleaning / training (EDA recommendation)
-  raw_dir: "data/raw"
+  raw_dir: "data/raw/ml-32m"
   processed_dir: "data/processed"
   report_path: "data/processed/cleaning_report.json"
 

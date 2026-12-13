@@ -42,7 +42,7 @@ import scipy.sparse as sp  # noqa: E402
 import yaml  # noqa: E402
 
 from api.config import load_settings as load_serving_settings  # noqa: E402
-from api.data import load_movies, load_ratings  # noqa: E402
+from api.data import DETAIL_COLUMNS, load_movie_details, load_movies, load_ratings  # noqa: E402
 from src.models.baseline import compute_movie_stats  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -191,11 +191,16 @@ def _load_champion_from_mlflow(
 
 
 # ------------------------------------------------------------- table builders
-def build_catalogue_table(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> pd.DataFrame:
+def build_catalogue_table(
+    movies_df: pd.DataFrame,
+    ratings_df: pd.DataFrame,
+    details: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
     """Build catalogue.parquet matching api/service.py::_build_catalogue exactly.
 
     Columns: movie_id (int32), title (str), year (Int32), genres (str, pipe-separated),
-             n_ratings (int32), mean_rating (float32, rounded to 2 decimals).
+             n_ratings (int32), mean_rating (float32, rounded to 2 decimals), and the TMDB
+             details poster_url, director, overview, runtime_min (null when unknown, US6.14).
     Ordered by n_ratings DESC, movie_id ASC.
     """
     stats = ratings_df.groupby("movie_id")["rating"].agg(["count", "mean"])
@@ -221,6 +226,11 @@ def build_catalogue_table(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> 
 
     mean_vals = table["mean"].round(2).astype(np.float32)
 
+    # TMDB details, in the same order as the table (movies without details get nulls)
+    if details is None:
+        details = pd.DataFrame(columns=DETAIL_COLUMNS)
+    extra = details.drop_duplicates("movie_id").set_index("movie_id").reindex(table["movie_id"])
+
     return pd.DataFrame(
         {
             "movie_id": table["movie_id"].astype(np.int32),
@@ -229,6 +239,12 @@ def build_catalogue_table(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> 
             "genres": pd.Series(clean_genres, dtype="object"),
             "n_ratings": table["count"].astype(np.int32),
             "mean_rating": mean_vals,
+            "poster_url": extra["poster_url"].to_numpy(dtype=object),
+            "director": extra["director"].to_numpy(dtype=object),
+            "overview": extra["overview"].to_numpy(dtype=object),
+            "runtime_min": pd.array(
+                pd.to_numeric(extra["runtime_min"]).to_numpy(), dtype="Int32"
+            ),
         }
     )
 
@@ -375,7 +391,8 @@ def build_serving_artifacts(
     out.mkdir(parents=True, exist_ok=True)
 
     # 3. Build and save each serving artifact
-    catalogue_df = build_catalogue_table(movies_df, ratings_df)
+    details = load_movie_details(load_serving_settings(config_path).movie_details_path)
+    catalogue_df = build_catalogue_table(movies_df, ratings_df, details)
     catalogue_file = out / "catalogue.parquet"
     catalogue_df.to_parquet(catalogue_file, index=False)
 

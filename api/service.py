@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from api.config import load_settings
-from api.data import load_movies, load_ratings
+from api.data import load_movie_details, load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
 from api.precomputed import load_precomputed_bundle, make_ease_predict
 
@@ -56,6 +56,7 @@ class RecommenderService:
         min_ratings: int = DEFAULT_MIN_RATINGS,
         model: LoadedModel | None = None,
         moods: dict[str, list[str]] | None = None,
+        movie_details: pd.DataFrame | None = None,
     ):
         # 1. The model in use ranks the movies (score from highest to lowest).
         #    Without a model given, use the one chosen in the environment (baseline by default).
@@ -72,7 +73,7 @@ class RecommenderService:
             }
             for row in ranked.itertuples(index=False)
         ]
-        catalogue = _build_catalogue(movies_df, ratings_df)
+        catalogue = _build_catalogue(movies_df, ratings_df, movie_details)
         rated: dict[int, frozenset[int]] = {
             int(user): frozenset(movies)
             for user, movies in ratings_df.groupby("user_id")["movie_id"]
@@ -85,6 +86,7 @@ class RecommenderService:
             catalogue=catalogue,
             rated=rated,
             moods=moods,
+            min_ratings=min_ratings,
         )
 
     def _init_state(
@@ -97,6 +99,7 @@ class RecommenderService:
         catalogue: list[dict],
         rated: dict[int, frozenset[int]],
         moods: dict[str, list[str]] | None = None,
+        min_ratings: int = DEFAULT_MIN_RATINGS,
     ) -> None:
         self.model_info = model_info
         self.source = source
@@ -132,6 +135,10 @@ class RecommenderService:
         self._movie_to_idx: dict[int, int] = {}
         self._idx_to_movie = None
         self._liked_ratings_by_user: dict[int, list[tuple[int, float]]] = {}
+        # Catalogue for the web app (GET /movies): every movie, most rated first
+        self._min_ratings = min_ratings  # used by the "best_rated" order
+        # Posters shown on the recommendation cards (US6.14, AC1)
+        self._poster_by_id = {m["movie_id"]: m.get("poster_url") for m in catalogue}
 
     @classmethod
     def from_artifacts(
@@ -159,6 +166,7 @@ class RecommenderService:
             catalogue=bundle.catalogue,
             rated=bundle.liked_by_user,
             moods=moods,
+            min_ratings=int(bundle.manifest.get("min_ratings") or DEFAULT_MIN_RATINGS),
         )
         service._ease_B = bundle.ease_B
         service._movie_to_idx = bundle.movie_to_idx
@@ -187,8 +195,13 @@ class RecommenderService:
 
         ratings = load_ratings(settings.ratings_path)
         movies = load_movies(settings.movies_path)
+        details = load_movie_details(settings.movie_details_path)
         return cls(
-            ratings, movies, min_ratings=settings.min_ratings, moods=settings.moods
+            ratings,
+            movies,
+            min_ratings=settings.min_ratings,
+            moods=settings.moods,
+            movie_details=details,
         )
 
     def canonical_genre(self, genre: str) -> str:
@@ -211,11 +224,17 @@ class RecommenderService:
         genres: list[str] | None = None,
         page: int = 1,
         page_size: int = 20,
+        director: str | None = None,
+        decade: int | None = None,
+        order: str = "most_rated",
     ) -> dict:
-        """One page of the movie catalogue, most rated first (GET /movies).
+        """One page of the movie catalogue (GET /movies).
 
         - search: part of the title, upper or lower case (e.g. "toy" finds "Toy Story").
         - genres: keep movies that have any of these genres (case is ignored).
+        - director: part of the director's name, upper or lower case.
+        - decade: e.g. 1990 keeps movies from 1990 to 1999 (movies without a year are left out).
+        - order: most_rated (default), best_rated, newest or oldest.
         Raises UnknownGenreError if a genre doesn't exist.
         """
         movies = self._catalogue
@@ -225,6 +244,12 @@ class RecommenderService:
         text = (search or "").strip().lower()
         if text:
             movies = [m for m in movies if text in m["title"].lower()]
+        name = (director or "").strip().lower()
+        if name:
+            movies = [m for m in movies if m["director"] and name in m["director"].lower()]
+        if decade is not None:
+            movies = [m for m in movies if m["year"] and decade <= m["year"] < decade + 10]
+        movies = _sort(movies, order, self._min_ratings)
         start = (page - 1) * page_size
         return {
             "total": len(movies),
@@ -319,7 +344,12 @@ class RecommenderService:
             rec_source = "popular"
 
         return [
-            {"rank": i + 1, **item, "source": rec_source}
+            {
+                "rank": i + 1,
+                **item,
+                "poster_url": self._poster_by_id.get(item["movie_id"]),
+                "source": rec_source,
+            }
             for i, item in enumerate(picked)
         ]
 
@@ -327,14 +357,37 @@ class RecommenderService:
 _YEAR = re.compile(r"\((\d{4})\)\s*$")
 
 
-def _build_catalogue(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> list[dict]:
-    """Every movie with its year, genres, number of ratings and average rating.
+def _sort(movies: list[dict], order: str, min_ratings: int) -> list[dict]:
+    """Sort the catalogue. The sort is stable: ties keep the most rated first."""
+    if order == "best_rated":
+        # Movies with enough ratings first, so a single 5-star rating does not win
+        return sorted(movies, key=lambda m: (m["n_ratings"] < min_ratings, -(m["mean_rating"] or 0)))
+    if order == "newest":
+        return sorted(movies, key=lambda m: (m["year"] is None, -(m["year"] or 0)))
+    if order == "oldest":
+        return sorted(movies, key=lambda m: (m["year"] is None, m["year"] or 0))
+    return movies  # most_rated: the catalogue is already in this order
+
+
+def _or_none(value):
+    """Empty values of the movie details (NaN / NA) become None (null in the answer)."""
+    return None if pd.isna(value) else value
+
+
+def _build_catalogue(
+    movies_df: pd.DataFrame, ratings_df: pd.DataFrame, details: pd.DataFrame | None = None
+) -> list[dict]:
+    """Every movie with its year, genres, number of ratings, average rating and details.
 
     Ordered by number of ratings (most rated first), then by movie_id.
     Movies without ratings have n_ratings 0 and mean_rating None.
+    Details (poster_url, director, overview, runtime_min) are None when unknown.
     """
     stats = ratings_df.groupby("movie_id")["rating"].agg(["count", "mean"])
     table = movies_df.merge(stats, left_on="movie_id", right_index=True, how="left")
+    if details is None:
+        details = pd.DataFrame(columns=["movie_id", "poster_url", "director", "overview", "runtime_min"])
+    table = table.merge(details, on="movie_id", how="left")
     table["count"] = table["count"].fillna(0).astype(int)
     table = table.sort_values(["count", "movie_id"], ascending=[False, True])
 
@@ -357,6 +410,10 @@ def _build_catalogue(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> list[
                 "mean_rating": (
                     round(float(row.mean), 2) if pd.notna(row.mean) else None
                 ),
+                "poster_url": _or_none(row.poster_url),
+                "director": _or_none(row.director),
+                "overview": _or_none(row.overview),
+                "runtime_min": int(row.runtime_min) if pd.notna(row.runtime_min) else None,
             }
         )
     return catalogue

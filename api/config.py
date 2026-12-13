@@ -15,6 +15,7 @@ import yaml
 DEFAULT_PARAMS_PATH = "params.yaml"
 DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
 DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
+DEFAULT_MOVIE_DETAILS_PATH = "data/movie_details/movie_details.parquet"
 
 
 class ConfigError(Exception):
@@ -28,6 +29,7 @@ class ServingSettings:
     movies_path: str = DEFAULT_MOVIES_PATH
     ratings_path: str = DEFAULT_RATINGS_PATH
     artifacts_dir: str | None = None
+    movie_details_path: str = DEFAULT_MOVIE_DETAILS_PATH
 
 
 def load_settings(path: str | Path | None = None) -> ServingSettings:
@@ -60,12 +62,16 @@ def load_settings(path: str | Path | None = None) -> ServingSettings:
     )
     raw_artifacts = os.getenv("SERVING_ARTIFACTS_DIR", serving.get("artifacts_dir"))
     artifacts_dir = str(raw_artifacts).strip() if raw_artifacts else None
+    movie_details_path = os.getenv(
+        "MOVIE_DETAILS_PATH", serving.get("movie_details_path") or DEFAULT_MOVIE_DETAILS_PATH
+    )
     return ServingSettings(
         min_ratings=min_ratings,
         moods=_read_moods(serving, path),
         movies_path=str(movies_path),
         ratings_path=str(ratings_path),
         artifacts_dir=artifacts_dir,
+        movie_details_path=str(movie_details_path),
     )
 
 

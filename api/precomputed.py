@@ -74,6 +74,11 @@ def _file_md5(path: Path, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
+def _optional(value: Any, cast: Callable[[Any], Any] = str) -> Any:
+    """None for a missing value (None / NaN / <NA>), else the value as `cast`."""
+    return None if value is None or pd.isna(value) else cast(value)
+
+
 def _parse_genres(raw: Any) -> list[str]:
     if raw is None or (isinstance(raw, float) and np.isnan(raw)):
         return []
@@ -198,6 +203,12 @@ def load_precomputed_bundle(
                 "genres": genres,
                 "n_ratings": int(row.n_ratings),
                 "mean_rating": mean_r,
+                # TMDB details (US6.14). Files built before them don't have the columns.
+                **{
+                    name: _optional(getattr(row, name, None))
+                    for name in ("poster_url", "director", "overview")
+                },
+                "runtime_min": _optional(getattr(row, "runtime_min", None), int),
             }
         )
 

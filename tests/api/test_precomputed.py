@@ -111,6 +111,7 @@ def _write_minimal_params(tmp_path: Path, artifacts_dir: Path, demo_user_ids=Non
         "  min_ratings: 2\n"
         f'  artifacts_dir: "{artifacts_dir.as_posix()}"\n'
         f"  demo_user_ids: {demo_yaml}\n"
+        f'  movie_details_path: "{(tmp_path / "movie_details.parquet").as_posix()}"\n'
         "  moods:\n"
         "    relaxed: [Comedy, Animation]\n"
         "    thrilling: [Thriller, Crime, Mystery]\n"
@@ -167,7 +168,10 @@ def test_build_artifacts_writes_all_six_files_with_expected_schema_and_md5s(tmp_
 
     # Verify exact dtypes & schema
     cat_df = pd.read_parquet(out_dir / "catalogue.parquet")
-    assert list(cat_df.columns) == ["movie_id", "title", "year", "genres", "n_ratings", "mean_rating"]
+    assert list(cat_df.columns) == [
+        "movie_id", "title", "year", "genres", "n_ratings", "mean_rating",
+        "poster_url", "director", "overview", "runtime_min",
+    ]
     assert cat_df["movie_id"].dtype == np.int32
     assert cat_df["n_ratings"].dtype == np.int32
 
@@ -211,7 +215,20 @@ def test_precomputed_service_gives_same_recommendations_and_catalogue_as_live_se
         predict=lambda df: pd.Series(ease.predict_batch(df), index=df.index),
         info={"source": "mlflow", "name": "recommender", "alias": "champion", "version": "2"},
     )
-    live_service = RecommenderService(ratings, movies, min_ratings=2, model=live_model, moods=moods)
+    # TMDB details of some movies only, as in the real file (US6.14)
+    details = pd.DataFrame(
+        {
+            "movie_id": [1, 3],
+            "poster_url": ["https://img.example/1.jpg", None],
+            "director": ["John Lasseter", "Jane Doe"],
+            "overview": ["Toys come to life.", None],
+            "runtime_min": pd.array([81, None], dtype="Int32"),
+        }
+    )
+    details.to_parquet(tmp_path / "movie_details.parquet", index=False)
+    live_service = RecommenderService(
+        ratings, movies, min_ratings=2, model=live_model, moods=moods, movie_details=details
+    )
 
     # 2. Precomputed service loaded ONLY from artifacts/serving
     out_dir = tmp_path / "serving"
@@ -270,8 +287,31 @@ def test_precomputed_service_gives_same_recommendations_and_catalogue_as_live_se
         {"genres": ["Thriller", "Drama"]},
         {"page": 1, "page_size": 4},
         {"page": 2, "page_size": 4},
+        {"director": "lasseter"},
+        {"decade": 1990},
+        {"order": "best_rated"},
+        {"order": "newest"},
+        {"order": "oldest"},
     ]:
         assert fast_service.catalogue(**kwargs) == live_service.catalogue(**kwargs)
+
+    assert fast_service.catalogue(director="lasseter")["total"] == 1
+
+    # Posters on the recommendation cards, through the API (US6.14, AC1)
+    with TestClient(create_app(fast_service)) as client:
+        recs = client.post("/recommend", json={"n": 20}).json()["recommendations"]
+        posters = {r["movie_id"]: r["poster_url"] for r in recs}
+        assert posters[1] == "https://img.example/1.jpg"
+        assert client.get("/movies?director=LASSETER&order=best_rated").status_code == 200
+
+    # Files built before US6.14 (no TMDB columns) still load, with empty details
+    catalogue_file = out_dir / "catalogue.parquet"
+    pd.read_parquet(catalogue_file).drop(
+        columns=["poster_url", "director", "overview", "runtime_min"]
+    ).to_parquet(catalogue_file, index=False)
+    old = RecommenderService.from_artifacts(out_dir, moods=moods)
+    assert old.catalogue(director="lasseter")["total"] == 0
+    assert old.recommend(n=1)[0]["poster_url"] is None
 
     # /health reads model version directly from manifest.json
     with TestClient(create_app(fast_service)) as client:

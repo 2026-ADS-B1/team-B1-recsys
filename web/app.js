@@ -136,7 +136,9 @@
       score.className = "card__score";
       score.textContent = `Score ${card.score}`;
 
-      article.append(rank, badge, title, meta, genres, score);
+      const poster = window.RecsysPoster.render(card, "card");
+
+      article.append(poster, rank, badge, title, meta, genres, score);
       els.cards.appendChild(article);
     });
   }

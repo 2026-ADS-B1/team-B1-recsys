@@ -5,13 +5,28 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class RatingIn(BaseModel):
+    """One rated movie sent with the request."""
+
+    movie_id: int = Field(ge=1)
+    rating: float = Field(ge=0.5, le=5.0, description="Stars, from 0.5 to 5.")
+
+
 class RecommendRequest(BaseModel):
     """What the client sends to POST /recommend. Every field is optional."""
 
     user_id: int | None = Field(
         default=None,
         ge=1,
-        description="MovieLens user id. Leave it out for a new user with no history.",
+        description="MovieLens user id of a demo user: their MovieLens history is used. "
+        "Leave it out for a guest or a new user.",
+    )
+    ratings: list[RatingIn] | None = Field(
+        default=None,
+        max_length=5000,
+        description="Movies the person has rated (US2.3). Ratings of 4 or more count as liked "
+        "and give personal recommendations without a known user id; rated movies are never "
+        "recommended. With user_id they are added to the MovieLens history.",
     )
     genre: str | None = Field(
         default=None,
@@ -67,6 +82,17 @@ REQUEST_EXAMPLES = {
     "known_user_and_genre": {
         "summary": "Known user + genre",
         "value": {"user_id": 1, "genre": "Drama", "n": 5},
+    },
+    "new_user_with_ratings": {
+        "summary": "New user who has rated some movies",
+        "value": {
+            "ratings": [
+                {"movie_id": 318, "rating": 5},
+                {"movie_id": 858, "rating": 4.5},
+                {"movie_id": 1, "rating": 2},
+            ],
+            "n": 5,
+        },
     },
 }
 

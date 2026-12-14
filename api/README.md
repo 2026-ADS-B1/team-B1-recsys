@@ -36,6 +36,7 @@ root of the repository. Change them there, not in the code:
 serving:
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
+  movie_details_path: "data/movie_details/movie_details.parquet"  # posters, directors... (TMDB)
   min_ratings: 50   # a movie needs at least 50 ratings to be recommended
 ```
 
@@ -54,9 +55,9 @@ different model, change the variables (or promote another model in MLflow) and
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODEL_SOURCE` | `baseline` | `baseline` = popularity baseline computed at startup. `mlflow` = model from the MLflow registry |
-| `MODEL_NAME` | `recommender` | Registered model name (only with `MODEL_SOURCE=mlflow`) |
-| `MODEL_ALIAS` | `champion` | Alias of the version to load, e.g. `champion` or `challenger` |
-| `MLFLOW_TRACKING_URI` | – | Where the MLflow server is, e.g. `http://localhost:5000` |
+| `MODEL_NAME` | `registry.model_name` in params.yaml (`recommender`) | Registered model name (only with `MODEL_SOURCE=mlflow`) |
+| `MODEL_ALIAS` | `registry.champion_alias` in params.yaml (`champion`) | Alias of the version to load, e.g. `champion` or `challenger` |
+| `MLFLOW_TRACKING_URI` | `tracking.uri` in params.yaml (team DagsHub server) | Only to use another MLflow server, e.g. `http://localhost:5000` |
 
 `GET /health` shows the model that is loaded, for example:
 
@@ -64,10 +65,12 @@ different model, change the variables (or promote another model in MLflow) and
 {"status": "ok", "model": {"source": "mlflow", "name": "recommender", "alias": "champion", "version": "3"}}
 ```
 
-Example with MLflow (needs `pip install mlflow` and a registered model):
+Example with the team champion (mlflow is in `api/requirements.txt`). The server address comes from
+`params.yaml` and the DagsHub login from `.dvc/config.local` or `MLFLOW_TRACKING_USERNAME` /
+`MLFLOW_TRACKING_PASSWORD`, so only the model source has to be set:
 
 ```bash
-MODEL_SOURCE=mlflow MLFLOW_TRACKING_URI=http://localhost:5000 uvicorn api.main:app
+MODEL_SOURCE=mlflow uvicorn api.main:app
 ```
 
 ## Model contract
@@ -144,25 +147,37 @@ The page and the API share the same address, so no CORS settings are needed.
 ### GET /movies
 
 ```
-GET /movies?search=toy&genre=Comedy&genre=Drama&page=1&page_size=20
+GET /movies?search=toy&genre=Comedy&genre=Drama&director=lasseter&decade=1990&order=best_rated&page=1&page_size=20
 ```
 
-All parameters are optional:
+All parameters are optional and work together:
 
 - `search`: part of the title, upper or lower case (`toy` finds "Toy Story (1995)").
 - `genre`: keep movies of that genre; repeat it to keep movies of **any** of them. A genre that doesn't exist answers 422.
+- `director`: part of the director's name, upper or lower case (`nolan` finds Christopher Nolan).
+- `decade`: `1990` keeps movies from 1990 to 1999. It must end in 0 (otherwise 422). Movies without a year are left out.
+- `order`:
+  - `most_rated` (default): most ratings first.
+  - `best_rated`: highest average rating first, but movies with fewer than `serving.min_ratings` ratings go last
+    (so a movie with a single 5-star rating does not top the list).
+  - `newest` / `oldest`: by year; movies without a year go last.
 - `page` (from 1, default 1) and `page_size` (1 to 100, default 20).
 
-Movies are ordered by number of ratings (most rated first). Answer:
+Answer:
 
 ```json
 {"total": 2, "page": 1, "page_size": 20,
  "movies": [{"movie_id": 1, "title": "Toy Story (1995)", "year": 1995,
              "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
-             "n_ratings": 68469, "mean_rating": 3.9}]}
+             "n_ratings": 68469, "mean_rating": 3.9,
+             "poster_url": "https://image.tmdb.org/t/p/w342/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
+             "director": "John Lasseter", "overview": "Led by Woody, Andy's toys...", "runtime_min": 81}]}
 ```
 
-`mean_rating` is `null` for a movie without ratings. A page after the last one has an empty `movies` list.
+`mean_rating` is `null` for a movie without ratings, and `year` when the title has no year.
+`poster_url`, `director`, `overview` and `runtime_min` come from TMDB (`serving.movie_details_path`,
+downloaded with `dvc pull`, see the main README) and are `null` when unknown. If the file is missing the
+service still starts, without them. A page after the last one has an empty `movies` list.
 
 ### POST /recommend
 

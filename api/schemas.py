@@ -39,6 +39,13 @@ class RecommendRequest(BaseModel):
     n: int = Field(default=5, ge=1, le=50, description="How many movies to return.")
 
 
+class BecauseOut(BaseModel):
+    """The rated movie that weighed most in a personal recommendation (US2.3, AC4)."""
+
+    movie_id: int
+    title: str
+
+
 class MovieOut(BaseModel):
     """One recommended movie."""
 
@@ -50,6 +57,11 @@ class MovieOut(BaseModel):
     poster_url: str | None = Field(default=None, description="TMDB poster, or null (US6.14).")
     source: Literal["personal", "popular"] = Field(
         description="Whether this recommendation comes from the personalized model ('personal') or the popularity fallback ('popular')."
+    )
+    because: BecauseOut | None = Field(
+        default=None,
+        description="For a personal recommendation, the movie the person liked that added most "
+        "to its score: show it as 'Because you liked X'. Null for popular recommendations.",
     )
 
 
@@ -111,6 +123,7 @@ EXAMPLE_RESPONSE = {
             "genres": ["Drama"],
             "score": 4.52,
             "source": "personal",
+            "because": {"movie_id": 858, "title": "Godfather, The (1972)"},
         },
         {
             "rank": 2,

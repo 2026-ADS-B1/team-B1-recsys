@@ -3,47 +3,13 @@
 Signed-in users: ratings saved in the app. Demo users: MovieLens history plus saved
 ratings. Guests: popular list by genre or mood. No torch or mlflow needed.
 """
-import numpy as np
 import pytest
-import scipy.sparse as sp
 from fastapi.testclient import TestClient
 
 from api.main import create_app
-from api.model_loader import LoadedModel
 from api.saved_ratings import SavedProfile
 from api.service import RecommenderService
-from src.models.baseline import compute_movie_stats
-from src.models.item_scoring import ItemMatrix
 from src.serving.build_artifacts import build_serving_artifacts
-
-
-def ease_matrix(ratings, liked_threshold=4.0, l2_reg=1.0) -> ItemMatrix:
-    """The EASE closed form with NumPy, on the small test data."""
-    movie_ids = np.sort(ratings["movie_id"].unique())
-    users = np.sort(ratings["user_id"].unique())
-    liked = ratings[ratings["rating"] >= liked_threshold]
-    X = np.zeros((len(users), len(movie_ids)))
-    X[np.searchsorted(users, liked["user_id"]), np.searchsorted(movie_ids, liked["movie_id"])] = 1.0
-    P = np.linalg.inv(X.T @ X + l2_reg * np.eye(len(movie_ids)))
-    B = -P / np.diag(P)
-    np.fill_diagonal(B, 0.0)
-    return ItemMatrix(B=sp.csr_matrix(B.astype(np.float32)), idx_to_movie=movie_ids)
-
-
-@pytest.fixture
-def matrix(ratings):
-    return ease_matrix(ratings)
-
-
-@pytest.fixture
-def ease_service(ratings, movies, matrix):
-    model = LoadedModel(
-        ranked_movies=compute_movie_stats(ratings, min_ratings=3, movies_df=movies),
-        predict=None,
-        info={"source": "mlflow", "name": "recommender", "alias": "champion", "version": "2"},
-        item_matrix=matrix,
-    )
-    return RecommenderService(ratings, movies, min_ratings=3, model=model)
 
 
 @pytest.fixture

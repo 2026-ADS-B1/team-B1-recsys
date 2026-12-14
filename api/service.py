@@ -177,6 +177,8 @@ class RecommenderService:
         self._min_ratings = min_ratings  # used by the "best_rated" order
         # Posters shown on the recommendation cards (US6.14, AC1)
         self._poster_by_id = {m["movie_id"]: m.get("poster_url") for m in catalogue}
+        # Titles for "Because you liked X" (US2.3, AC4)
+        self._title_by_id = {m["movie_id"]: m["title"] for m in catalogue}
 
     @classmethod
     def from_artifacts(
@@ -411,6 +413,17 @@ class RecommenderService:
                 by_id = {item["movie_id"]: item for item in filtered}
                 picked = [{**by_id[movie_id], "score": score} for movie_id, score in top]
                 rec_source = "personal"
+                # "Because you liked X" (AC4): the rated movie that added most to each score
+                reasons = self._item_matrix.explain(
+                    profile.items(), [movie_id for movie_id, _ in top], self._liked_threshold
+                )
+                for item in picked:
+                    reason = reasons.get(item["movie_id"])
+                    item["because"] = (
+                        {"movie_id": reason[0], "title": self._title_by_id.get(reason[0], "Unknown title")}
+                        if reason
+                        else None
+                    )
         elif user_id is not None and self._predict is not None:
             # --- Known user + model without a matrix: score every candidate pair ---
             picked = self._score_for_user(user_id, filtered)[:n]
@@ -423,6 +436,7 @@ class RecommenderService:
         return [
             {
                 "rank": i + 1,
+                "because": None,
                 **item,
                 "poster_url": self._poster_by_id.get(item["movie_id"]),
                 "source": rec_source,

@@ -192,3 +192,52 @@ def test_champion_loaded_from_mlflow_recommends_from_ratings(model, tmp_path, mo
         assert matrix.recommend_from_ratings(ratings, n=5) == model.recommend_from_ratings(ratings, n=5)
     finally:
         mlflow.set_tracking_uri(None)
+
+
+# ------------------------------------------- US2.3 Task3: "Because you liked X" (AC4)
+@pytest.fixture
+def hand_matrix():
+    """B[i, j]: what liking movie i adds to movie j. Movies 10, 20, 30, 40, 50."""
+    B = np.array([
+        # 10   20   30   40   50
+        [0.0, 0.1, 0.9, 0.2, 0.0],   # liking 10
+        [0.0, 0.0, 0.3, 0.7, 0.0],   # liking 20
+        [0.5, 0.5, 0.0, 0.7, -0.2],  # liking 30
+        [0.0, 0.0, 0.0, 0.0, 0.0],   # liking 40
+        [0.0, 0.0, 0.0, 0.0, 0.0],   # liking 50
+    ], dtype=np.float32)
+    return ItemMatrix(B=sp.csr_matrix(B), idx_to_movie=[10, 20, 30, 40, 50])
+
+
+def test_explain_returns_the_liked_movie_that_added_most(hand_matrix):
+    ratings = [(10, 5.0), (20, 4.0)]
+    why = hand_matrix.explain(ratings, [30, 40])
+    assert why[30][0] == 10 and why[30][1] == pytest.approx(0.9)   # 0.9 from 10 vs 0.3 from 20
+    assert why[40][0] == 20 and why[40][1] == pytest.approx(0.7)   # 0.7 from 20 vs 0.2 from 10
+
+
+def test_explain_only_uses_liked_movies(hand_matrix):
+    # 30 would add most to 40 (0.7, tie with 20) but it was rated below the threshold
+    why = hand_matrix.explain([(10, 5.0), (30, 2.0)], [40])
+    assert why[40][0] == 10
+
+
+def test_explain_ties_take_the_first_movie_of_the_model(hand_matrix):
+    why = hand_matrix.explain([(30, 5.0), (20, 5.0)], [40])  # both add 0.7
+    assert why[40][0] == 20
+    assert hand_matrix.explain([(20, 5.0), (30, 5.0)], [40]) == why
+
+
+def test_explain_gives_no_reason_when_nothing_adds_to_the_score(hand_matrix):
+    why = hand_matrix.explain([(30, 5.0)], [50, 999])
+    assert why == {50: None, 999: None}       # negative contribution / unknown movie
+    assert hand_matrix.explain([(10, 1.0)], [30]) == {30: None}   # nothing liked
+
+
+def test_every_personal_recommendation_has_a_reason_among_the_liked_movies(matrix):
+    ratings = [(1, 5.0), (2, 4.0), (3, 4.5), (9, 1.0)]
+    recs = matrix.recommend_from_ratings(ratings, n=5)
+    why = matrix.explain(ratings, [m for m, _ in recs])
+    for movie_id, score in recs:
+        if score > 0:
+            assert why[movie_id] is not None and why[movie_id][0] in (1, 2, 3)

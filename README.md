@@ -53,6 +53,110 @@ Streamlit, see *Analyst Dashboard* below.
 
 ---
 
+## Run with Docker (one command)
+
+The quickest way to start the recommendation service **and** the web app on any computer (US6.7, issue #43). You only need [Git](https://git-scm.com/), [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [DVC](https://dvc.org/doc/install) (`pip install dvc`); no Python setup.
+
+```bash
+# 1. Get the code
+git clone https://github.com/2026-ADS-B1/team-B1-recsys.git
+cd team-B1-recsys
+
+# 2. Get the clean MovieLens 32M data (~210 MB). Needs your DagsHub access once,
+#    see "Data Management & DVC" below for the two credential commands.
+dvc pull data/processed.dvc
+
+# 3. (Optional) your own settings: copy the example and edit it. Without .env the defaults are used.
+cp .env.example .env
+
+# 4. Start everything
+docker compose up --build
+```
+
+Then open:
+
+* Web app: `http://localhost:8000`
+* API documentation: `http://localhost:8000/docs`
+* Health check (shows the model in use): `http://localhost:8000/health`
+
+Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
+
+**What runs:** one container (`Dockerfile`, Python 3.12) where FastAPI serves the API and the web app at the same address. `data/` is mounted read only, so the image does not contain the data. Accounts and ratings are kept in a SQLite file in the Docker volume `recsys-db`, so they survive a restart; online, `DATABASE_URL` points to Postgres instead. `docker compose down -v` deletes that volume (and the local accounts).
+
+**Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
+
+### Publish on Render (US6.7, issue #45)
+
+[render.yaml](render.yaml) describes the online service: one free Docker web service (API + web app, same public address) with `/health` as health check.
+
+1. Upload the files of the model in use: `python -m src.serving.build_artifacts` and `python -m src.serving.bucket upload`.
+2. In [Render](https://render.com) sign in with GitHub, *New → Blueprint*, and choose this repository (the Render GitHub app must be installed on the `2026-ADS-B1` organisation).
+3. Fill in the secrets Render asks for: `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both a DagsHub token). `DATABASE_URL` waits for the online database (#83).
+
+A push to the deploy branch publishes it again when the GitHub checks pass. The free plan sleeps after a while without visits, so the first load is slow.
+
+**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*. With the precomputed serving artifacts below, the service starts in seconds and fits inside 512 MB RAM (Render free tier).
+
+### Precomputed Serving Artifacts (US6.7 / #82)
+
+Online (Render / Docker), reading the 32M ratings or loading `mlflow` / `torch` at startup is too
+slow and exceeds 512 MB RAM. Instead, `src/serving/build_artifacts.py` exports everything the API
+needs from the clean data and the champion model into lightweight files (`artifacts/serving/`) that
+the service loads with only `numpy`, `scipy` and `pandas`:
+
+| File | Content |
+|---|---|
+| `manifest.json` | `model_name`, `model_version`, `alias`, `run_id`, `created_at`, `data_version`, `liked_threshold`, `n_movies`, and MD5 of every file (`/health` reads model version from here). |
+| `catalogue.parquet` | `movie_id`, `title`, `year`, `genres`, `n_ratings`, `mean_rating` (ordered most-rated first; TMDB metadata joins on `movie_id`). |
+| `popular.parquet` | `movie_id`, `score` ordered best-first, already filtered by `serving.min_ratings` (guest / new-user fallback). |
+| `ease_B.npz` | Pruned EASE item–item matrix `B` (`scipy.sparse.csr_matrix`, `float32`, `scores = x @ B`). |
+| `item_index.parquet` | `idx`, `movie_id` mapping matrix rows/columns to MovieLens IDs. |
+| `liked_movies.parquet` | `user_id`, `movie_id`, `rating` (`int32`/`int32`/`float32`), only ratings `>= liked_threshold` (restricted to `serving.demo_user_ids` / `--user-ids`). |
+
+**Build the files locally:**
+
+```bash
+python -m src.serving.build_artifacts                      # champion from MLflow + data/processed/
+python -m src.serving.build_artifacts --user-ids 1,2,3     # keep liked movies only for demo users
+python -m src.serving.build_artifacts --model-source baseline  # popularity-only (no MLflow needed)
+```
+
+**When to rebuild them:**
+1. After **every champion promotion or rollback** (US4.3) so `ease_B.npz`, `item_index.parquet`, and `manifest.json` reflect the new champion version.
+2. Whenever the clean dataset (`data/processed.dvc`), `serving.min_ratings`, or `serving.demo_user_ids` changes.
+
+Once rebuilt, upload them to the shared bucket with `python -m src.serving.bucket upload` (see
+the next section). At startup, if `SERVING_ARTIFACTS_DIR` contains
+`manifest.json` (or `MODEL_SOURCE=precomputed`), FastAPI loads these files automatically in seconds.
+
+### How the online model is updated (shared bucket)
+
+The online service does not train nor read MLflow: it uses the **precomputed files of the model in use** (catalogue, popular ranking, EASE matrix, liked movies, with a `manifest.json`; built by the command of task #82 into `artifacts/serving/`). They are shared through the team bucket, **DagsHub Storage** of our DagsHub repo (S3 compatible, free, no credit card; settings in `params.yaml -> bucket`).
+
+```text
+serving/<model_version>/manifest.json, catalogue.parquet, ease_B.npz, ...   one folder per promoted version
+serving/champion.json                                                         says which version is in use
+```
+
+After promoting a model (US4.3):
+
+```bash
+# 1. build the files of the new champion into artifacts/serving/ (task #82)
+python -m src.serving.build_artifacts
+# 2. copy them to the bucket and mark them as the version in use
+python -m src.serving.bucket upload
+# check which version the bucket points to
+python -m src.serving.bucket status
+```
+
+Then restart the online service (Render: *Manual Deploy → Restart*, or any new deploy). On start-up, with `SERVING_FILES_SOURCE=bucket`, it reads `champion.json`, downloads that version (only if it does not have it yet), checks every file with its md5 and starts; `GET /health` shows it in `serving_files.model_version`. `upload` writes the pointer last, so a half-copied version is never used, and old versions stay in the bucket.
+
+On local (`SERVING_FILES_SOURCE=local`, the default) the service uses `artifacts/serving/` as it is; `python -m src.serving.bucket download` gets the files of the version in use from the bucket.
+
+Access: your DagsHub token is used (the same as DVC and MLflow, from `MLFLOW_TRACKING_PASSWORD` or `.dvc/config.local`). Online, set `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both = a DagsHub token) in Render, never in the repository.
+
+---
+
 ## How to Run the Project
 
 Running the application only needs the **FastAPI recommendation service**, which also serves the web app (`web/`). The quickest way is Docker (see above).
@@ -164,6 +268,38 @@ dvc push && git push
 
 Settings in `params.yaml` → `data`: `profile_dir` (where the profile is saved) and `profile_thresholds`
 (the values of k offered in the filter; k = 1 and `min_ratings` are always added).
+
+---
+
+## Movie Details from TMDB (posters, directors, overviews)
+
+The web shows the poster, director, overview and runtime of each movie. They come from
+[TMDB](https://www.themoviedb.org), asked **once** by a script and saved in a file versioned with DVC,
+so the web and the API never call TMDB.
+
+```bash
+dvc pull   # downloads data/movie_details/movie_details.parquet
+```
+
+Columns: `movie_id`, `poster_url` (empty if there is no poster: show a generated cover), `director`,
+`overview`, `runtime_min` and `found` (False if TMDB does not know the movie).
+
+### Rebuild it (only one person, when needed)
+
+1. Put a TMDB API key (themoviedb.org → Settings → API) in a `.env` file at the repository root.
+   `.env` is ignored by Git: **never commit the key**.
+   ```
+   TMDB_API_KEY=your_key
+   ```
+2. Run the script (needs `data/raw/links.csv` from the raw MovieLens data):
+   ```bash
+   python -m src.data.tmdb --limit 100   # quick test with the first 100 movies
+   python -m src.data.tmdb --dvc         # every movie (~45 min) and `dvc add`
+   git add data/movie_details.dvc data/.gitignore && git commit -m "Update movie details"
+   dvc push && git push
+   ```
+
+The web must credit TMDB as the source of the images and details (TMDB terms of use).
 
 ---
 

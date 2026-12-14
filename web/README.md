@@ -11,7 +11,7 @@ The page only talks to the recommendation API:
 | `GET /genres` | Genre selector |
 | `GET /moods` | Mood selector |
 | `POST /recommend` | Recommended movies |
-| `GET /movies` | Catalogue page (one page of movies, most rated first, filtered by genre) |
+| `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
 
 ## Files
 
@@ -58,6 +58,12 @@ movies there are in total. If the API cannot be reached it shows a friendly mess
 - **Search by title**: type part of a title (capital letters do not matter, e.g. `toy`
   finds "Toy Story"); the list updates while typing. It works together with the genres.
   When nothing matches, the page says "No movies found" and what was searched.
+- **Search by director**: type part of the director's name (e.g. `nolan`); it updates while typing.
+- **Decade**: choose a decade (e.g. *1990s* = 1990 to 1999) or *All decades*. Movies without a year
+  only appear with *All decades*.
+- **Order**: *Most rated* (default), *Best rated* (highest average rating among movies with enough
+  ratings), *Newest* or *Oldest*.
+- All the filters work together, and changing any of them goes back to page 1.
 - **Genre filter**: the genres (from `GET /genres`) are buttons. Click one or more to keep
   the movies that have **at least one** of them; click again to remove it, or "Clear genres".
   "(no genres listed)" is not shown as a genre.

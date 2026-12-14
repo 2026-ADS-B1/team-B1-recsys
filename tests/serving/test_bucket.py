@@ -83,6 +83,18 @@ def test_a_new_promotion_replaces_the_local_files(tmp_path, settings, store):
     assert (tmp_path / "local" / "serving" / "ease_B.npz").read_bytes() == b"new"
 
 
+def test_files_rebuilt_for_the_same_version_are_downloaded_again(tmp_path, settings, store):
+    make_files(tmp_path / "first", version="3", content=b"old")
+    bucket.upload(settings, store, folder=tmp_path / "first")
+    bucket.download(settings, store)
+
+    make_files(tmp_path / "rebuilt", version="3", content=b"new columns")
+    bucket.upload(settings, store, folder=tmp_path / "rebuilt")
+    bucket.download(settings, store)
+
+    assert (tmp_path / "local" / "serving" / "ease_B.npz").read_bytes() == b"new columns"
+
+
 def test_old_versions_stay_in_the_bucket_for_a_rollback(tmp_path, settings, store):
     make_files(tmp_path / "v3", version="3")
     bucket.upload(settings, store, folder=tmp_path / "v3")

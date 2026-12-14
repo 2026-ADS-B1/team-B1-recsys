@@ -312,9 +312,11 @@ def download(settings: BucketSettings | None = None, store: Store | None = None,
         )
     prefix = pointer["prefix"]
 
+    # Same files, not only the same version: they can be rebuilt for one model version.
+    remote = store.read_text(prefix + MANIFEST)
     try:
         local = check_folder(folder)
-        if str(local["model_version"]) == str(pointer["model_version"]):
+        if remote and local["files"] == json.loads(remote).get("files"):
             return local  # already up to date
     except BucketError:
         pass

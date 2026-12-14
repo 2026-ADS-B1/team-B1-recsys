@@ -32,6 +32,7 @@ class MovieOut(BaseModel):
     title: str
     genres: list[str]
     score: float = Field(description="Recommendation score: higher means more recommended.")
+    poster_url: str | None = Field(default=None, description="TMDB poster, or null (US6.14).")
     source: Literal["personal", "popular"] = Field(
         description="Whether this recommendation comes from the personalized model ('personal') or the popularity fallback ('popular')."
     )

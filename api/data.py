@@ -1,8 +1,11 @@
 """Read the MovieLens files (same formats as the batch job: .dat with '::', .csv or .parquet)."""
 
+import logging
 from pathlib import Path
 
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 COLUMN_ALIASES = {"movieId": "movie_id", "userId": "user_id"}
@@ -34,3 +37,18 @@ def load_ratings(path: str | Path) -> pd.DataFrame:
 
 def load_movies(path: str | Path) -> pd.DataFrame:
     return _read_table(path, ["movie_id", "title", "genres"])
+
+
+DETAIL_COLUMNS = ["movie_id", "poster_url", "director", "overview", "runtime_min"]
+
+
+def load_movie_details(path: str | Path) -> pd.DataFrame:
+    """Poster, director, overview and runtime of each movie (made by src/data/tmdb.py).
+
+    If the file is missing the service still starts: the details are just empty.
+    """
+    path = Path(path)
+    if not path.exists():
+        logger.warning("Movie details not found: %s. Run 'dvc pull' to get posters and directors.", path)
+        return pd.DataFrame(columns=DETAIL_COLUMNS)
+    return pd.read_parquet(path, columns=DETAIL_COLUMNS)

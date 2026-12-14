@@ -16,6 +16,8 @@ Rules (US2.3):
          were rated, liked or not, get no score and are never recommended.
     AC4  Each recommendation says why: the liked movie that added most to its score
          ("Because you liked X"), see ItemMatrix.explain.
+    AC5  Similar movies: the movies closest to a given one in the matrix, best first
+         (ItemMatrix.similar_movies).
     AC6  The same ratings and the same matrix give the same movies in the same order
          on any computer: the sum is done in float64 over the liked movies in a fixed
          order, and equal scores are ordered by the position of the movie in the model.
@@ -187,3 +189,20 @@ class ItemMatrix:
             if value > 0:
                 out[movie_id] = (int(self.idx_to_movie[liked[best[column]]]), value)
         return out
+
+    # -------------------------------------------------------- similar movies (AC5)
+    def similar_movies(self, movie_id: int, n: int = 10) -> List[Tuple[int, float]]:
+        """The n movies closest to `movie_id` in the model, best first: (movie_id, similarity).
+
+        B is not symmetric (what liking A adds to B is not what liking B adds to A), so the
+        similarity of two movies is the sum of both weights: B[a, b] + B[b, a]. Only movies
+        with a positive similarity are returned; equal values keep the order of the model.
+        Raises KeyError if the model does not know the movie.
+        """
+        i = self.movie_to_idx[int(movie_id)]
+        outgoing = np.asarray(self.B[i].toarray(), dtype=np.float64).ravel()        # B[i, :]
+        incoming = np.asarray(self.B[:, i].toarray(), dtype=np.float64).ravel()     # B[:, i]
+        similarity = outgoing + incoming
+        similarity[i] = -np.inf  # a movie is not similar to itself
+        order = np.argsort(-similarity, kind="stable")[: max(int(n), 0)]
+        return [(int(self.idx_to_movie[j]), float(similarity[j])) for j in order if similarity[j] > 0]

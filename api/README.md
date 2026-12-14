@@ -177,6 +177,7 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -219,6 +220,48 @@ Answer:
 `poster_url`, `director`, `overview` and `runtime_min` come from TMDB (`serving.movie_details_path`,
 downloaded with `dvc pull`, see the main README) and are `null` when unknown. If the file is missing the
 service still starts, without them. A page after the last one has an empty `movies` list.
+
+### GET /movies/{movie_id}/similar
+
+The movies closest to a movie in the model, best first, for the movie page (US2.3 / US6.15).
+
+```
+GET /movies/1/similar?n=5
+```
+
+- `n`: how many movies (1 to 50, default 10).
+
+```json
+{
+  "movie_id": 1,
+  "title": "Toy Story (1995)",
+  "source": "model",
+  "model_name": "recommender",
+  "model_version": "2",
+  "similar": [
+    {
+      "rank": 1,
+      "movie_id": 3114,
+      "title": "Toy Story 2 (1999)",
+      "year": 1999,
+      "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+      "poster_url": "https://image.tmdb.org/t/p/w342/....jpg",
+      "mean_rating": 3.81,
+      "score": 0.41
+    }
+  ]
+}
+```
+
+- `source: "model"`: the movies come from the movie-to-movie matrix `B` of the model in use
+  (`src/models/item_scoring.py`). `B` is not symmetric, so the similarity of two movies is the
+  weight in both directions, `B[a, b] + B[b, a]`; only movies with a positive similarity are
+  returned, so there can be fewer than `n`.
+- `source: "popular"`: the model has no matrix (baseline) or does not know the movie (too few
+  ratings). The most popular movies that share a genre are returned, so the page is never empty.
+- The same movie and the same model version always give the same list.
+
+Errors: `404` movie not in the catalogue; `422` `n` out of range.
 
 ### POST /recommend
 

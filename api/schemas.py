@@ -77,6 +77,34 @@ class RecommendResponse(BaseModel):
     recommendations: list[MovieOut]
 
 
+class SimilarMovieOut(BaseModel):
+    """One movie similar to the one asked for."""
+
+    rank: int = Field(description="Position in the list, starting at 1.")
+    movie_id: int
+    title: str
+    year: int | None = None
+    genres: list[str]
+    poster_url: str | None = None
+    mean_rating: float | None = None
+    score: float = Field(description="Similarity in the model (or popularity score): higher is closer.")
+
+
+class SimilarMoviesResponse(BaseModel):
+    """Answer of GET /movies/{movie_id}/similar (US2.3, AC5)."""
+
+    movie_id: int
+    title: str
+    source: Literal["model", "popular"] = Field(
+        description="'model': the closest movies in the movie-to-movie matrix of the model in use. "
+        "'popular': the model has no matrix or does not know the movie, so the most popular "
+        "movies that share a genre are returned."
+    )
+    model_name: str
+    model_version: str
+    similar: list[SimilarMovieOut]
+
+
 # Examples shown in the documentation page (/docs)
 REQUEST_EXAMPLES = {
     "known_user": {

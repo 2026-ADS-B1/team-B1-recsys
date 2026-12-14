@@ -22,12 +22,13 @@ that are saved. `None` keeps the dense matrix.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 import scipy.sparse as sp
 import yaml
 
+from src.models.item_scoring import ItemMatrix, liked_threshold_from_params
 from src.models.ranking_base import RankingRecommenderModel
 
 
@@ -171,6 +172,33 @@ class EASERecommender(RankingRecommenderModel):
             self._cache["B"] = torch.as_tensor(B, dtype=torch.float32, device=self.device)
         rows = torch.as_tensor(self.X[user_idx.cpu().numpy()].toarray(), dtype=torch.float32, device=self.device)
         return rows @ self._cache["B"]
+
+    # ----------------------------------------- recommend from a list of ratings (US2.3)
+    def item_matrix(self) -> ItemMatrix:
+        """The movie-to-movie matrix B with the movie of each row (src/models/item_scoring.py)."""
+        return ItemMatrix.from_model(self)
+
+    def liked_threshold(self) -> float:
+        """Rating from which a movie counts as liked: the one this model was trained with,
+        or params.yaml -> models.ease.implicit_min_rating if it was trained on every rating."""
+        if self.implicit_min_rating is not None:
+            return float(self.implicit_min_rating)
+        return liked_threshold_from_params()
+
+    def score_ratings(self, ratings: Iterable[Tuple[int, float]],
+                      liked_threshold: Optional[float] = None) -> np.ndarray:
+        """Score of every movie for a list of (movie_id, rating): no user id needed.
+
+        Only ratings >= the liked threshold count; rated movies get -inf (no score).
+        """
+        thr = self.liked_threshold() if liked_threshold is None else float(liked_threshold)
+        return self.item_matrix().score_ratings(ratings, thr)
+
+    def recommend_from_ratings(self, ratings: Iterable[Tuple[int, float]], n: int = 10,
+                               liked_threshold: Optional[float] = None) -> List[Tuple[int, float]]:
+        """Top-n (movie_id, score), best first, for a list of (movie_id, rating)."""
+        thr = self.liked_threshold() if liked_threshold is None else float(liked_threshold)
+        return self.item_matrix().recommend_from_ratings(ratings, n=n, liked_threshold=thr)
 
     def get_params(self) -> Dict[str, object]:
         return {"l2_reg": self.l2_reg, "topk_neighbors": self.topk_neighbors, **super().get_params()}

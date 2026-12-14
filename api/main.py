@@ -6,7 +6,7 @@ and its movie catalogue at GET /movies (task #142).
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ from api.schemas import (
     RecommendRequest,
     RecommendResponse,
 )
+from src.serving.bucket import ensure_local_files
 from api.service import (
     RecommenderService,
     UnknownGenreError,
@@ -38,6 +39,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if service is None:
+            # Precomputed files of the model in use: from the shared bucket online
+            # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
+            app.state.serving_files = ensure_local_files()
         app.state.service = (
             service if service is not None else RecommenderService.from_env()
         )
@@ -53,7 +58,17 @@ def create_app(
     @app.get("/health")
     def health(request: Request) -> dict:
         """Quick check that the service is running, and which model it has loaded."""
-        return {"status": "ok", "model": request.app.state.service.model_info}
+        body = {"status": "ok", "model": request.app.state.service.model_info}
+        files = getattr(request.app.state, "serving_files", None)
+        if files:
+            # Version of the precomputed files in use and where they came from (#44).
+            body["serving_files"] = {
+                "model_name": files.get("model_name"),
+                "model_version": files.get("model_version"),
+                "source": files.get("files_source"),
+                "created_at": files.get("created_at"),
+            }
+        return body
 
     @app.post(
         "/recommend",
@@ -134,16 +149,33 @@ def create_app(
         page_size: Annotated[
             int, Query(ge=1, le=100, description="Movies per page (1 to 100)")
         ] = 20,
+        director: Annotated[
+            str | None, Query(description="Part of the director's name, any case (e.g. nolan)")
+        ] = None,
+        decade: Annotated[
+            int | None, Query(multiple_of=10, description="Decade, e.g. 1990 for 1990-1999")
+        ] = None,
+        order: Annotated[
+            Literal["most_rated", "best_rated", "newest", "oldest"],
+            Query(description="Order of the movies"),
+        ] = "most_rated",
     ) -> dict:
-        """The movie catalogue, most rated first, one page at a time (used by the web app).
+        """The movie catalogue, one page at a time (used by the web app).
 
-        Each movie has movie_id, title, year, genres, n_ratings and mean_rating
-        (null when it has no ratings). `total` is the number of movies that match.
+        Each movie has movie_id, title, year, genres, n_ratings, mean_rating, poster_url,
+        director, overview and runtime_min (null when unknown). `total` is the number of
+        movies that match.
         """
         svc: RecommenderService = request.app.state.service
         try:
             return svc.catalogue(
-                search=search, genres=genre, page=page, page_size=page_size
+                search=search,
+                genres=genre,
+                page=page,
+                page_size=page_size,
+                director=director,
+                decade=decade,
+                order=order,
             )
         except UnknownGenreError as error:
             raise HTTPException(

@@ -8,17 +8,33 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
+from api.profile_store import (
+    ONBOARDING_TARGET,
+    Account,
+    AccountProvider,
+    ProfileStore,
+    make_account_provider,
+)
 from api.schemas import (
     EXAMPLE_RESPONSE,
     REQUEST_EXAMPLES,
+    FavouriteGenresResponse,
+    GenresIn,
+    ProfileOut,
+    RatingValueIn,
     RecommendRequest,
     RecommendResponse,
+    SavedRatingOut,
+    SavedRatingsResponse,
+    SimilarMoviesResponse,
 )
+from api.saved_ratings import SavedProfile, SavedProfileProvider
 from src.serving.bucket import ensure_local_files
 from api.service import (
+    MovieNotFoundError,
     RecommenderService,
     UnknownGenreError,
     UnknownMoodError,
@@ -30,12 +46,46 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
 def create_app(
-    service: RecommenderService | None = None, web_dir: str | Path | None = WEB_DIR
+    service: RecommenderService | None = None,
+    web_dir: str | Path | None = WEB_DIR,
+    saved_profile: SavedProfileProvider | None = None,
+    profile_store: ProfileStore | None = None,
+    account_provider: AccountProvider | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
     web_dir is the folder of the web app served at "/" (None: don't serve it).
+    saved_profile gives the ratings saved in the app by whoever sent the request
+    (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
+    the signed-in user's saved ratings from `profile_store`.
     """
+    store = profile_store if profile_store is not None else ProfileStore()
+    resolve_account = (
+        account_provider
+        if account_provider is not None
+        else make_account_provider(store)
+    )
+    if saved_profile is None:
+
+        def _default_saved_profile(request: Request) -> SavedProfile | None:
+            account = resolve_account(request)
+            if account is None:
+                return None
+            return SavedProfile(
+                ratings=store.get_ratings(account.id),
+                movielens_user_id=account.movielens_user_id,
+            )
+
+        saved_profile = _default_saved_profile
+
+    def require_account(request: Request) -> Account:
+        account = resolve_account(request)
+        if account is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Create an account or sign in to save your ratings and favourite genres.",
+            )
+        return account
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -87,11 +137,23 @@ def create_app(
     ) -> RecommendResponse:
         """Return movies ordered from most to least recommended.
 
-        - **user_id**: a known user gets movies they haven't rated yet. Leave it out for a new user.
+        - **user_id**: a demo user (MovieLens id) gets personal movies from their history.
+        - **ratings**: movies the person has rated; those with 4 stars or more give personal
+          recommendations, with no user id needed. Rated movies are never recommended.
         - **genre**: only movies of that genre (e.g. Comedy, Drama, Action).
         - **mood**: only movies that fit a mood (e.g. relaxed). Send a genre or a mood, not both.
+
+        A signed-in user also gets the ratings saved in the app; a demo user, their MovieLens
+        history plus the saved ratings. A guest gets the popular list by genre or mood.
         """
         svc: RecommenderService = request.app.state.service
+        # Ratings saved in the app (US6.11 / US6.6), then the ones sent with the request.
+        profile = saved_profile(request)
+        ratings = list(profile.ratings) if profile else []
+        ratings += [(r.movie_id, r.rating) for r in (req.ratings or [])]
+        user_id = req.user_id
+        if user_id is None and profile is not None:
+            user_id = profile.movielens_user_id  # demo user: linked MovieLens history
         if req.genre and req.mood:
             raise HTTPException(
                 status_code=422,
@@ -100,10 +162,12 @@ def create_app(
         try:
             genre = svc.canonical_genre(req.genre) if req.genre else None
             mood = svc.canonical_mood(req.mood) if req.mood else None
-            movies = svc.recommend(user_id=req.user_id, genre=genre, mood=mood, n=req.n)
+            movies = svc.recommend(
+                user_id=user_id, genre=genre, mood=mood, n=req.n, ratings=ratings
+            )
         except UserNotFoundError:
             raise HTTPException(
-                status_code=404, detail=f"User {req.user_id} is not in the system."
+                status_code=404, detail=f"User {user_id} is not in the system."
             )
         except UnknownMoodError:
             raise HTTPException(
@@ -116,7 +180,7 @@ def create_app(
                 detail=f"Genre '{req.genre}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
             )
         return RecommendResponse(
-            user_id=req.user_id,
+            user_id=user_id,
             genre=genre,
             mood=mood,
             source=svc.source,
@@ -182,6 +246,154 @@ def create_app(
                 status_code=422,
                 detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
             )
+
+    @app.get(
+        "/movies/{movie_id}/similar",
+        response_model=SimilarMoviesResponse,
+        responses={404: {"description": "The movie is not in the catalogue"}},
+    )
+    def similar_movies(
+        request: Request,
+        movie_id: int,
+        n: Annotated[int, Query(ge=1, le=50, description="How many movies to return")] = 10,
+    ) -> SimilarMoviesResponse:
+        """The movies most similar to a movie, best first, for the movie page (US2.3 / US6.15).
+
+        They come from the movie-to-movie matrix of the model in use (`source: "model"`). If
+        the model has no matrix or does not know the movie, the most popular movies that share
+        a genre are returned (`source: "popular"`).
+        """
+        svc: RecommenderService = request.app.state.service
+        try:
+            return SimilarMoviesResponse(**svc.similar_movies(movie_id, n=n))
+        except MovieNotFoundError:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+
+    def _rating_out(
+        svc: RecommenderService, movie_id: int, rating: float
+    ) -> SavedRatingOut:
+        movie = svc.get_movie(movie_id)
+        if movie is None:
+            return SavedRatingOut(
+                movie_id=movie_id,
+                rating=rating,
+                title=f"Movie {movie_id}",
+                year=None,
+                genres=[],
+                poster_url=None,
+            )
+        return SavedRatingOut(
+            movie_id=movie_id,
+            rating=rating,
+            title=movie["title"],
+            year=movie.get("year"),
+            genres=list(movie.get("genres", [])),
+            poster_url=movie.get("poster_url"),
+        )
+
+    @app.get(
+        "/me",
+        response_model=ProfileOut,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def get_me(account: Annotated[Account, Depends(require_account)]) -> ProfileOut:
+        """Profile, favourite genres, and rating progress of the signed-in user."""
+        return ProfileOut(
+            id=account.id,
+            username=account.username,
+            display_name=account.display_name or account.username,
+            card_style=account.card_style,
+            avatar=account.avatar,
+            favourite_genres=store.get_genres(account.id),
+            n_ratings=store.count_ratings(account.id),
+            onboarding_target=ONBOARDING_TARGET,
+        )
+
+    @app.get(
+        "/me/ratings",
+        response_model=SavedRatingsResponse,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def get_my_ratings(
+        request: Request,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> SavedRatingsResponse:
+        """All movies rated by the signed-in user."""
+        svc: RecommenderService = request.app.state.service
+        saved = store.get_ratings(account.id)
+        return SavedRatingsResponse(
+            ratings=[_rating_out(svc, movie_id, rating) for movie_id, rating in saved]
+        )
+
+    @app.put(
+        "/me/ratings/{movie_id}",
+        response_model=SavedRatingOut,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            404: {"description": "The movie is not in the catalogue"},
+            422: {"description": "Rating must be from 0.5 to 5.0 in steps of 0.5"},
+        },
+    )
+    def put_my_rating(
+        request: Request,
+        movie_id: int,
+        body: RatingValueIn,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> SavedRatingOut:
+        """Save or replace the signed-in user's rating for a movie."""
+        svc: RecommenderService = request.app.state.service
+        if svc.get_movie(movie_id) is None:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+        store.upsert_rating(account.id, movie_id, body.rating)
+        return _rating_out(svc, movie_id, body.rating)
+
+    @app.delete(
+        "/me/ratings/{movie_id}",
+        status_code=204,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def delete_my_rating(
+        movie_id: int,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> Response:
+        """Remove the signed-in user's rating for a movie."""
+        store.delete_rating(account.id, movie_id)
+        return Response(status_code=204)
+
+    @app.put(
+        "/me/genres",
+        response_model=FavouriteGenresResponse,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            422: {"description": "A genre doesn't exist"},
+        },
+    )
+    def put_my_genres(
+        request: Request,
+        body: GenresIn,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> FavouriteGenresResponse:
+        """Save the signed-in user's favourite genres."""
+        svc: RecommenderService = request.app.state.service
+        canonical: list[str] = []
+        seen: set[str] = set()
+        for raw_genre in body.genres:
+            try:
+                genre = svc.canonical_genre(raw_genre)
+            except UnknownGenreError:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Genre '{raw_genre}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+                )
+            if genre not in seen:
+                seen.add(genre)
+                canonical.append(genre)
+        saved = store.set_genres(account.id, canonical)
+        return FavouriteGenresResponse(favourite_genres=saved)
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so
     # /docs, /health, /recommend... keep working.

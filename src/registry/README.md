@@ -42,7 +42,8 @@ the *Source run* link opens the training run.
 - **No superseded runs**: runs tagged `superseded` (e.g. the MovieLens 1M runs) are refused
   (`--allow-superseded` to force).
 - Only `FINISHED` runs with a logged model.
-- Registering never changes the champion: that is the comparison of US4.2.
+- Registering never changes the champion: that is the comparison of US4.2 (`src.registry.champion`) or a
+  manual promotion / rollback (`src.registry.promote`, US4.3). See the main README → Model Registry.
 
 ## Tests
 

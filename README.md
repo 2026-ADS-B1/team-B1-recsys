@@ -596,7 +596,7 @@ NDCG@10 by segment:
 
 ---
 
-## Model Registry & Champion (Epic 4 / US4.1 – US4.2)
+## Model Registry & Champion (Epic 4 / US4.1 – US4.3)
 
 Every trained model is a **version** of the registered model `recommender` in the team's MLflow
 Model Registry (DagsHub). The **champion** is the version with the alias `champion`: it is the one
@@ -605,6 +605,17 @@ Settings in `params.yaml → registry`.
 
 ```
 training run (US2.2 / US3.2) ──register (US4.1)──▶ recommender vN ──champion check (US4.2)──▶ @champion?
+                                                                  └─ promote / go back by hand (US4.3) ─▶ @champion
+```
+
+In short (details below):
+
+```bash
+python -m src.registry.register --run-id <run_id> --note "why"   # 1. register a model (US4.1)
+python -m src.registry.champion --version 5                      # 2. champion only if it is better (US4.2)
+python -m src.registry.promote --challenger 5                    # 3. or propose it as challenger...
+python -m src.registry.promote                                   #    ...and promote it (US4.3)
+python -m src.registry.promote --version 2                       # 4. go back to a previous version (US4.3)
 ```
 
 ### 1. Register a version (US4.1)
@@ -639,19 +650,75 @@ alias, so **a model worse than the champion is never promoted**.
 promoted/rejected, `champion.reason`, `champion.compared_with`, `champion.candidate_value`,
 `champion.champion_value`, `champion.checked_at`). In the MLflow UI: Models → recommender → version → Tags.
 
-**Roll back**: the replaced champion keeps the alias `previous-champion`:
+**Roll back**: the replaced champion keeps the alias `previous-champion`; go back to it (or to
+any version) with the command of the next section.
 
-```python
-from mlflow import MlflowClient
-c = MlflowClient()
-v = c.get_model_version_by_alias("recommender", "previous-champion").version
-c.set_registered_model_alias("recommender", "champion", v)
+### 3. Change the model in use: promote and go back (US4.3)
+
+The service loads `models:/recommender@champion`, so the model in use is changed by **moving a
+label**, with no code change. `src/registry/promote.py` moves it by hand:
+
+```bash
+# Promote: propose a version as challenger, then make it the champion
+python -m src.registry.promote --challenger 3     # version 3 gets the alias `challenger`
+python -m src.registry.promote --dry-run          # what would happen, nothing changes
+python -m src.registry.promote                    # the challenger becomes champion and loses `challenger`
+
+# Go back to a previous model: move the champion alias to that version
+python -m src.registry.promote --version 2
+```
+
+The command prints the champion before, the champion now and the link to its page in MLflow:
+
+```
+Promoted the challenger of 'recommender'.
+  Champion before: version 2 (ndcg_at_10 0.1055)
+  Champion now:    version 3 (ndcg_at_10 0.1100)
+  MLflow:          https://dagshub.com/e26-kairi/team-B1-recsys.mlflow/#/models/recommender/versions/3
+  To serve it: restart the service with MODEL_SOURCE=mlflow and check GET /health,
+  or rebuild the online files with `python -m src.serving.build_artifacts`.
+  To go back:  python -m src.registry.promote --version 2
+```
+
+| Case | What happens |
+|---|---|
+| A version has the alias `challenger` and you run the command | It gets `champion` and loses `challenger`; the old champion keeps `previous-champion` |
+| `--version N` | The alias `champion` moves to version N (used to go back). A lower NDCG@10 prints a warning but is allowed: it is your decision |
+| The version does not exist (or is not a number) | The command stops (exit code 2) with a message that names it and lists the existing versions. **The champion alias does not change** |
+| No version has `challenger` and no `--version` | The command stops and says how to mark a challenger. Nothing changes |
+| That version is already the champion | Nothing to move |
+
+Every move is written on the new champion as tags: `champion.decision = manual`,
+`champion.moved_by`, `champion.checked_at`, `champion.compared_with`.
+
+**This command or the automatic check?** `src.registry.champion` (section 2) is the automatic
+gate after a training: it never lets a worse model in. `src.registry.promote` is a person's
+decision: promoting a challenger after looking at it, or going back when the new model misbehaves.
+
+**See the new version in the service.** A running service keeps the model it loaded at start-up.
+After moving the alias, restart it and check `/health`:
+
+```bash
+MODEL_SOURCE=mlflow uvicorn api.main:app          # loads models:/recommender@champion at start-up
+curl http://127.0.0.1:8000/health
+# {"status": "ok", "model": {"source": "mlflow", "name": "recommender", "alias": "champion", "version": "3"}}
+```
+
+The online service does not load MLflow: it reads the precomputed files (US6.7). After a promotion
+or a rollback rebuild them from the new champion and upload them; `/health` then shows that
+version under `model` and `serving_files`:
+
+```bash
+python -m src.serving.build_artifacts             # champion from MLflow -> artifacts/serving/
 ```
 
 ### Tests
 
 `pytest tests/registry` runs against a real local MLflow server + registry (SQLite in a temporary
-folder, no DagsHub). `tests/registry/test_never_promote_worse.py` checks the pipeline with the
+folder, no DagsHub). `tests/registry/test_promote.py` checks the promotion and rollback command
+(US4.3), and `tests/registry/test_health_after_promotion.py` checks, with the real API and
+`MODEL_SOURCE=mlflow`, that `/health` shows the new version after moving the alias and restarting,
+and the previous one after going back. `tests/registry/test_never_promote_worse.py` checks the pipeline with the
 US2.2 results (popularity 0.0121 → EASE 0.1055 → BPR 0.0875 ⇒ EASE is champion, BPR rejected), that
 the champion's NDCG@10 never decreases over a random sequence of versions, ties, incomparable
 datasets/protocols, missing metrics, dry runs, `min_improvement` and lower-is-better metrics.

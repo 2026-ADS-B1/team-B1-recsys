@@ -1,8 +1,9 @@
 """Request and response formats of the recommendation service (US6.1 / US6.2)."""
 
+import math
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class RatingIn(BaseModel):
@@ -103,6 +104,61 @@ class SimilarMoviesResponse(BaseModel):
     model_name: str
     model_version: str
     similar: list[SimilarMovieOut]
+
+
+class RatingValueIn(BaseModel):
+    """Rating sent to PUT /me/ratings/{movie_id} (0.5 to 5.0 in 0.5 steps)."""
+
+    rating: float = Field(description="Stars, from 0.5 to 5.0 in 0.5 steps.")
+
+    @field_validator("rating")
+    @classmethod
+    def check_half_star_step(cls, value: float) -> float:
+        if not math.isfinite(value) or value < 0.5 or value > 5.0 or not (value * 2).is_integer():
+            raise ValueError("Rating must be between 0.5 and 5.0 in steps of 0.5.")
+        return float(value)
+
+
+class GenresIn(BaseModel):
+    """Favourite genres sent to PUT /me/genres."""
+
+    genres: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ProfileOut(BaseModel):
+    """Signed-in user profile returned by GET /me."""
+
+    id: int
+    username: str
+    display_name: str
+    card_style: str
+    avatar: str
+    favourite_genres: list[str]
+    n_ratings: int
+    onboarding_target: int = 10
+
+
+class SavedRatingOut(BaseModel):
+    """One saved rating with movie metadata returned by GET /me/ratings and PUT /me/ratings/{movie_id}."""
+
+    movie_id: int
+    rating: float
+    title: str
+    year: int | None = None
+    genres: list[str]
+    poster_url: str | None = None
+
+
+class SavedRatingsResponse(BaseModel):
+    """Answer of GET /me/ratings."""
+
+    ratings: list[SavedRatingOut]
+
+
+class FavouriteGenresResponse(BaseModel):
+    """Answer of PUT /me/genres."""
+
+    favourite_genres: list[str]
 
 
 # Examples shown in the documentation page (/docs)

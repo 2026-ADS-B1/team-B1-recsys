@@ -10,7 +10,7 @@ In Sprint 1, the end-to-end recommendation pipeline and user interface were esta
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│              Streamlit Web App (Epic 7 / US 7.2)        │
+│     JavaScript Web App (web/, served by the API)       │
 │          • User ID / Guest Mode                        │
 │          • Genre or Mood Selector (Mutually Exclusive) │
 │          • Ranked Movie Results & Friendly Feedback    │
@@ -39,40 +39,131 @@ In Sprint 1, the end-to-end recommendation pipeline and user interface were esta
 
 ---
 
-## Web Application (Epic 7 / US 7.2)
+## Web Application
 
-The web application allows users to request personalized movie recommendations directly through an interactive web interface without manually interacting with the REST API.
+The user web app is written in plain **HTML + CSS + JavaScript** (folder `web/`) and is served by the
+recommendation API at the same address: start the API and open `http://127.0.0.1:8000/`.
+It asks for recommendations as a known user or as a guest, by genre or mood, shows the catalogue,
+and explains errors (unknown user, service not available, service too slow). See
+[web/README.md](web/README.md) for its pages and tests.
 
-### Key Features
+It replaces the first Streamlit app of Sprint 1 (US 7.2, removed in v1.0; it is still in the git
+history and in the Sprint 2 release on `main`). The **analyst dashboard** (`dashboard/`) still uses
+Streamlit, see *Analyst Dashboard* below.
 
-1. **User Identification:**
-   * **Registered Users:** Enter a MovieLens User ID to receive recommendations tailored to their history (movies already rated are automatically filtered out).
-   * **Guest Mode:** Check *"Continue as guest"* to browse recommendations as a new user with no past ratings (served the highest-rated movies satisfying the minimum rating threshold).
+---
 
-2. **Filter Preferences (Mutual Exclusion):**
-   * Filter recommendations **By Genre** or **By Mood**, or choose **No filter**.
-   * Only one filter can be active at a time to avoid conflicting constraints.
-   * **Genres** are extracted dynamically from the movie catalogue.
-   * **Moods** are read dynamically from `params.yaml` (e.g. *relaxed*, *adventurous*, *thoughtful*, *scary*, etc.).
+## Run with Docker (one command)
 
-3. **Real-Time Integration & Feedback:**
-   * Connects directly to `POST /recommend` with a visual waiting spinner (`st.spinner`).
-   * Displays movies in the exact ranked order received, showing **Rank**, **Title**, **Genres**, and **Score**.
+The quickest way to start the recommendation service **and** the web app on any computer (US6.7, issue #43). You only need [Git](https://git-scm.com/), [Docker Desktop](https://www.docker.com/products/docker-desktop/) and [DVC](https://dvc.org/doc/install) (`pip install dvc`); no Python setup.
 
-4. **Friendly User Experience & Error Handling (AC4 & AC5):**
-   * **Unregistered User ID (404):** Displays a friendly message explaining that the User ID was not found and offers a single-click button to continue as a guest.
-   * **Service Unavailable:** Informs the user when the backend API is not running, with instructions on how to start it.
-   * **Service Timeout:** Informs the user if the service takes too long to respond, suggesting a retry.
+```bash
+# 1. Get the code
+git clone https://github.com/2026-ADS-B1/team-B1-recsys.git
+cd team-B1-recsys
+
+# 2. Get the clean MovieLens 32M data (~210 MB). Needs your DagsHub access once,
+#    see "Data Management & DVC" below for the two credential commands.
+dvc pull data/processed.dvc
+
+# 3. (Optional) your own settings: copy the example and edit it. Without .env the defaults are used.
+cp .env.example .env
+
+# 4. Start everything
+docker compose up --build
+```
+
+Then open:
+
+* Web app: `http://localhost:8000`
+* API documentation: `http://localhost:8000/docs`
+* Health check (shows the model in use): `http://localhost:8000/health`
+
+Stop it with `Ctrl+C` (or `docker compose down` if you started it with `-d`).
+
+**What runs:** one container (`Dockerfile`, Python 3.12) where FastAPI serves the API and the web app at the same address. `data/` is mounted read only, so the image does not contain the data. Accounts and ratings are kept in a SQLite file in the Docker volume `recsys-db`, so they survive a restart; online, `DATABASE_URL` points to Postgres instead. `docker compose down -v` deletes that volume (and the local accounts).
+
+**Settings:** every option is listed with an explanation in [.env.example](.env.example) (data paths, `DATABASE_URL`, `MODEL_SOURCE`, MLflow access). `.env` is ignored by git: never commit real passwords or tokens.
+
+### Publish on Render (US6.7, issue #45)
+
+[render.yaml](render.yaml) describes the online service: one free Docker web service (API + web app, same public address) with `/health` as health check.
+
+1. Upload the files of the model in use: `python -m src.serving.build_artifacts` and `python -m src.serving.bucket upload`.
+2. In [Render](https://render.com) sign in with GitHub, *New → Blueprint*, and choose this repository (the Render GitHub app must be installed on the `2026-ADS-B1` organisation).
+3. Fill in the secrets Render asks for: `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both a DagsHub token). `DATABASE_URL` waits for the online database (#83).
+
+A push to the deploy branch publishes it again when the GitHub checks pass. The free plan sleeps after a while without visits, so the first load is slow.
+
+**Memory:** with the full 32M ratings the service needs about 4.5 GB of RAM. In Docker Desktop check *Settings → Resources → Memory*. With the precomputed serving artifacts below, the service starts in seconds and fits inside 512 MB RAM (Render free tier).
+
+### Precomputed Serving Artifacts (US6.7 / #82)
+
+Online (Render / Docker), reading the 32M ratings or loading `mlflow` / `torch` at startup is too
+slow and exceeds 512 MB RAM. Instead, `src/serving/build_artifacts.py` exports everything the API
+needs from the clean data and the champion model into lightweight files (`artifacts/serving/`) that
+the service loads with only `numpy`, `scipy` and `pandas`:
+
+| File | Content |
+|---|---|
+| `manifest.json` | `model_name`, `model_version`, `alias`, `run_id`, `created_at`, `data_version`, `liked_threshold`, `n_movies`, and MD5 of every file (`/health` reads model version from here). |
+| `catalogue.parquet` | `movie_id`, `title`, `year`, `genres`, `n_ratings`, `mean_rating` (ordered most-rated first; TMDB metadata joins on `movie_id`). |
+| `popular.parquet` | `movie_id`, `score` ordered best-first, already filtered by `serving.min_ratings` (guest / new-user fallback). |
+| `ease_B.npz` | Pruned EASE item–item matrix `B` (`scipy.sparse.csr_matrix`, `float32`, `scores = x @ B`). |
+| `item_index.parquet` | `idx`, `movie_id` mapping matrix rows/columns to MovieLens IDs. |
+| `liked_movies.parquet` | `user_id`, `movie_id`, `rating` (`int32`/`int32`/`float32`), only ratings `>= liked_threshold` (restricted to `serving.demo_user_ids` / `--user-ids`). |
+
+**Build the files locally:**
+
+```bash
+python -m src.serving.build_artifacts                      # champion from MLflow + data/processed/
+python -m src.serving.build_artifacts --user-ids 1,2,3     # keep liked movies only for demo users
+python -m src.serving.build_artifacts --model-source baseline  # popularity-only (no MLflow needed)
+```
+
+**When to rebuild them:**
+1. After **every champion promotion or rollback** (US4.3) so `ease_B.npz`, `item_index.parquet`, and `manifest.json` reflect the new champion version.
+2. Whenever the clean dataset (`data/processed.dvc`), `serving.min_ratings`, or `serving.demo_user_ids` changes.
+
+Once rebuilt, upload them to the shared bucket with `python -m src.serving.bucket upload` (see
+the next section). At startup, if `SERVING_ARTIFACTS_DIR` contains
+`manifest.json` (or `MODEL_SOURCE=precomputed`), FastAPI loads these files automatically in seconds.
+
+### How the online model is updated (shared bucket)
+
+The online service does not train nor read MLflow: it uses the **precomputed files of the model in use** (catalogue, popular ranking, EASE matrix, liked movies, with a `manifest.json`; built by the command of task #82 into `artifacts/serving/`). They are shared through the team bucket, **DagsHub Storage** of our DagsHub repo (S3 compatible, free, no credit card; settings in `params.yaml -> bucket`).
+
+```text
+serving/<model_version>/manifest.json, catalogue.parquet, ease_B.npz, ...   one folder per promoted version
+serving/champion.json                                                         says which version is in use
+```
+
+After promoting a model (US4.3):
+
+```bash
+# 1. build the files of the new champion into artifacts/serving/ (task #82)
+python -m src.serving.build_artifacts
+# 2. copy them to the bucket and mark them as the version in use
+python -m src.serving.bucket upload
+# check which version the bucket points to
+python -m src.serving.bucket status
+```
+
+Then restart the online service (Render: *Manual Deploy → Restart*, or any new deploy). On start-up, with `SERVING_FILES_SOURCE=bucket`, it reads `champion.json`, downloads that version (only if it does not have it yet), checks every file with its md5 and starts; `GET /health` shows it in `serving_files.model_version`. `upload` writes the pointer last, so a half-copied version is never used, and old versions stay in the bucket.
+
+On local (`SERVING_FILES_SOURCE=local`, the default) the service uses `artifacts/serving/` as it is; `python -m src.serving.bucket download` gets the files of the version in use from the bucket.
+
+Access: your DagsHub token is used (the same as DVC and MLflow, from `MLFLOW_TRACKING_PASSWORD` or `.dvc/config.local`). Online, set `BUCKET_ACCESS_KEY_ID` and `BUCKET_SECRET_ACCESS_KEY` (both = a DagsHub token) in Render, never in the repository.
 
 ---
 
 ## How to Run the Project
 
-Running the full application requires starting both the **FastAPI recommendation backend** and the **Streamlit web frontend**.
+Running the application only needs the **FastAPI recommendation service**, which also serves the web app (`web/`). The quickest way is Docker (see above).
 
 ### 1. Environment Setup
 
-From the root of the repository (Python 3.10+):
+From the root of the repository (**Python 3.12**, the version the champion model was saved with):
 
 ```bash
 # Create and activate virtual environment
@@ -82,7 +173,7 @@ python -m venv .venv
 
 # Install dependencies
 pip install -r api/requirements.txt
-pip install -r app/requirements.txt
+pip install -r dashboard/requirements.txt     # only for the analyst dashboard (Streamlit)
 pip install -r src/tracking/requirements.txt   # MLflow, to log trainings (see Experiment Tracking)
 ```
 
@@ -125,14 +216,10 @@ uvicorn api.main:app --reload
 * Interactive API documentation: `http://127.0.0.1:8000/docs`
 * Health check: `http://127.0.0.1:8000/health`
 
-### 5. Start the Web Application (Terminal 2)
+### 5. Open the Web Application
 
-In a separate terminal:
-
-```bash
-streamlit run app/main.py
-```
-* The browser will automatically open at: `http://localhost:8501`
+The API serves the web app, so there is nothing else to start: open `http://127.0.0.1:8000/`
+(catalogue at `http://127.0.0.1:8000/catalogue.html`).
 
 ---
 
@@ -170,8 +257,8 @@ The sidebar shows the DVC version of the data on screen.
 
 ### Update the profile (only when the data or the thresholds change)
 
-Needs the raw MovieLens 32M in `data/raw/` (download it from
-<https://files.grouplens.org/datasets/movielens/ml-32m.zip> and unzip; checksums in `data/raw/checksums.txt`).
+Needs the raw MovieLens 32M in `data/raw/ml-32m/`: get it with `dvc pull data/raw/ml-32m.dvc` (or download
+<https://files.grouplens.org/datasets/movielens/ml-32m.zip> and unzip; checksums in `data/raw/ml-32m/checksums.txt`).
 
 ```bash
 python -m src.data.profiling --dvc        # builds data/profile/ (~1 min) and runs `dvc add data/profile`
@@ -184,6 +271,38 @@ Settings in `params.yaml` → `data`: `profile_dir` (where the profile is saved)
 
 ---
 
+## Movie Details from TMDB (posters, directors, overviews)
+
+The web shows the poster, director, overview and runtime of each movie. They come from
+[TMDB](https://www.themoviedb.org), asked **once** by a script and saved in a file versioned with DVC,
+so the web and the API never call TMDB.
+
+```bash
+dvc pull   # downloads data/movie_details/movie_details.parquet
+```
+
+Columns: `movie_id`, `poster_url` (empty if there is no poster: show a generated cover), `director`,
+`overview`, `runtime_min` and `found` (False if TMDB does not know the movie).
+
+### Rebuild it (only one person, when needed)
+
+1. Put a TMDB API key (themoviedb.org → Settings → API) in a `.env` file at the repository root.
+   `.env` is ignored by Git: **never commit the key**.
+   ```
+   TMDB_API_KEY=your_key
+   ```
+2. Run the script (needs `data/raw/links.csv` from the raw MovieLens data):
+   ```bash
+   python -m src.data.tmdb --limit 100   # quick test with the first 100 movies
+   python -m src.data.tmdb --dvc         # every movie (~45 min) and `dvc add`
+   git add data/movie_details.dvc data/.gitignore && git commit -m "Update movie details"
+   dvc push && git push
+   ```
+
+The web must credit TMDB as the source of the images and details (TMDB terms of use).
+
+---
+
 ## Configuration (`params.yaml`)
 
 Application, serving, and data settings are defined in `params.yaml` at the root of the repository so they can be modified without altering source code:
@@ -191,7 +310,7 @@ Application, serving, and data settings are defined in `params.yaml` at the root
 ```yaml
 data:
   min_ratings: 10   # Minimum ratings per user and per movie for data cleaning / training (EDA recommendation)
-  raw_dir: "data/raw"
+  raw_dir: "data/raw/ml-32m"
   processed_dir: "data/processed"
   report_path: "data/processed/cleaning_report.json"
 
@@ -477,7 +596,7 @@ NDCG@10 by segment:
 
 ---
 
-## Model Registry & Champion (Epic 4 / US4.1 – US4.2)
+## Model Registry & Champion (Epic 4 / US4.1 – US4.3)
 
 Every trained model is a **version** of the registered model `recommender` in the team's MLflow
 Model Registry (DagsHub). The **champion** is the version with the alias `champion`: it is the one
@@ -486,6 +605,17 @@ Settings in `params.yaml → registry`.
 
 ```
 training run (US2.2 / US3.2) ──register (US4.1)──▶ recommender vN ──champion check (US4.2)──▶ @champion?
+                                                                  └─ promote / go back by hand (US4.3) ─▶ @champion
+```
+
+In short (details below):
+
+```bash
+python -m src.registry.register --run-id <run_id> --note "why"   # 1. register a model (US4.1)
+python -m src.registry.champion --version 5                      # 2. champion only if it is better (US4.2)
+python -m src.registry.promote --challenger 5                    # 3. or propose it as challenger...
+python -m src.registry.promote                                   #    ...and promote it (US4.3)
+python -m src.registry.promote --version 2                       # 4. go back to a previous version (US4.3)
 ```
 
 ### 1. Register a version (US4.1)
@@ -520,19 +650,75 @@ alias, so **a model worse than the champion is never promoted**.
 promoted/rejected, `champion.reason`, `champion.compared_with`, `champion.candidate_value`,
 `champion.champion_value`, `champion.checked_at`). In the MLflow UI: Models → recommender → version → Tags.
 
-**Roll back**: the replaced champion keeps the alias `previous-champion`:
+**Roll back**: the replaced champion keeps the alias `previous-champion`; go back to it (or to
+any version) with the command of the next section.
 
-```python
-from mlflow import MlflowClient
-c = MlflowClient()
-v = c.get_model_version_by_alias("recommender", "previous-champion").version
-c.set_registered_model_alias("recommender", "champion", v)
+### 3. Change the model in use: promote and go back (US4.3)
+
+The service loads `models:/recommender@champion`, so the model in use is changed by **moving a
+label**, with no code change. `src/registry/promote.py` moves it by hand:
+
+```bash
+# Promote: propose a version as challenger, then make it the champion
+python -m src.registry.promote --challenger 3     # version 3 gets the alias `challenger`
+python -m src.registry.promote --dry-run          # what would happen, nothing changes
+python -m src.registry.promote                    # the challenger becomes champion and loses `challenger`
+
+# Go back to a previous model: move the champion alias to that version
+python -m src.registry.promote --version 2
+```
+
+The command prints the champion before, the champion now and the link to its page in MLflow:
+
+```
+Promoted the challenger of 'recommender'.
+  Champion before: version 2 (ndcg_at_10 0.1055)
+  Champion now:    version 3 (ndcg_at_10 0.1100)
+  MLflow:          https://dagshub.com/e26-kairi/team-B1-recsys.mlflow/#/models/recommender/versions/3
+  To serve it: restart the service with MODEL_SOURCE=mlflow and check GET /health,
+  or rebuild the online files with `python -m src.serving.build_artifacts`.
+  To go back:  python -m src.registry.promote --version 2
+```
+
+| Case | What happens |
+|---|---|
+| A version has the alias `challenger` and you run the command | It gets `champion` and loses `challenger`; the old champion keeps `previous-champion` |
+| `--version N` | The alias `champion` moves to version N (used to go back). A lower NDCG@10 prints a warning but is allowed: it is your decision |
+| The version does not exist (or is not a number) | The command stops (exit code 2) with a message that names it and lists the existing versions. **The champion alias does not change** |
+| No version has `challenger` and no `--version` | The command stops and says how to mark a challenger. Nothing changes |
+| That version is already the champion | Nothing to move |
+
+Every move is written on the new champion as tags: `champion.decision = manual`,
+`champion.moved_by`, `champion.checked_at`, `champion.compared_with`.
+
+**This command or the automatic check?** `src.registry.champion` (section 2) is the automatic
+gate after a training: it never lets a worse model in. `src.registry.promote` is a person's
+decision: promoting a challenger after looking at it, or going back when the new model misbehaves.
+
+**See the new version in the service.** A running service keeps the model it loaded at start-up.
+After moving the alias, restart it and check `/health`:
+
+```bash
+MODEL_SOURCE=mlflow uvicorn api.main:app          # loads models:/recommender@champion at start-up
+curl http://127.0.0.1:8000/health
+# {"status": "ok", "model": {"source": "mlflow", "name": "recommender", "alias": "champion", "version": "3"}}
+```
+
+The online service does not load MLflow: it reads the precomputed files (US6.7). After a promotion
+or a rollback rebuild them from the new champion and upload them; `/health` then shows that
+version under `model` and `serving_files`:
+
+```bash
+python -m src.serving.build_artifacts             # champion from MLflow -> artifacts/serving/
 ```
 
 ### Tests
 
 `pytest tests/registry` runs against a real local MLflow server + registry (SQLite in a temporary
-folder, no DagsHub). `tests/registry/test_never_promote_worse.py` checks the pipeline with the
+folder, no DagsHub). `tests/registry/test_promote.py` checks the promotion and rollback command
+(US4.3), and `tests/registry/test_health_after_promotion.py` checks, with the real API and
+`MODEL_SOURCE=mlflow`, that `/health` shows the new version after moving the alias and restarting,
+and the previous one after going back. `tests/registry/test_never_promote_worse.py` checks the pipeline with the
 US2.2 results (popularity 0.0121 → EASE 0.1055 → BPR 0.0875 ⇒ EASE is champion, BPR rejected), that
 the champion's NDCG@10 never decreases over a random sequence of versions, ties, incomparable
 datasets/protocols, missing metrics, dry runs, `min_improvement` and lower-is-better metrics.

@@ -410,6 +410,70 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.footer__tmdb {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+
+.footer a {
+  color: inherit;
+}
+
+/* ---------- posters (task #196) ---------- */
+.poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: calc(var(--radius) - 4px);
+  background: var(--bg-soft);
+}
+
+.poster--thumb {
+  width: 56px;
+  border-radius: 6px;
+}
+
+.poster--cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(160deg, var(--cover-colour), #111 140%);
+}
+
+.poster__title {
+  font-weight: 800;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.poster__year {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.poster--thumb.poster--cover {
+  padding: 4px;
+}
+
+.poster--thumb .poster__title {
+  font-size: 0.55rem;
+  -webkit-line-clamp: 3;
+}
+
+.poster--thumb .poster__year {
+  display: none;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -435,7 +499,7 @@ body {
 
 .movie {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 56px 1fr auto;
   gap: 6px 16px;
   align-items: center;
   background: var(--panel);
@@ -455,7 +519,16 @@ body {
 }
 
 .movie .card__genres {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
+}
+
+.movie .poster--thumb {
+  grid-row: span 3;
+  align-self: start;
+}
+
+.movie .movie__rating {
+  grid-column: 2 / -1;
 }
 
 /* ---------- catalogue: genre filter and pages ---------- */
@@ -562,4 +635,13 @@ body {
 .search input {
   width: 100%;
   font-size: 1rem;
+}
+
+/* ---------- catalogue: decade and order ---------- */
+
+.filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
 }

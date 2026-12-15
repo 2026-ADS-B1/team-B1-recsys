@@ -19,6 +19,7 @@ DEFAULTS: Dict[str, Any] = {
     "model_name": "recommender",
     "champion_alias": "champion",
     "previous_alias": "previous-champion",
+    "challenger_alias": "challenger",
     "metric": "ndcg_at_10",
     "higher_is_better": True,
     "min_improvement": 0.0,

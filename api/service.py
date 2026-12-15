@@ -1,26 +1,32 @@
 """Recommendation logic used by the API.
 
-The model is chosen at startup (api/model_loader.py):
+The model is chosen at startup (api/model_loader.py or api/precomputed.py):
 
-* Baseline (default): pre-computed popularity ranking.  Every user, known or not,
-  is served from this global list.
+* Precomputed artifacts (US6.7 #82): loaded in seconds from `artifacts/serving/`
+  using only numpy/scipy/pandas (no 32M ratings read, no mlflow, no torch).
+* Baseline (default when no artifacts exist): pre-computed popularity ranking.
+  Every user, known or not, is served from this global list.
 * MLflow champion: a personalized model whose `predict` callable accepts a
   DataFrame with [user_id, movie_id] and returns one score per row.
   - Known user  → candidate movies (≥ min_ratings, genre/mood filter, rated-out)
-                   are scored at request time by the MLflow model.
+                   are scored at request time by the model.
   - Guest / new user → popularity fallback (pre-computed ranked_movies).
 """
 
+import os
 import re
+from pathlib import Path
 
 import pandas as pd
 
 from api.config import load_settings
-from api.data import load_movies, load_ratings
+from api.data import load_movie_details, load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
+from api.precomputed import load_precomputed_bundle, make_ease_predict
 
 DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
 DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
+DEFAULT_ARTIFACTS_DIR = "artifacts/serving"
 DEFAULT_MIN_RATINGS = 50
 
 
@@ -50,20 +56,15 @@ class RecommenderService:
         min_ratings: int = DEFAULT_MIN_RATINGS,
         model: LoadedModel | None = None,
         moods: dict[str, list[str]] | None = None,
+        movie_details: pd.DataFrame | None = None,
     ):
         # 1. The model in use ranks the movies (score from highest to lowest).
         #    Without a model given, use the one chosen in the environment (baseline by default).
         if model is None:
             model = load_model(ratings_df, movies_df, min_ratings)
-        self.model_info = model.info
-        self.source = model.label
         ranked = model.ranked_movies
 
-        # Personalized scorer (None → popularity fallback for every user)
-        self._predict = model.predict
-
-        # 2. Keep a light list of the ranked movies (popularity fallback / baseline)
-        self._items: list[dict] = [
+        items: list[dict] = [
             {
                 "movie_id": int(row.movie_id),
                 "title": str(row.title) if pd.notna(row.title) else "Unknown title",
@@ -72,8 +73,40 @@ class RecommenderService:
             }
             for row in ranked.itertuples(index=False)
         ]
+        catalogue = _build_catalogue(movies_df, ratings_df, movie_details)
+        rated: dict[int, frozenset[int]] = {
+            int(user): frozenset(movies)
+            for user, movies in ratings_df.groupby("user_id")["movie_id"]
+        }
+        self._init_state(
+            model_info=model.info,
+            source=model.label,
+            predict=model.predict,
+            items=items,
+            catalogue=catalogue,
+            rated=rated,
+            moods=moods,
+            min_ratings=min_ratings,
+        )
 
-        # 3. For every genre, the positions of its movies in the ranked list (case is ignored)
+    def _init_state(
+        self,
+        *,
+        model_info: dict,
+        source: str,
+        predict,
+        items: list[dict],
+        catalogue: list[dict],
+        rated: dict[int, frozenset[int]],
+        moods: dict[str, list[str]] | None = None,
+        min_ratings: int = DEFAULT_MIN_RATINGS,
+    ) -> None:
+        self.model_info = model_info
+        self.source = source
+        self._predict = predict
+        self._items = items
+
+        # For every genre, the positions of its movies in the ranked list (case is ignored)
         self._by_genre: dict[str, list[int]] = {}
         for position, item in enumerate(self._items):
             for genre in item["genres"]:
@@ -81,7 +114,7 @@ class RecommenderService:
         self._genre_lookup = {g.lower(): g for g in self._by_genre}
         self.genres = sorted(self._by_genre)
 
-        # 4. Moods from params.yaml: mood name -> genres (checked against the catalogue)
+        # Moods from params.yaml: mood name -> genres (checked against the catalogue)
         self.moods: dict[str, list[str]] = {}
         for mood, mood_genres in (moods or {}).items():
             unknown = [
@@ -95,25 +128,80 @@ class RecommenderService:
                 self._genre_lookup[g.strip().lower()] for g in mood_genres
             ]
 
-        # 5. Catalogue for the web app (GET /movies): every movie, most rated first
-        self._catalogue = _build_catalogue(movies_df, ratings_df)
+        self._catalogue = catalogue
+        self._rated = rated
+        # Optional precomputed matrix references (populated by from_artifacts)
+        self._ease_B = None
+        self._movie_to_idx: dict[int, int] = {}
+        self._idx_to_movie = None
+        self._liked_ratings_by_user: dict[int, list[tuple[int, float]]] = {}
+        # Catalogue for the web app (GET /movies): every movie, most rated first
+        self._min_ratings = min_ratings  # used by the "best_rated" order
+        # Posters shown on the recommendation cards (US6.14, AC1)
+        self._poster_by_id = {m["movie_id"]: m.get("poster_url") for m in catalogue}
 
-        # 6. For every user, the set of movies they have already rated
-        self._rated: dict[int, frozenset[int]] = {
-            int(user): frozenset(movies)
-            for user, movies in ratings_df.groupby("user_id")["movie_id"]
-        }
+    @classmethod
+    def from_artifacts(
+        cls,
+        artifacts_dir: str | Path,
+        *,
+        moods: dict[str, list[str]] | None = None,
+        verify_checksums: bool = False,
+    ) -> "RecommenderService":
+        """Build the service in seconds from precomputed files (no 32M ratings, no mlflow/torch)."""
+        bundle = load_precomputed_bundle(
+            artifacts_dir, verify_checksums=verify_checksums
+        )
+        predict = (
+            make_ease_predict(bundle.ease_B, bundle.movie_to_idx, bundle.liked_by_user)
+            if bundle.ease_B is not None
+            else None
+        )
+        service = cls.__new__(cls)
+        service._init_state(
+            model_info=bundle.model_info,
+            source=bundle.label,
+            predict=predict,
+            items=bundle.popular_items,
+            catalogue=bundle.catalogue,
+            rated=bundle.liked_by_user,
+            moods=moods,
+            min_ratings=int(bundle.manifest.get("min_ratings") or DEFAULT_MIN_RATINGS),
+        )
+        service._ease_B = bundle.ease_B
+        service._movie_to_idx = bundle.movie_to_idx
+        service._idx_to_movie = bundle.idx_to_movie
+        service._liked_ratings_by_user = bundle.liked_ratings_by_user
+        return service
 
     @classmethod
     def from_env(cls) -> "RecommenderService":
-        """Build the service from the data files and the settings in params.yaml."""
+        """Build the service from precomputed artifacts (when available) or raw/clean data."""
         settings = (
             load_settings()
-        )  # params.yaml -> serving.movies_path, ratings_path, min_ratings, moods
+        )  # params.yaml -> serving.movies_path, ratings_path, artifacts_dir, min_ratings, moods
+        model_source = os.getenv("MODEL_SOURCE", "").strip().lower()
+
+        if model_source == "precomputed":
+            target_dir = settings.artifacts_dir or DEFAULT_ARTIFACTS_DIR
+            return cls.from_artifacts(target_dir, moods=settings.moods)
+
+        if (
+            not model_source
+            and settings.artifacts_dir
+            and (Path(settings.artifacts_dir) / "manifest.json").exists()
+        ):
+            return cls.from_artifacts(settings.artifacts_dir, moods=settings.moods)
+
         ratings = load_ratings(settings.ratings_path)
         movies = load_movies(settings.movies_path)
+        details = load_movie_details(settings.movie_details_path)
         return cls(
-            ratings, movies, min_ratings=settings.min_ratings, moods=settings.moods
+            ratings,
+            movies,
+            min_ratings=settings.min_ratings,
+            moods=settings.moods,
+            movie_details=details,
         )
 
     def canonical_genre(self, genre: str) -> str:
@@ -136,11 +224,17 @@ class RecommenderService:
         genres: list[str] | None = None,
         page: int = 1,
         page_size: int = 20,
+        director: str | None = None,
+        decade: int | None = None,
+        order: str = "most_rated",
     ) -> dict:
-        """One page of the movie catalogue, most rated first (GET /movies).
+        """One page of the movie catalogue (GET /movies).
 
         - search: part of the title, upper or lower case (e.g. "toy" finds "Toy Story").
         - genres: keep movies that have any of these genres (case is ignored).
+        - director: part of the director's name, upper or lower case.
+        - decade: e.g. 1990 keeps movies from 1990 to 1999 (movies without a year are left out).
+        - order: most_rated (default), best_rated, newest or oldest.
         Raises UnknownGenreError if a genre doesn't exist.
         """
         movies = self._catalogue
@@ -150,6 +244,12 @@ class RecommenderService:
         text = (search or "").strip().lower()
         if text:
             movies = [m for m in movies if text in m["title"].lower()]
+        name = (director or "").strip().lower()
+        if name:
+            movies = [m for m in movies if m["director"] and name in m["director"].lower()]
+        if decade is not None:
+            movies = [m for m in movies if m["year"] and decade <= m["year"] < decade + 10]
+        movies = _sort(movies, order, self._min_ratings)
         start = (page - 1) * page_size
         return {
             "total": len(movies),
@@ -244,7 +344,12 @@ class RecommenderService:
             rec_source = "popular"
 
         return [
-            {"rank": i + 1, **item, "source": rec_source}
+            {
+                "rank": i + 1,
+                **item,
+                "poster_url": self._poster_by_id.get(item["movie_id"]),
+                "source": rec_source,
+            }
             for i, item in enumerate(picked)
         ]
 
@@ -252,14 +357,37 @@ class RecommenderService:
 _YEAR = re.compile(r"\((\d{4})\)\s*$")
 
 
-def _build_catalogue(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> list[dict]:
-    """Every movie with its year, genres, number of ratings and average rating.
+def _sort(movies: list[dict], order: str, min_ratings: int) -> list[dict]:
+    """Sort the catalogue. The sort is stable: ties keep the most rated first."""
+    if order == "best_rated":
+        # Movies with enough ratings first, so a single 5-star rating does not win
+        return sorted(movies, key=lambda m: (m["n_ratings"] < min_ratings, -(m["mean_rating"] or 0)))
+    if order == "newest":
+        return sorted(movies, key=lambda m: (m["year"] is None, -(m["year"] or 0)))
+    if order == "oldest":
+        return sorted(movies, key=lambda m: (m["year"] is None, m["year"] or 0))
+    return movies  # most_rated: the catalogue is already in this order
+
+
+def _or_none(value):
+    """Empty values of the movie details (NaN / NA) become None (null in the answer)."""
+    return None if pd.isna(value) else value
+
+
+def _build_catalogue(
+    movies_df: pd.DataFrame, ratings_df: pd.DataFrame, details: pd.DataFrame | None = None
+) -> list[dict]:
+    """Every movie with its year, genres, number of ratings, average rating and details.
 
     Ordered by number of ratings (most rated first), then by movie_id.
     Movies without ratings have n_ratings 0 and mean_rating None.
+    Details (poster_url, director, overview, runtime_min) are None when unknown.
     """
     stats = ratings_df.groupby("movie_id")["rating"].agg(["count", "mean"])
     table = movies_df.merge(stats, left_on="movie_id", right_index=True, how="left")
+    if details is None:
+        details = pd.DataFrame(columns=["movie_id", "poster_url", "director", "overview", "runtime_min"])
+    table = table.merge(details, on="movie_id", how="left")
     table["count"] = table["count"].fillna(0).astype(int)
     table = table.sort_values(["count", "movie_id"], ascending=[False, True])
 
@@ -282,6 +410,10 @@ def _build_catalogue(movies_df: pd.DataFrame, ratings_df: pd.DataFrame) -> list[
                 "mean_rating": (
                     round(float(row.mean), 2) if pd.notna(row.mean) else None
                 ),
+                "poster_url": _or_none(row.poster_url),
+                "director": _or_none(row.director),
+                "overview": _or_none(row.overview),
+                "runtime_min": int(row.runtime_min) if pd.notna(row.runtime_min) else None,
             }
         )
     return catalogue

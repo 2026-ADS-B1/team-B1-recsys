@@ -164,8 +164,9 @@ mlflow.pyfunc.log_model(
     input_example=pd.DataFrame({"user_id": [1, 1], "movie_id": [100, 200]}),
 )
 mlflow.register_model("runs:/<run_id>/model", "recommender")
-# then set the champion alias in the MLflow UI or:
-# mlflow.MlflowClient().set_registered_model_alias("recommender", "champion", version)
+# then make it the champion (US4.3, see README -> Model Registry):
+#   python -m src.registry.promote --version <version>
+# and restart the service: GET /health shows the new version.
 ```
 
 ## Endpoints

@@ -76,6 +76,9 @@ registry:
   champion_alias: "champion"
   # Alias kept on the version that was champion before the last promotion.
   previous_alias: "previous-champion"
+  # Alias of the version proposed to replace the champion. `python -m src.registry.promote`
+  # moves the champion alias to it (US4.3).
+  challenger_alias: "challenger"
   # US4.2: a version becomes champion only if `metric` (from its training run) is better
   # than the champion's by more than `min_improvement`; ties keep the champion.
   metric: "ndcg_at_10"

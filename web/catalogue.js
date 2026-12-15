@@ -225,6 +225,7 @@
 
   // ---------- start ----------
 
+  window.DiscoShell.mount({ active: "catalogue" });
   els.previous.addEventListener("click", () => goToPage(state.page - 1));
   els.next.addEventListener("click", () => goToPage(state.page + 1));
   els.clearGenres.addEventListener("click", () => {

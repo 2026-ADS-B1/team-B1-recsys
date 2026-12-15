@@ -1,0 +1,54 @@
+/*
+ * Flags of Videoclub Disco Loco (01_DESIGN.md §2).
+ *
+ * Unfinished parts stay behind a flag so they never break the rest. Turn a flag
+ * on in DEFAULTS when its PR is ready.
+ *
+ *   store        "mock" (accounts in this browser) or "api" (Dídac's accounts API).
+ *                ?store=api or ?store=mock in the page address switches it, for testing.
+ *   street3d     3D street on the entry page (PR later).
+ *   music        lo-fi music and the header speaker.
+ *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
+ *   pages.*      pages that exist yet: shelf (PR05), films, members (PR06).
+ *
+ * Works in the browser as window.DiscoConfig (the flags plus the helpers below)
+ * and in Node with require() for the tests.
+ */
+(function (root) {
+  "use strict";
+
+  const STORES = ["mock", "api"];
+
+  const DEFAULTS = Object.freeze({
+    store: "mock",
+    street3d: false,
+    music: false,
+    themedRooms: false,
+    pages: Object.freeze({ shelf: false, films: false, members: false }),
+  });
+
+  /** The store asked for in the address (?store=api), or null if none or not valid. */
+  function storeFromSearch(search) {
+    const value = new URLSearchParams(search || "").get("store");
+    const store = (value || "").trim().toLowerCase();
+    return STORES.includes(store) ? store : null;
+  }
+
+  /** The flags for a page address query string (e.g. "?store=api"). */
+  function build(search) {
+    return {
+      ...DEFAULTS,
+      pages: { ...DEFAULTS.pages },
+      store: storeFromSearch(search) || DEFAULTS.store,
+    };
+  }
+
+  const helpers = { STORES, DEFAULTS, storeFromSearch, build };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = helpers;
+  } else {
+    const search = root.location ? root.location.search : "";
+    root.DiscoConfig = Object.assign(build(search), helpers);
+  }
+})(typeof window !== "undefined" ? window : globalThis);

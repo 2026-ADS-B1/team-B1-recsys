@@ -1,0 +1,83 @@
+/*
+ * Videoclub Disco Loco – design tokens (01_DESIGN.md §3.1).
+ *
+ * One block per room and mode, chosen by attributes on <html>:
+ *   <html data-room="walnut" data-mode="dark">
+ * Walnut dark is also the default (:root), so a page without the attributes
+ * still looks right. Other rooms come in later PRs (PR02 / PR12).
+ *
+ * The §3.1 tokens are --bg … --border. The tokens after them are helpers for
+ * text that must pass AA (4.5:1): the light Walnut accent (#a8741c) is only
+ * 3.45:1 on --bg, so text and buttons use --accent-text / --button-bg.
+ */
+
+/* Shared values (same in every room and mode). */
+:root {
+  --font-logo: "Shrikhand", "DM Serif Display", Georgia, serif;
+  --font-title: "DM Serif Display", Georgia, "Times New Roman", serif;
+  --font-hand: "Covered By Your Grace", "Comic Sans MS", cursive;
+  --font-tech: "Special Elite", "Courier New", Courier, monospace;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --postit: #f2d98a;
+  --postit-text: #3d2c06;
+
+  --radius: 10px;
+  --radius-small: 6px;
+  --page-width: 1100px;
+}
+
+/* ---------- Walnut · dark (default) ---------- */
+:root,
+[data-room="walnut"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #1b1512;
+  --surface: #2a211b;
+  --header: #241b16;
+  --text: #efe5d3;
+  --muted: #a8957c;
+  --logo: #d9a441;
+  --accent: #d9a441;
+  --stripe: #d9a441;
+  --stripe-text: #1b1512;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #4a3a2e;
+
+  /* helpers */
+  --accent-text: #d9a441; /* accent used as text: 7.0:1 on --surface */
+  --accent-soft: rgba(217, 164, 65, 0.14);
+  --button-bg: #d9a441;
+  --button-text: #1b1512; /* 8.0:1 */
+  --focus: #d9a441;
+  --danger-text: #ff8a7a; /* 6.9:1 on --surface */
+  --ok-text: #9cc58a; /* 8.1:1 on --surface */
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Walnut · light ---------- */
+[data-room="walnut"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #f3ece0;
+  --surface: #fbf6ec;
+  --header: #e9dfcd;
+  --text: #2a1f17;
+  --muted: #7a6550;
+  --logo: #8a2a22;
+  --accent: #a8741c;
+  --stripe: #d9a441;
+  --stripe-text: #2a1f17;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #d6c8b0;
+
+  /* helpers */
+  --accent-text: #8a5f14; /* 4.8:1 on --bg, 5.2:1 on --surface */
+  --accent-soft: rgba(168, 116, 28, 0.14);
+  --button-bg: #8a5f14;
+  --button-text: #fff; /* 5.6:1 */
+  --focus: #8a5f14;
+  --danger-text: #a32a22; /* 6.1:1 on --bg */
+  --ok-text: #3f6b2a; /* 5.8:1 on --surface */
+  --shadow: 0 8px 20px rgba(60, 40, 20, 0.15);
+}

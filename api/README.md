@@ -36,6 +36,7 @@ root of the repository. Change them there, not in the code:
 serving:
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
+  movie_details_path: "data/movie_details/movie_details.parquet"  # posters, directors... (TMDB)
   min_ratings: 50   # a movie needs at least 50 ratings to be recommended
 ```
 
@@ -54,9 +55,9 @@ different model, change the variables (or promote another model in MLflow) and
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODEL_SOURCE` | `baseline` | `baseline` = popularity baseline computed at startup. `mlflow` = model from the MLflow registry |
-| `MODEL_NAME` | `recommender` | Registered model name (only with `MODEL_SOURCE=mlflow`) |
-| `MODEL_ALIAS` | `champion` | Alias of the version to load, e.g. `champion` or `challenger` |
-| `MLFLOW_TRACKING_URI` | – | Where the MLflow server is, e.g. `http://localhost:5000` |
+| `MODEL_NAME` | `registry.model_name` in params.yaml (`recommender`) | Registered model name (only with `MODEL_SOURCE=mlflow`) |
+| `MODEL_ALIAS` | `registry.champion_alias` in params.yaml (`champion`) | Alias of the version to load, e.g. `champion` or `challenger` |
+| `MLFLOW_TRACKING_URI` | `tracking.uri` in params.yaml (team DagsHub server) | Only to use another MLflow server, e.g. `http://localhost:5000` |
 
 `GET /health` shows the model that is loaded, for example:
 
@@ -64,10 +65,12 @@ different model, change the variables (or promote another model in MLflow) and
 {"status": "ok", "model": {"source": "mlflow", "name": "recommender", "alias": "champion", "version": "3"}}
 ```
 
-Example with MLflow (needs `pip install mlflow` and a registered model):
+Example with the team champion (mlflow is in `api/requirements.txt`). The server address comes from
+`params.yaml` and the DagsHub login from `.dvc/config.local` or `MLFLOW_TRACKING_USERNAME` /
+`MLFLOW_TRACKING_PASSWORD`, so only the model source has to be set:
 
 ```bash
-MODEL_SOURCE=mlflow MLFLOW_TRACKING_URI=http://localhost:5000 uvicorn api.main:app
+MODEL_SOURCE=mlflow uvicorn api.main:app
 ```
 
 ## Model contract
@@ -100,9 +103,50 @@ POST /recommend  user_id=42, genre="Comedy"
 
 | Situation | Scoring |
 |---|---|
-| Known user (`user_id` in the data) + MLflow model | Candidates scored at request time by calling `model.predict(pairs_df)` |
-| Guest / new user (no `user_id` or not in data) | Popularity fallback: pre-computed `ranked_movies` list |
+| Model with a movie-to-movie matrix (the champion, EASE) + rated movies | **Personal, from the list of ratings (US2.3)**: see below. No user id seen in training is needed |
+| Known user (`user_id` in the data) + MLflow model without a matrix | Candidates scored at request time by calling `model.predict(pairs_df)` |
+| Guest, or nothing liked yet | Popularity fallback: pre-computed `ranked_movies` list |
 | Baseline source (`MODEL_SOURCE=baseline`) | Popularity fallback for every request (no personalization) |
+
+### Personal recommendations from rated movies (US2.3)
+
+The champion is a movie-to-movie matrix `B`, so a person is just the movies they liked:
+`score(movie j) = sum of B[i, j] over the liked movies i` (`src/models/item_scoring.py`).
+The matrix comes from the precomputed files (`ease_B.npz`) or from the champion loaded
+from MLflow: the same model, with no retraining for new users or new ratings.
+
+| Who asks | Ratings used |
+|---|---|
+| **Signed-in user** | The ratings saved in the app (database of US6.11 / US6.6) |
+| **Demo user** (`user_id` = a MovieLens id of `serving.demo_user_ids`) | MovieLens history **plus** the ratings saved in the app; a saved rating replaces the MovieLens one for the same movie |
+| **Ratings in the request** (`ratings`) | Those ratings, added to the ones above (e.g. the onboarding, US6.12) |
+| **Guest** | None: popular list by genre or mood, as before |
+
+- Only ratings **at or above the "liked" threshold** count: `models.ease.implicit_min_rating`
+  in `params.yaml` (4.0, the same as in training; online it is read from `manifest.json`).
+- Movies already rated, liked or not, are **never recommended**.
+- With no liked movie the answer is the popular list (without the rated movies), `source: "popular"`.
+- The same ratings and the same model version give the same movies in the same order.
+
+**Connecting the database (US6.11).** The service asks one function for the saved ratings of
+whoever sent the request (`api/saved_ratings.py`). Pass it to `create_app`:
+
+```python
+from api.saved_ratings import SavedProfile
+
+def saved_profile(request):                      # request: starlette Request
+    account = account_of(request)                # e.g. from the signed session token
+    if account is None:
+        return None                              # guest
+    return SavedProfile(
+        ratings=[(r.movie_id, r.rating) for r in account.ratings],
+        movielens_user_id=account.movielens_user_id,   # demo users only, else None
+    )
+
+app = create_app(saved_profile=saved_profile)
+```
+
+Until it is connected nobody is signed in, and the app can send the ratings in the request.
 
 The popularity fallback (`ranked_movies`) is always pre-computed at startup from
 `compute_movie_stats`, so a guest always gets a valid answer regardless of which
@@ -133,6 +177,7 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -144,25 +189,79 @@ The page and the API share the same address, so no CORS settings are needed.
 ### GET /movies
 
 ```
-GET /movies?search=toy&genre=Comedy&genre=Drama&page=1&page_size=20
+GET /movies?search=toy&genre=Comedy&genre=Drama&director=lasseter&decade=1990&order=best_rated&page=1&page_size=20
 ```
 
-All parameters are optional:
+All parameters are optional and work together:
 
 - `search`: part of the title, upper or lower case (`toy` finds "Toy Story (1995)").
 - `genre`: keep movies of that genre; repeat it to keep movies of **any** of them. A genre that doesn't exist answers 422.
+- `director`: part of the director's name, upper or lower case (`nolan` finds Christopher Nolan).
+- `decade`: `1990` keeps movies from 1990 to 1999. It must end in 0 (otherwise 422). Movies without a year are left out.
+- `order`:
+  - `most_rated` (default): most ratings first.
+  - `best_rated`: highest average rating first, but movies with fewer than `serving.min_ratings` ratings go last
+    (so a movie with a single 5-star rating does not top the list).
+  - `newest` / `oldest`: by year; movies without a year go last.
 - `page` (from 1, default 1) and `page_size` (1 to 100, default 20).
 
-Movies are ordered by number of ratings (most rated first). Answer:
+Answer:
 
 ```json
 {"total": 2, "page": 1, "page_size": 20,
  "movies": [{"movie_id": 1, "title": "Toy Story (1995)", "year": 1995,
              "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
-             "n_ratings": 68469, "mean_rating": 3.9}]}
+             "n_ratings": 68469, "mean_rating": 3.9,
+             "poster_url": "https://image.tmdb.org/t/p/w342/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
+             "director": "John Lasseter", "overview": "Led by Woody, Andy's toys...", "runtime_min": 81}]}
 ```
 
-`mean_rating` is `null` for a movie without ratings. A page after the last one has an empty `movies` list.
+`mean_rating` is `null` for a movie without ratings, and `year` when the title has no year.
+`poster_url`, `director`, `overview` and `runtime_min` come from TMDB (`serving.movie_details_path`,
+downloaded with `dvc pull`, see the main README) and are `null` when unknown. If the file is missing the
+service still starts, without them. A page after the last one has an empty `movies` list.
+
+### GET /movies/{movie_id}/similar
+
+The movies closest to a movie in the model, best first, for the movie page (US2.3 / US6.15).
+
+```
+GET /movies/1/similar?n=5
+```
+
+- `n`: how many movies (1 to 50, default 10).
+
+```json
+{
+  "movie_id": 1,
+  "title": "Toy Story (1995)",
+  "source": "model",
+  "model_name": "recommender",
+  "model_version": "2",
+  "similar": [
+    {
+      "rank": 1,
+      "movie_id": 3114,
+      "title": "Toy Story 2 (1999)",
+      "year": 1999,
+      "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+      "poster_url": "https://image.tmdb.org/t/p/w342/....jpg",
+      "mean_rating": 3.81,
+      "score": 0.41
+    }
+  ]
+}
+```
+
+- `source: "model"`: the movies come from the movie-to-movie matrix `B` of the model in use
+  (`src/models/item_scoring.py`). `B` is not symmetric, so the similarity of two movies is the
+  weight in both directions, `B[a, b] + B[b, a]`; only movies with a positive similarity are
+  returned, so there can be fewer than `n`.
+- `source: "popular"`: the model has no matrix (baseline) or does not know the movie (too few
+  ratings). The most popular movies that share a genre are returned, so the page is never empty.
+- The same movie and the same model version always give the same list.
+
+Errors: `404` movie not in the catalogue; `422` `n` out of range.
 
 ### POST /recommend
 
@@ -171,10 +270,15 @@ Every field is optional:
 ```json
 {"user_id": 1, "genre": "Comedy", "n": 5}
 {"mood": "relaxed"}
+{"ratings": [{"movie_id": 318, "rating": 5}, {"movie_id": 1, "rating": 2}], "n": 5}
 ```
 
-- `user_id` given: the user must exist; movies they already rated are left out.
-- `user_id` missing: a new user, who gets the best-rated movies.
+- `user_id` given: a demo user (MovieLens id). The user must exist; they get personal movies
+  from their MovieLens history, and movies they already rated are left out.
+- `ratings` given: movies the person has rated (`rating` from 0.5 to 5). Those with 4 stars or
+  more give personal recommendations without a known `user_id`; rated movies are left out.
+  With `user_id`, they are added to the MovieLens history (US2.3).
+- neither: a guest, who gets the best-rated movies.
 - `genre` given: only movies of that genre (upper or lower case both work).
 - `mood` given: only movies that fit that mood (see the list below). Send a genre **or** a mood, not both.
 - `n`: how many movies (1 to 50, default 5).
@@ -196,17 +300,23 @@ Answer:
       "title": "Toy Story (1995)",
       "genres": ["Animation", "Children's", "Comedy"],
       "score": 4.12,
-      "source": "personal"
+      "source": "personal",
+      "because": {"movie_id": 3114, "title": "Toy Story 2 (1999)"}
     }
   ]
 }
 ```
 
 - `model_name` and `model_version`: name and version of the model currently loaded (from `model_info`).
-- `recommendations[i].source`: `"personal"` when ranked by the personalized MLflow model for a known user, or `"popular"` when served from the popularity fallback (guest/new user or baseline model).
+- `recommendations[i].source`: `"personal"` when ranked by the model from the rated movies (or for a known user), or `"popular"` when served from the popularity fallback (guest, nothing liked yet, or baseline model).
+
+- `recommendations[i].because`: for a personal recommendation, the movie the person liked that
+  **added most to its score** (the largest weight in the movie-to-movie matrix), so the app can
+  show *"Because you liked X"* (US2.3). `null` for popular recommendations, and in the rare case
+  that no liked movie adds to the score.
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
-lists the valid ones), a genre and a mood sent together, or an invalid request.
+lists the valid ones), a genre and a mood sent together, a rating outside 0.5-5, or an invalid request.
 
 ### Moods
 

@@ -5,13 +5,28 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class RatingIn(BaseModel):
+    """One rated movie sent with the request."""
+
+    movie_id: int = Field(ge=1)
+    rating: float = Field(ge=0.5, le=5.0, description="Stars, from 0.5 to 5.")
+
+
 class RecommendRequest(BaseModel):
     """What the client sends to POST /recommend. Every field is optional."""
 
     user_id: int | None = Field(
         default=None,
         ge=1,
-        description="MovieLens user id. Leave it out for a new user with no history.",
+        description="MovieLens user id of a demo user: their MovieLens history is used. "
+        "Leave it out for a guest or a new user.",
+    )
+    ratings: list[RatingIn] | None = Field(
+        default=None,
+        max_length=5000,
+        description="Movies the person has rated (US2.3). Ratings of 4 or more count as liked "
+        "and give personal recommendations without a known user id; rated movies are never "
+        "recommended. With user_id they are added to the MovieLens history.",
     )
     genre: str | None = Field(
         default=None,
@@ -24,6 +39,13 @@ class RecommendRequest(BaseModel):
     n: int = Field(default=5, ge=1, le=50, description="How many movies to return.")
 
 
+class BecauseOut(BaseModel):
+    """The rated movie that weighed most in a personal recommendation (US2.3, AC4)."""
+
+    movie_id: int
+    title: str
+
+
 class MovieOut(BaseModel):
     """One recommended movie."""
 
@@ -32,8 +54,14 @@ class MovieOut(BaseModel):
     title: str
     genres: list[str]
     score: float = Field(description="Recommendation score: higher means more recommended.")
+    poster_url: str | None = Field(default=None, description="TMDB poster, or null (US6.14).")
     source: Literal["personal", "popular"] = Field(
         description="Whether this recommendation comes from the personalized model ('personal') or the popularity fallback ('popular')."
+    )
+    because: BecauseOut | None = Field(
+        default=None,
+        description="For a personal recommendation, the movie the person liked that added most "
+        "to its score: show it as 'Because you liked X'. Null for popular recommendations.",
     )
 
 
@@ -47,6 +75,34 @@ class RecommendResponse(BaseModel):
     model_name: str = Field(description="Name of the model in use.")
     model_version: str = Field(description="Version of the model in use.")
     recommendations: list[MovieOut]
+
+
+class SimilarMovieOut(BaseModel):
+    """One movie similar to the one asked for."""
+
+    rank: int = Field(description="Position in the list, starting at 1.")
+    movie_id: int
+    title: str
+    year: int | None = None
+    genres: list[str]
+    poster_url: str | None = None
+    mean_rating: float | None = None
+    score: float = Field(description="Similarity in the model (or popularity score): higher is closer.")
+
+
+class SimilarMoviesResponse(BaseModel):
+    """Answer of GET /movies/{movie_id}/similar (US2.3, AC5)."""
+
+    movie_id: int
+    title: str
+    source: Literal["model", "popular"] = Field(
+        description="'model': the closest movies in the movie-to-movie matrix of the model in use. "
+        "'popular': the model has no matrix or does not know the movie, so the most popular "
+        "movies that share a genre are returned."
+    )
+    model_name: str
+    model_version: str
+    similar: list[SimilarMovieOut]
 
 
 # Examples shown in the documentation page (/docs)
@@ -67,6 +123,17 @@ REQUEST_EXAMPLES = {
         "summary": "Known user + genre",
         "value": {"user_id": 1, "genre": "Drama", "n": 5},
     },
+    "new_user_with_ratings": {
+        "summary": "New user who has rated some movies",
+        "value": {
+            "ratings": [
+                {"movie_id": 318, "rating": 5},
+                {"movie_id": 858, "rating": 4.5},
+                {"movie_id": 1, "rating": 2},
+            ],
+            "n": 5,
+        },
+    },
 }
 
 EXAMPLE_RESPONSE = {
@@ -84,6 +151,7 @@ EXAMPLE_RESPONSE = {
             "genres": ["Drama"],
             "score": 4.52,
             "source": "personal",
+            "because": {"movie_id": 858, "title": "Godfather, The (1972)"},
         },
         {
             "rank": 2,

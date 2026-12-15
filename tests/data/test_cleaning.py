@@ -69,7 +69,7 @@ def test_load_data_settings_reads_from_params_yaml():
     settings = load_data_settings("params.yaml")
     assert isinstance(settings, DataSettings)
     assert settings.min_ratings == 10
-    assert settings.raw_dir == "data/raw"
+    assert settings.raw_dir == "data/raw/ml-32m"
     assert settings.processed_dir == "data/processed"
 
 

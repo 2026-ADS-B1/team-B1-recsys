@@ -6,7 +6,8 @@ picked up just by restarting the service, without changing any code:
 - MODEL_SOURCE=baseline (default): the team's popularity baseline
   (src/models/baseline.py), computed from the ratings at startup.
 - MODEL_SOURCE=mlflow: the model registered in MLflow as MODEL_NAME with the
-  alias MODEL_ALIAS (default "recommender" and "champion"). MLflow is only
+  alias MODEL_ALIAS (default: params.yaml -> registry, "recommender@champion"),
+  on the MLflow server of params.yaml -> tracking.uri (issue #206). MLflow is only
   imported in this case, so it is not needed to run the baseline or the tests.
 
 Model contract (agreed with US2.2 / US4.2):
@@ -60,6 +61,9 @@ class LoadedModel:
     ranked_movies: pd.DataFrame  # movie_id, title, genres, score (best first)
     predict: Callable[[pd.DataFrame], "pd.Series | list"] | None = None
     info: dict = field(default_factory=dict)  # source, name, alias, version
+    # Movie-to-movie matrix of the model (src.models.item_scoring.ItemMatrix), when it has
+    # one (EASE). With it the service recommends from any list of ratings (US2.3).
+    item_matrix: object | None = None
 
     @property
     def label(self) -> str:
@@ -104,6 +108,50 @@ def _mlflow_predict(mlflow_model) -> Callable[[pd.DataFrame], pd.Series]:
     return _predict
 
 
+def _item_matrix_of(mlflow_model):
+    """The movie-to-movie matrix of the loaded champion, or None if it has none (US2.3).
+
+    Read from the stored model: no retraining, and it works with the versions that were
+    registered before US2.3.
+    """
+    from src.models.item_scoring import ItemMatrix
+
+    try:
+        return ItemMatrix.from_pyfunc(mlflow_model)
+    except (ValueError, AttributeError):
+        return None
+
+
+def _point_mlflow_at_team_server(mlflow) -> None:
+    """Use the MLflow server of params.yaml -> tracking.uri (issue #206).
+
+    Same settings as training and the registry (src/tracking/config.py):
+    MLFLOW_TRACKING_URI wins over the file. For a remote server the credentials
+    come from MLFLOW_TRACKING_USERNAME / MLFLOW_TRACKING_PASSWORD or, on local,
+    from the DVC login in .dvc/config.local. Nothing is typed by hand.
+    """
+    from src.tracking.config import TrackingError, load_settings, resolve_credentials
+
+    try:
+        settings = load_settings()
+    except TrackingError as exc:
+        raise ModelLoadError(str(exc)) from exc
+    if settings.is_remote:
+        creds = resolve_credentials()
+        if creds is not None:
+            os.environ["MLFLOW_TRACKING_USERNAME"] = creds[0]
+            os.environ["MLFLOW_TRACKING_PASSWORD"] = creds[1]
+    mlflow.set_tracking_uri(settings.uri)
+
+
+def _registry_defaults() -> tuple[str, str]:
+    """Model name and champion alias from params.yaml -> registry (Epic 4)."""
+    from src.registry.connection import registry_settings
+
+    cfg = registry_settings(os.getenv("PARAMS_PATH", "params.yaml"))
+    return str(cfg["model_name"]), str(cfg["champion_alias"])
+
+
 def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> LoadedModel:
     """Load models:/<name>@<alias> from the MLflow registry.
 
@@ -119,9 +167,10 @@ def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> Loaded
         import mlflow
     except ImportError as exc:
         raise ModelLoadError(
-            "MODEL_SOURCE=mlflow needs the mlflow package: pip install mlflow"
+            "MODEL_SOURCE=mlflow needs the mlflow package: pip install -r api/requirements.txt"
         ) from exc
 
+    _point_mlflow_at_team_server(mlflow)
     try:
         version = mlflow.MlflowClient().get_model_version_by_alias(name, alias).version
         mlflow_model = mlflow.pyfunc.load_model(f"models:/{name}@{alias}")
@@ -139,6 +188,7 @@ def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> Loaded
         ranked_movies=ranked,
         predict=_mlflow_predict(mlflow_model),
         info=info,
+        item_matrix=_item_matrix_of(mlflow_model),
     )
 
 
@@ -150,8 +200,9 @@ def load_model(
     if source == "baseline":
         return _load_baseline(ratings_df, movies_df, min_ratings)
     if source == "mlflow":
-        name = os.getenv("MODEL_NAME", DEFAULT_MODEL_NAME)
-        alias = os.getenv("MODEL_ALIAS", DEFAULT_MODEL_ALIAS)
+        default_name, default_alias = _registry_defaults()
+        name = os.getenv("MODEL_NAME", default_name)
+        alias = os.getenv("MODEL_ALIAS", default_alias)
         return _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias)
     raise ModelLoadError(
         f"Unknown MODEL_SOURCE '{source}'. Use 'baseline' or 'mlflow'."

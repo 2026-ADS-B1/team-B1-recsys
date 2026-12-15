@@ -11,18 +11,27 @@ The model is chosen at startup (api/model_loader.py or api/precomputed.py):
   - Known user  → candidate movies (≥ min_ratings, genre/mood filter, rated-out)
                    are scored at request time by the model.
   - Guest / new user → popularity fallback (pre-computed ranked_movies).
+
+Personal recommendations from a list of ratings (US2.3): when the model has a
+movie-to-movie matrix (EASE), the service scores the movies from what the person has
+rated, with no user id seen in training:
+  - Demo user (user_id) → MovieLens history plus the ratings saved in the app.
+  - Signed-in user / ratings sent in the request → those ratings.
+  - Guest, or nothing liked yet → popular list by genre or mood.
 """
 
 import os
 import re
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from api.config import load_settings
 from api.data import load_movie_details, load_movies, load_ratings
 from api.model_loader import LoadedModel, load_model
 from api.precomputed import load_precomputed_bundle, make_ease_predict
+from src.models.item_scoring import ItemMatrix, latest_ratings, liked_threshold_from_params
 
 DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
 DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
@@ -44,6 +53,21 @@ class UnknownMoodError(Exception):
 
 class InvalidMoodConfigError(Exception):
     """A mood in params.yaml uses a genre that is not in the catalogue."""
+
+
+class _RatingsHistory:
+    """MovieLens ratings of every user as three arrays sorted by user (fast lookup)."""
+
+    def __init__(self, ratings_df: pd.DataFrame):
+        table = ratings_df[["user_id", "movie_id", "rating"]].sort_values("user_id", kind="stable")
+        self._users = table["user_id"].to_numpy()
+        self._movies = table["movie_id"].to_numpy()
+        self._ratings = table["rating"].to_numpy(dtype=float)
+
+    def __call__(self, user_id: int) -> list[tuple[int, float]]:
+        lo = int(np.searchsorted(self._users, user_id, side="left"))
+        hi = int(np.searchsorted(self._users, user_id, side="right"))
+        return list(zip(self._movies[lo:hi].tolist(), self._ratings[lo:hi].tolist()))
 
 
 class RecommenderService:
@@ -87,6 +111,8 @@ class RecommenderService:
             rated=rated,
             moods=moods,
             min_ratings=min_ratings,
+            item_matrix=getattr(model, "item_matrix", None),
+            history=_RatingsHistory(ratings_df),
         )
 
     def _init_state(
@@ -100,11 +126,23 @@ class RecommenderService:
         rated: dict[int, frozenset[int]],
         moods: dict[str, list[str]] | None = None,
         min_ratings: int = DEFAULT_MIN_RATINGS,
+        item_matrix: ItemMatrix | None = None,
+        liked_threshold: float | None = None,
+        history=None,
     ) -> None:
         self.model_info = model_info
         self.source = source
         self._predict = predict
         self._items = items
+        # US2.3: movie-to-movie matrix of the model (None for the baseline), the rating from
+        # which a movie counts as liked, and the MovieLens ratings of a user (demo users).
+        self._item_matrix = item_matrix
+        self._liked_threshold = (
+            float(liked_threshold)
+            if liked_threshold is not None
+            else liked_threshold_from_params(os.getenv("PARAMS_PATH", "params.yaml"))
+        )
+        self._history = history or (lambda user_id: [])
 
         # For every genre, the positions of its movies in the ranked list (case is ignored)
         self._by_genre: dict[str, list[int]] = {}
@@ -167,6 +205,13 @@ class RecommenderService:
             rated=bundle.liked_by_user,
             moods=moods,
             min_ratings=int(bundle.manifest.get("min_ratings") or DEFAULT_MIN_RATINGS),
+            item_matrix=(
+                ItemMatrix(B=bundle.ease_B, idx_to_movie=bundle.idx_to_movie)
+                if bundle.ease_B is not None
+                else None
+            ),
+            liked_threshold=bundle.manifest.get("liked_threshold"),
+            history=lambda user_id: bundle.liked_ratings_by_user.get(user_id, []),
         )
         service._ease_B = bundle.ease_B
         service._movie_to_idx = bundle.movie_to_idx
@@ -300,30 +345,51 @@ class RecommenderService:
     # Public API
     # ------------------------------------------------------------------
 
+    def profile_ratings(
+        self,
+        user_id: int | None = None,
+        ratings: list[tuple[int, float]] | None = None,
+    ) -> dict[int, float]:
+        """Everything the person has rated: {movie_id: rating} (US2.3, AC3).
+
+        MovieLens history of the demo user first, then the ratings saved in the app:
+        a saved rating replaces the MovieLens one for the same movie.
+        """
+        profile: dict[int, float] = {}
+        if user_id is not None:
+            profile.update(latest_ratings(self._history(user_id)))
+        profile.update(latest_ratings(ratings or []))
+        return profile
+
     def recommend(
         self,
         user_id: int | None = None,
         genre: str | None = None,
         n: int = 5,
         mood: str | None = None,
+        ratings: list[tuple[int, float]] | None = None,
     ) -> list[dict]:
         """Top-n movies, ordered by score.
 
-        Known user + personalized model:
-            Candidate movies (genre/mood filtered, rated-out) are scored at
-            request time by calling model.predict(user_id × movie_id pairs).
+        Personal (model with a movie-to-movie matrix, US2.3):
+            The movies are scored from what the person has rated: the MovieLens history
+            of a demo user (`user_id`) plus the saved `ratings`, or only the `ratings`
+            of a signed-in / new user. Ratings >= the liked threshold count; rated
+            movies are never recommended.
 
-        Guest / new user OR baseline model:
-            Falls back to the pre-computed popularity ranking.
+        Known user + personalized model without a matrix:
+            Candidate movies are scored by model.predict(user_id × movie_id pairs).
+
+        Guest, nothing liked yet, OR baseline model:
+            Falls back to the pre-computed popularity ranking (by genre or mood).
         """
         if user_id is not None and user_id not in self._rated:
             raise UserNotFoundError(user_id)
 
-        rated = (
-            self._rated.get(user_id, frozenset())
-            if user_id is not None
-            else frozenset()
-        )
+        profile = self.profile_ratings(user_id, ratings)
+        rated = set(profile)
+        if user_id is not None:
+            rated |= self._rated.get(user_id, frozenset())
 
         # Apply genre / mood filter and exclude already-rated movies
         filtered = [
@@ -331,17 +397,28 @@ class RecommenderService:
             if item["movie_id"] not in rated
         ]
 
-        # --- Personalized path: known user + MLflow model ---
-        if user_id is not None and self._predict is not None:
-            # Score every candidate, then take top-n
-            scored = self._score_for_user(user_id, filtered)
-            picked = scored[:n]
+        picked = None
+        rec_source = "popular"
+        if self._item_matrix is not None:
+            # --- Personal path (US2.3): score the candidates from the rated movies ---
+            top = self._item_matrix.recommend_from_ratings(
+                profile.items(),
+                n=n,
+                liked_threshold=self._liked_threshold,
+                allowed_movie_ids=[item["movie_id"] for item in filtered],
+            )
+            if top:
+                by_id = {item["movie_id"]: item for item in filtered}
+                picked = [{**by_id[movie_id], "score": score} for movie_id, score in top]
+                rec_source = "personal"
+        elif user_id is not None and self._predict is not None:
+            # --- Known user + model without a matrix: score every candidate pair ---
+            picked = self._score_for_user(user_id, filtered)[:n]
             rec_source = "personal"
-        else:
-            # --- Popularity fallback: baseline or guest/new user ---
+        if picked is None:
+            # --- Popularity fallback: baseline, guest, or nothing liked yet ---
             # filtered is already sorted by popularity score
             picked = filtered[:n]
-            rec_source = "popular"
 
         return [
             {

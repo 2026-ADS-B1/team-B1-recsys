@@ -17,6 +17,7 @@ from api.schemas import (
     RecommendRequest,
     RecommendResponse,
 )
+from api.saved_ratings import SavedProfileProvider, no_saved_profile
 from src.serving.bucket import ensure_local_files
 from api.service import (
     RecommenderService,
@@ -30,11 +31,15 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
 def create_app(
-    service: RecommenderService | None = None, web_dir: str | Path | None = WEB_DIR
+    service: RecommenderService | None = None,
+    web_dir: str | Path | None = WEB_DIR,
+    saved_profile: SavedProfileProvider = no_saved_profile,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
     web_dir is the folder of the web app served at "/" (None: don't serve it).
+    saved_profile gives the ratings saved in the app by whoever sent the request
+    (api/saved_ratings.py): the database of US6.11 plugs in here. Default: nobody signed in.
     """
 
     @asynccontextmanager
@@ -87,11 +92,23 @@ def create_app(
     ) -> RecommendResponse:
         """Return movies ordered from most to least recommended.
 
-        - **user_id**: a known user gets movies they haven't rated yet. Leave it out for a new user.
+        - **user_id**: a demo user (MovieLens id) gets personal movies from their history.
+        - **ratings**: movies the person has rated; those with 4 stars or more give personal
+          recommendations, with no user id needed. Rated movies are never recommended.
         - **genre**: only movies of that genre (e.g. Comedy, Drama, Action).
         - **mood**: only movies that fit a mood (e.g. relaxed). Send a genre or a mood, not both.
+
+        A signed-in user also gets the ratings saved in the app; a demo user, their MovieLens
+        history plus the saved ratings. A guest gets the popular list by genre or mood.
         """
         svc: RecommenderService = request.app.state.service
+        # Ratings saved in the app (US6.11 / US6.6), then the ones sent with the request.
+        profile = saved_profile(request)
+        ratings = list(profile.ratings) if profile else []
+        ratings += [(r.movie_id, r.rating) for r in (req.ratings or [])]
+        user_id = req.user_id
+        if user_id is None and profile is not None:
+            user_id = profile.movielens_user_id  # demo user: linked MovieLens history
         if req.genre and req.mood:
             raise HTTPException(
                 status_code=422,
@@ -100,10 +117,12 @@ def create_app(
         try:
             genre = svc.canonical_genre(req.genre) if req.genre else None
             mood = svc.canonical_mood(req.mood) if req.mood else None
-            movies = svc.recommend(user_id=req.user_id, genre=genre, mood=mood, n=req.n)
+            movies = svc.recommend(
+                user_id=user_id, genre=genre, mood=mood, n=req.n, ratings=ratings
+            )
         except UserNotFoundError:
             raise HTTPException(
-                status_code=404, detail=f"User {req.user_id} is not in the system."
+                status_code=404, detail=f"User {user_id} is not in the system."
             )
         except UnknownMoodError:
             raise HTTPException(
@@ -116,7 +135,7 @@ def create_app(
                 detail=f"Genre '{req.genre}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
             )
         return RecommendResponse(
-            user_id=req.user_id,
+            user_id=user_id,
             genre=genre,
             mood=mood,
             source=svc.source,

@@ -61,6 +61,9 @@ class LoadedModel:
     ranked_movies: pd.DataFrame  # movie_id, title, genres, score (best first)
     predict: Callable[[pd.DataFrame], "pd.Series | list"] | None = None
     info: dict = field(default_factory=dict)  # source, name, alias, version
+    # Movie-to-movie matrix of the model (src.models.item_scoring.ItemMatrix), when it has
+    # one (EASE). With it the service recommends from any list of ratings (US2.3).
+    item_matrix: object | None = None
 
     @property
     def label(self) -> str:
@@ -103,6 +106,20 @@ def _mlflow_predict(mlflow_model) -> Callable[[pd.DataFrame], pd.Series]:
         return pd.Series(list(raw), index=df.index, dtype=float)
 
     return _predict
+
+
+def _item_matrix_of(mlflow_model):
+    """The movie-to-movie matrix of the loaded champion, or None if it has none (US2.3).
+
+    Read from the stored model: no retraining, and it works with the versions that were
+    registered before US2.3.
+    """
+    from src.models.item_scoring import ItemMatrix
+
+    try:
+        return ItemMatrix.from_pyfunc(mlflow_model)
+    except (ValueError, AttributeError):
+        return None
 
 
 def _point_mlflow_at_team_server(mlflow) -> None:
@@ -171,6 +188,7 @@ def _load_from_mlflow(ratings_df, movies_df, min_ratings, name, alias) -> Loaded
         ranked_movies=ranked,
         predict=_mlflow_predict(mlflow_model),
         info=info,
+        item_matrix=_item_matrix_of(mlflow_model),
     )
 
 

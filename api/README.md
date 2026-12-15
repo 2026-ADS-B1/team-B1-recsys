@@ -103,9 +103,50 @@ POST /recommend  user_id=42, genre="Comedy"
 
 | Situation | Scoring |
 |---|---|
-| Known user (`user_id` in the data) + MLflow model | Candidates scored at request time by calling `model.predict(pairs_df)` |
-| Guest / new user (no `user_id` or not in data) | Popularity fallback: pre-computed `ranked_movies` list |
+| Model with a movie-to-movie matrix (the champion, EASE) + rated movies | **Personal, from the list of ratings (US2.3)**: see below. No user id seen in training is needed |
+| Known user (`user_id` in the data) + MLflow model without a matrix | Candidates scored at request time by calling `model.predict(pairs_df)` |
+| Guest, or nothing liked yet | Popularity fallback: pre-computed `ranked_movies` list |
 | Baseline source (`MODEL_SOURCE=baseline`) | Popularity fallback for every request (no personalization) |
+
+### Personal recommendations from rated movies (US2.3)
+
+The champion is a movie-to-movie matrix `B`, so a person is just the movies they liked:
+`score(movie j) = sum of B[i, j] over the liked movies i` (`src/models/item_scoring.py`).
+The matrix comes from the precomputed files (`ease_B.npz`) or from the champion loaded
+from MLflow: the same model, with no retraining for new users or new ratings.
+
+| Who asks | Ratings used |
+|---|---|
+| **Signed-in user** | The ratings saved in the app (database of US6.11 / US6.6) |
+| **Demo user** (`user_id` = a MovieLens id of `serving.demo_user_ids`) | MovieLens history **plus** the ratings saved in the app; a saved rating replaces the MovieLens one for the same movie |
+| **Ratings in the request** (`ratings`) | Those ratings, added to the ones above (e.g. the onboarding, US6.12) |
+| **Guest** | None: popular list by genre or mood, as before |
+
+- Only ratings **at or above the "liked" threshold** count: `models.ease.implicit_min_rating`
+  in `params.yaml` (4.0, the same as in training; online it is read from `manifest.json`).
+- Movies already rated, liked or not, are **never recommended**.
+- With no liked movie the answer is the popular list (without the rated movies), `source: "popular"`.
+- The same ratings and the same model version give the same movies in the same order.
+
+**Connecting the database (US6.11).** The service asks one function for the saved ratings of
+whoever sent the request (`api/saved_ratings.py`). Pass it to `create_app`:
+
+```python
+from api.saved_ratings import SavedProfile
+
+def saved_profile(request):                      # request: starlette Request
+    account = account_of(request)                # e.g. from the signed session token
+    if account is None:
+        return None                              # guest
+    return SavedProfile(
+        ratings=[(r.movie_id, r.rating) for r in account.ratings],
+        movielens_user_id=account.movielens_user_id,   # demo users only, else None
+    )
+
+app = create_app(saved_profile=saved_profile)
+```
+
+Until it is connected nobody is signed in, and the app can send the ratings in the request.
 
 The popularity fallback (`ranked_movies`) is always pre-computed at startup from
 `compute_movie_stats`, so a guest always gets a valid answer regardless of which
@@ -186,10 +227,15 @@ Every field is optional:
 ```json
 {"user_id": 1, "genre": "Comedy", "n": 5}
 {"mood": "relaxed"}
+{"ratings": [{"movie_id": 318, "rating": 5}, {"movie_id": 1, "rating": 2}], "n": 5}
 ```
 
-- `user_id` given: the user must exist; movies they already rated are left out.
-- `user_id` missing: a new user, who gets the best-rated movies.
+- `user_id` given: a demo user (MovieLens id). The user must exist; they get personal movies
+  from their MovieLens history, and movies they already rated are left out.
+- `ratings` given: movies the person has rated (`rating` from 0.5 to 5). Those with 4 stars or
+  more give personal recommendations without a known `user_id`; rated movies are left out.
+  With `user_id`, they are added to the MovieLens history (US2.3).
+- neither: a guest, who gets the best-rated movies.
 - `genre` given: only movies of that genre (upper or lower case both work).
 - `mood` given: only movies that fit that mood (see the list below). Send a genre **or** a mood, not both.
 - `n`: how many movies (1 to 50, default 5).
@@ -218,10 +264,10 @@ Answer:
 ```
 
 - `model_name` and `model_version`: name and version of the model currently loaded (from `model_info`).
-- `recommendations[i].source`: `"personal"` when ranked by the personalized MLflow model for a known user, or `"popular"` when served from the popularity fallback (guest/new user or baseline model).
+- `recommendations[i].source`: `"personal"` when ranked by the model from the rated movies (or for a known user), or `"popular"` when served from the popularity fallback (guest, nothing liked yet, or baseline model).
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
-lists the valid ones), a genre and a mood sent together, or an invalid request.
+lists the valid ones), a genre and a mood sent together, a rating outside 0.5-5, or an invalid request.
 
 ### Moods
 

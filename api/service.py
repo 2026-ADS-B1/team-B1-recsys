@@ -43,6 +43,10 @@ class UserNotFoundError(Exception):
     """The user_id is not in the ratings data."""
 
 
+class MovieNotFoundError(Exception):
+    """The movie_id is not in the catalogue."""
+
+
 class UnknownGenreError(Exception):
     """The genre does not exist in the catalogue."""
 
@@ -179,6 +183,8 @@ class RecommenderService:
         self._poster_by_id = {m["movie_id"]: m.get("poster_url") for m in catalogue}
         # Titles for "Because you liked X" (US2.3, AC4)
         self._title_by_id = {m["movie_id"]: m["title"] for m in catalogue}
+        # Movie details for the similar movies of the movie page (US2.3, AC5)
+        self._movie_by_id = {m["movie_id"]: m for m in catalogue}
 
     @classmethod
     def from_artifacts(
@@ -443,6 +449,59 @@ class RecommenderService:
             }
             for i, item in enumerate(picked)
         ]
+
+
+    def similar_movies(self, movie_id: int, n: int = 10) -> dict:
+        """The movies closest to `movie_id` in the model, best first (US2.3, AC5).
+
+        source "model": from the movie-to-movie matrix of the model in use (similarity =
+        weight in both directions). source "popular": the model has no matrix (baseline) or
+        does not know the movie, so the most popular movies that share a genre are returned
+        and the movie page is never empty. Raises MovieNotFoundError for an unknown movie.
+        """
+        movie = self._movie_by_id.get(movie_id)
+        if movie is None:
+            raise MovieNotFoundError(movie_id)
+
+        scored: list[tuple[int, float]] = []
+        source = "popular"
+        if self._item_matrix is not None and movie_id in self._item_matrix.movie_to_idx:
+            # a few more than n, in case a movie of the model is not in the catalogue
+            close = self._item_matrix.similar_movies(movie_id, n=n + 20)
+            scored = [(m, s) for m, s in close if m in self._movie_by_id][:n]
+            if scored:
+                source = "model"
+        if not scored:
+            wanted = set(movie["genres"])
+            scored = [
+                (item["movie_id"], item["score"])
+                for item in self._items
+                if item["movie_id"] != movie_id and wanted.intersection(item["genres"])
+            ][:n]
+
+        similar = []
+        for rank, (other_id, score) in enumerate(scored, start=1):
+            other = self._movie_by_id.get(other_id, {})
+            similar.append(
+                {
+                    "rank": rank,
+                    "movie_id": other_id,
+                    "title": other.get("title", "Unknown title"),
+                    "year": other.get("year"),
+                    "genres": other.get("genres", []),
+                    "poster_url": other.get("poster_url"),
+                    "mean_rating": other.get("mean_rating"),
+                    "score": float(score),
+                }
+            )
+        return {
+            "movie_id": movie_id,
+            "title": movie["title"],
+            "source": source,
+            "model_name": str(self.model_info.get("name", "")),
+            "model_version": str(self.model_info.get("version", "")),
+            "similar": similar,
+        }
 
 
 _YEAR = re.compile(r"\((\d{4})\)\s*$")

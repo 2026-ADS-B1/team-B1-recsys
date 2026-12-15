@@ -16,10 +16,12 @@ from api.schemas import (
     REQUEST_EXAMPLES,
     RecommendRequest,
     RecommendResponse,
+    SimilarMoviesResponse,
 )
 from api.saved_ratings import SavedProfileProvider, no_saved_profile
 from src.serving.bucket import ensure_local_files
 from api.service import (
+    MovieNotFoundError,
     RecommenderService,
     UnknownGenreError,
     UnknownMoodError,
@@ -200,6 +202,30 @@ def create_app(
             raise HTTPException(
                 status_code=422,
                 detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+            )
+
+    @app.get(
+        "/movies/{movie_id}/similar",
+        response_model=SimilarMoviesResponse,
+        responses={404: {"description": "The movie is not in the catalogue"}},
+    )
+    def similar_movies(
+        request: Request,
+        movie_id: int,
+        n: Annotated[int, Query(ge=1, le=50, description="How many movies to return")] = 10,
+    ) -> SimilarMoviesResponse:
+        """The movies most similar to a movie, best first, for the movie page (US2.3 / US6.15).
+
+        They come from the movie-to-movie matrix of the model in use (`source: "model"`). If
+        the model has no matrix or does not know the movie, the most popular movies that share
+        a genre are returned (`source: "popular"`).
+        """
+        svc: RecommenderService = request.app.state.service
+        try:
+            return SimilarMoviesResponse(**svc.similar_movies(movie_id, n=n))
+        except MovieNotFoundError:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
             )
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so

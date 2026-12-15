@@ -241,3 +241,40 @@ def test_every_personal_recommendation_has_a_reason_among_the_liked_movies(matri
     for movie_id, score in recs:
         if score > 0:
             assert why[movie_id] is not None and why[movie_id][0] in (1, 2, 3)
+
+
+# ------------------------------------------------ US2.3 Task4: similar movies (AC5)
+def test_similar_movies_use_both_directions_best_first(hand_matrix):
+    # similarity with 30: 10 -> 0.9 + 0.5, 20 -> 0.3 + 0.5, 40 -> 0.0 + 0.7, 50 -> 0 - 0.2
+    similar = hand_matrix.similar_movies(30, n=10)
+    assert [m for m, _ in similar] == [10, 20, 40]          # 50 is not similar (<= 0)
+    assert [s for _, s in similar] == pytest.approx([1.4, 0.8, 0.7])
+
+
+def test_similar_movies_are_symmetric(hand_matrix):
+    a = dict(hand_matrix.similar_movies(10, n=10))
+    b = dict(hand_matrix.similar_movies(30, n=10))
+    assert a[30] == pytest.approx(b[10])
+
+
+def test_similar_movies_n_and_never_itself(hand_matrix, matrix):
+    assert len(hand_matrix.similar_movies(30, n=2)) == 2
+    assert hand_matrix.similar_movies(30, n=0) == []
+    for movie in (1, 6):
+        ids = [m for m, _ in matrix.similar_movies(movie, n=20)]
+        assert movie not in ids and len(ids) == len(set(ids))
+
+
+def test_similar_movies_follow_the_taste_groups(matrix):
+    """In the training data movies 1-5 are liked together, and 6-10 together."""
+    assert {m for m, _ in matrix.similar_movies(1, n=4)} == {2, 3, 4, 5}
+    assert {m for m, _ in matrix.similar_movies(8, n=4)} == {6, 7, 9, 10}
+
+
+def test_similar_movies_same_answer_and_unknown_movie(hand_matrix):
+    assert hand_matrix.similar_movies(30, n=5) == hand_matrix.similar_movies(30, n=5)
+    equal = ItemMatrix(B=sp.csr_matrix(np.array([[0, 1, 1], [0, 0, 0], [0, 0, 0]], dtype=np.float32)),
+                       idx_to_movie=[7, 5, 3])
+    assert [m for m, _ in equal.similar_movies(7)] == [5, 3]  # ties: order of the model
+    with pytest.raises(KeyError):
+        hand_matrix.similar_movies(999)

@@ -14,6 +14,8 @@ Rules (US2.3):
     AC2  Only ratings >= the "liked" threshold count (params.yaml ->
          models.ease.implicit_min_rating, 4.0, the same as in training). Movies that
          were rated, liked or not, get no score and are never recommended.
+    AC4  Each recommendation says why: the liked movie that added most to its score
+         ("Because you liked X"), see ItemMatrix.explain.
     AC6  The same ratings and the same matrix give the same movies in the same order
          on any computer: the sum is done in float64 over the liked movies in a fixed
          order, and equal scores are ordered by the position of the movie in the model.
@@ -155,3 +157,33 @@ class ItemMatrix:
         # Stable sort: equal scores keep the order of the model (lower position first).
         order = np.argsort(-scores, kind="stable")[:n]
         return [(int(self.idx_to_movie[i]), float(scores[i])) for i in order if np.isfinite(scores[i])]
+
+    # ------------------------------------------------- "Because you liked X" (AC4)
+    def explain(
+        self,
+        ratings: Iterable[Rating],
+        movie_ids: Iterable[int],
+        liked_threshold: float = DEFAULT_LIKED_THRESHOLD,
+    ) -> Dict[int, Optional[Tuple[int, float]]]:
+        """For each recommended movie, the liked movie that added most to its score.
+
+        Returns {movie_id: (liked_movie_id, contribution)}: the score of movie j is the sum
+        of B[i, j] over the liked movies i, and the reason is the i with the largest
+        B[i, j]. None when no liked movie adds to it (contribution <= 0) or the model does
+        not know the movie. Equal contributions: the liked movie that comes first in the model.
+        """
+        movie_ids = [int(m) for m in movie_ids]
+        out: Dict[int, Optional[Tuple[int, float]]] = {m: None for m in movie_ids}
+        liked = self.liked_indices(list(ratings), liked_threshold)
+        known = [m for m in movie_ids if m in self.movie_to_idx]
+        if len(liked) == 0 or not known:
+            return out
+        targets = [self.movie_to_idx[m] for m in known]
+        # (liked movies) x (recommended movies): what each liked movie adds to each one
+        contributions = self.B[liked][:, targets].toarray().astype(np.float64)
+        best = contributions.argmax(axis=0)  # first maximum = lower position in the model
+        for column, movie_id in enumerate(known):
+            value = float(contributions[best[column], column])
+            if value > 0:
+                out[movie_id] = (int(self.idx_to_movie[liked[best[column]]]), value)
+        return out

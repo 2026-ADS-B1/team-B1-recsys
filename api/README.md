@@ -257,7 +257,8 @@ Answer:
       "title": "Toy Story (1995)",
       "genres": ["Animation", "Children's", "Comedy"],
       "score": 4.12,
-      "source": "personal"
+      "source": "personal",
+      "because": {"movie_id": 3114, "title": "Toy Story 2 (1999)"}
     }
   ]
 }
@@ -265,6 +266,11 @@ Answer:
 
 - `model_name` and `model_version`: name and version of the model currently loaded (from `model_info`).
 - `recommendations[i].source`: `"personal"` when ranked by the model from the rated movies (or for a known user), or `"popular"` when served from the popularity fallback (guest, nothing liked yet, or baseline model).
+
+- `recommendations[i].because`: for a personal recommendation, the movie the person liked that
+  **added most to its score** (the largest weight in the movie-to-movie matrix), so the app can
+  show *"Because you liked X"* (US2.3). `null` for popular recommendations, and in the rare case
+  that no liked movie adds to the score.
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
 lists the valid ones), a genre and a mood sent together, a rating outside 0.5-5, or an invalid request.

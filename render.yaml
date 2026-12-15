@@ -7,10 +7,9 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: frankfurt
-    # Temporary: the Docker work is not on main yet. Change to "main" at the v1.0 release (AC2).
-    branch: US6.7
-    # Publish again after a push only when the GitHub checks pass (AC2). CI runs on main,
-    # so on US6.7 use "Manual Deploy" in Render until the release.
+    # Temporary: deploy from "dev" until the v1.0 release, then change to "main" (AC2).
+    branch: dev
+    # Publish again after a push only when the GitHub checks pass (AC2). CI runs on dev and main.
     autoDeployTrigger: checksPass
     healthCheckPath: /health
     envVars:

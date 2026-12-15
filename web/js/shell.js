@@ -1,10 +1,12 @@
 /*
  * Shared header, footer and toasts of Videoclub Disco Loco (01_DESIGN.md §6).
  *
- * A page has two empty placeholders and calls mount() once:
- *   <header id="site-header" class="site-header"></header>
+ * A page has two empty placeholders and loads this script after them:
+ *   <header id="site-header" class="site-header" data-active="catalogue"></header>
  *   <footer id="site-footer" class="site-footer"></footer>
- *   DiscoShell.mount({ active: "catalogue" });   // "shelf" | "catalogue" | "films" | null
+ * The script builds the header and the footer by itself when it loads, so they
+ * never depend on the page script. data-active: "shelf" | "catalogue" | "films",
+ * or nothing. DiscoShell.mount({ active }) builds them again (e.g. another page).
  *
  * Also:
  *   DiscoShell.setModel(data)  footer text "Model: <model_name> v<model_version>"
@@ -12,13 +14,20 @@
  *   DiscoShell.toast(text)     short message at the bottom centre for 3 seconds.
  *
  * Works in the browser as window.DiscoShell (needs js/config.js first). The pure
- * helpers (navItems, modelLabel) are also exported for the Node tests.
+ * helpers (navItems, logoHref, activeFrom, modelLabel) are also exported for the Node tests.
  */
 (function (root) {
   "use strict";
 
   const TOAST_MS = 3000;
   const GITHUB_URL = "https://github.com/2026-ADS-B1/team-B1-recsys";
+  const NAV_IDS = ["shelf", "catalogue", "films"];
+
+  /** The active header link from the data-active value of the placeholder (null if none or unknown). */
+  function activeFrom(value) {
+    const id = String(value || "").trim().toLowerCase();
+    return NAV_IDS.includes(id) ? id : null;
+  }
 
   /**
    * Links of the header, in order. A link is hidden while its page does not exist
@@ -163,11 +172,22 @@
     setTimeout(() => box.remove(), TOAST_MS);
   }
 
-  const helpers = { TOAST_MS, GITHUB_URL, navItems, logoHref, modelLabel };
+  const helpers = { TOAST_MS, GITHUB_URL, NAV_IDS, navItems, logoHref, activeFrom, modelLabel };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;
   } else {
     root.DiscoShell = { ...helpers, mount, setModel, toast };
+
+    // Build the header and the footer now (the script is loaded after the placeholders).
+    const start = () => {
+      const header = document.getElementById("site-header");
+      mount({ active: activeFrom(header && header.dataset.active) });
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", start, { once: true });
+    } else {
+      start();
+    }
   }
 })(typeof window !== "undefined" ? window : globalThis);

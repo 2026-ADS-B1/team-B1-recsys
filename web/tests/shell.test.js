@@ -51,3 +51,11 @@ test("the footer says which model is in use, with its version when there is one"
   assert.equal(S.modelLabel({}), "");
   assert.equal(S.modelLabel(null), "");
 });
+
+test("the active header link comes from data-active on the header, unknown values give none", () => {
+  assert.equal(S.activeFrom("catalogue"), "catalogue");
+  assert.equal(S.activeFrom(" Films "), "films");
+  assert.equal(S.activeFrom(""), null);
+  assert.equal(S.activeFrom(undefined), null);
+  assert.equal(S.activeFrom("admin"), null);
+});

@@ -125,13 +125,20 @@ The light Walnut accent (`#a8741c`) is too light for text (3.5:1), so text and b
 `fonts/README.md`. Logo: Shrikhand. Titles: DM Serif Display. Post-it notes: Covered By Your
 Grace. Technical data (year, rank, score, pages): Special Elite. Body text: the system font.
 
-**Header and footer.** Each page has empty `<header id="site-header">` and
-`<footer id="site-footer">` placeholders and calls `DiscoShell.mount({active: ...})`.
+**Header and footer.** Each page has empty `<header id="site-header" data-active="catalogue">`
+and `<footer id="site-footer">` placeholders and loads `js/shell.js` after them; the script
+builds both by itself, so they never depend on the page script. `data-active` (`shelf`,
+`catalogue`, `films`, or nothing) marks the link of the current page.
 Links to pages that do not exist yet (*Your shelf*, *Your films*, *Become a member*) stay
 hidden until their flag in `js/config.js` (`pages.shelf`, `pages.films`, `pages.members`)
 is turned on. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the recommendations page, the model in use (`Model: <name> v<version>`).
 `DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds.
+
+**Browser cache.** The API serves these files without a `Cache-Control` header, so
+Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
+them with a version, e.g. `app.js?v=6.10.1`: **change the `?v=` in both pages when you
+change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). For testing, `?store=api` in the address
 switches the accounts store to the real API (default `mock`).

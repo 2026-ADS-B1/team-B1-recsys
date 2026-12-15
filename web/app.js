@@ -217,8 +217,6 @@
   // ---------- start ----------
 
   async function init() {
-    // Header and footer. No header link is active: this page becomes the shelf in PR05.
-    window.DiscoShell.mount({ active: null });
     els.guest.addEventListener("change", updateUserIdField);
     els.filterRadios.forEach((radio) => radio.addEventListener("change", updateFilterFields));
     els.form.addEventListener("submit", onSubmit);

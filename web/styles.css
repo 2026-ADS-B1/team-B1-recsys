@@ -645,3 +645,99 @@ body {
   gap: 16px;
   margin-bottom: 18px;
 }
+
+/* ---------- session bar & start page entry modes (US6.11 / #189) ---------- */
+
+.topbar__session {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar__guest {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.topbar__user {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.button--sm {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.signed-in-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.signed-in-bar__text {
+  margin: 0;
+  font-weight: 700;
+}
+
+.entry-subpanel {
+  margin-top: 14px;
+}
+
+.auth-panel {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.1s;
+}
+
+.demo-card:hover {
+  border-color: var(--accent);
+}
+
+.demo-card:active {
+  transform: scale(0.99);
+}
+
+.demo-card__name {
+  font-size: 1rem;
+}
+
+.demo-card__tagline {
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.35;
+}

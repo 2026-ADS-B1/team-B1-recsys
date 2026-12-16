@@ -11,8 +11,8 @@ from typing import Annotated, Literal
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
+from api.config import onboarding_target_from_params
 from api.profile_store import (
-    ONBOARDING_TARGET,
     Account,
     AccountProvider,
     ProfileStore,
@@ -308,7 +308,7 @@ def create_app(
             avatar=account.avatar,
             favourite_genres=store.get_genres(account.id),
             n_ratings=store.count_ratings(account.id),
-            onboarding_target=ONBOARDING_TARGET,
+            onboarding_target=onboarding_target_from_params(),
         )
 
     @app.get(
@@ -394,6 +394,63 @@ def create_app(
                 canonical.append(genre)
         saved = store.set_genres(account.id, canonical)
         return FavouriteGenresResponse(favourite_genres=saved)
+
+    @app.get(
+        "/onboarding/movies",
+        responses={422: {"description": "Invalid exclude list or unknown genre"}},
+    )
+    def onboarding_movies(
+        request: Request,
+        n: Annotated[
+            int, Query(ge=1, le=50, description="How many movies to return")
+        ] = 12,
+        exclude: Annotated[
+            str | None,
+            Query(description="Comma-separated movie IDs to skip (e.g. 1,2,3)"),
+        ] = None,
+        genre: Annotated[
+            list[str] | None,
+            Query(
+                description="Genres to pick from; defaults to the signed-in user's favourite genres"
+            ),
+        ] = None,
+    ) -> dict:
+        """Popular movies of the chosen genres that the user has not rated yet (US6.12 / #191)."""
+        svc: RecommenderService = request.app.state.service
+        exclude_ids: set[int] = set()
+        if exclude:
+            for part in exclude.split(","):
+                cleaned = part.strip()
+                if not cleaned:
+                    continue
+                if not cleaned.isdigit() or int(cleaned) < 1:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Invalid movie ID '{cleaned}' in exclude.",
+                    )
+                exclude_ids.add(int(cleaned))
+
+        account = resolve_account(request)
+        chosen_genres = genre
+        if account is not None:
+            exclude_ids.update(
+                movie_id for movie_id, _ in store.get_ratings(account.id)
+            )
+            if not chosen_genres:
+                chosen_genres = store.get_genres(account.id)
+
+        try:
+            items = svc.onboarding_movies(
+                genres=chosen_genres,
+                exclude_ids=exclude_ids,
+                n=n,
+            )
+        except UnknownGenreError as error:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+            )
+        return {"movies": items}
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so
     # /docs, /health, /recommend... keep working.

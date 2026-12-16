@@ -236,4 +236,9 @@
 
   loadGenres();
   loadPage();
+  if (window.RecsysSession) {
+    window.RecsysSession.renderTopbarSession(document.getElementById("session-bar"), {
+      apiBase: API_BASE,
+    });
+  }
 })();

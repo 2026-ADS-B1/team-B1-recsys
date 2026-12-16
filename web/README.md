@@ -10,6 +10,8 @@ The page only talks to the recommendation API:
 |---|---|
 | `GET /genres` | Genre selector |
 | `GET /moods` | Mood selector |
+| `GET /auth/demo-users` | Demo user cards on the start page |
+| `POST /auth/demo`, `/auth/login`, `/auth/signup`, `/auth/logout` | Demo sign-in, account login/sign-up, and log out |
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
 
@@ -17,13 +19,15 @@ The page only talks to the recommendation API:
 
 | File | What it is |
 |---|---|
-| `index.html` | Recommendations page: user ID or guest, genre or mood, results as cards |
+| `index.html` | Start & recommendations page: guest, demo users, log in or sign up, genre or mood, results as cards |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
 | `styles.css` | Look of the app |
-| `app.js` | Recommendations page behaviour: reads the form, calls the API, shows cards and messages |
+| `app.js` | Start & recommendations page behaviour: handles entry modes, calls the API, shows cards and messages |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
+| `js/session.js` | Session persistence (`localStorage`), auth validation, top-bar session & log out, tested with Node |
 | `tests/logic.test.js` | Tests of `js/logic.js` |
+| `tests/session.test.js` | Tests of `js/session.js` |
 
 ## Open the page
 
@@ -38,6 +42,17 @@ open http://127.0.0.1:8000/ in the browser.
 
 The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
 `GET /movies` are done in the API (task #142, see `api/README.md`).
+
+### Start page & sessions (US6.11 / #189)
+
+The start page (`index.html`) offers four ways to enter:
+
+1. **Guest**: continue with no account and pick a genre or mood for popular recommendations.
+2. **Demo users**: one button per seeded MovieLens demo user (from `GET /auth/demo-users`) showing their name and what they like; clicking signs in with no password.
+3. **Log in**: sign in with username and password (`POST /auth/login`); wrong credentials show a clear inline message.
+4. **Sign up**: create an account with optional display name, username (3–20 letters, numbers or `_`), and password (at least 8 characters); taken usernames show a clear inline message.
+
+The signed session (`{token, user}` in `localStorage`) is kept when moving between `index.html` and `catalogue.html`, shown in the top bar, and cleared on **Log out** (`POST /auth/logout`).
 
 ### Personal or popular
 

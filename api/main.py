@@ -8,17 +8,33 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 
+from api.auth import create_signed_token, hash_password, verify_password
+from api.profile_store import (
+    Account,
+    AccountProvider,
+    ProfileStore,
+    bearer_token,
+    make_account_provider,
+)
 from api.schemas import (
     EXAMPLE_RESPONSE,
     REQUEST_EXAMPLES,
+    AuthResponse,
+    AuthUserOut,
+    DemoLoginRequest,
+    DemoUserOut,
+    DemoUsersResponse,
+    LoginRequest,
     RecommendRequest,
     RecommendResponse,
+    SignupRequest,
     SimilarMoviesResponse,
 )
-from api.saved_ratings import SavedProfileProvider, no_saved_profile
+from api.saved_ratings import SavedProfile, SavedProfileProvider
 from src.serving.bucket import ensure_local_files
 from api.service import (
     MovieNotFoundError,
@@ -35,17 +51,48 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 def create_app(
     service: RecommenderService | None = None,
     web_dir: str | Path | None = WEB_DIR,
-    saved_profile: SavedProfileProvider = no_saved_profile,
+    saved_profile: SavedProfileProvider | None = None,
+    profile_store: ProfileStore | None = None,
+    account_provider: AccountProvider | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
     web_dir is the folder of the web app served at "/" (None: don't serve it).
     saved_profile gives the ratings saved in the app by whoever sent the request
-    (api/saved_ratings.py): the database of US6.11 plugs in here. Default: nobody signed in.
+    (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
+    the signed-in user's saved ratings from `profile_store`.
     """
+    def _get_store(request: Request) -> ProfileStore:
+        store = getattr(request.app.state, "profile_store", None)
+        if store is None:
+            store = profile_store if profile_store is not None else ProfileStore()
+            request.app.state.profile_store = store
+        return store
+
+    def _resolve_account(request: Request) -> Account | None:
+        if account_provider is not None:
+            return account_provider(request)
+        return make_account_provider(_get_store(request))(request)
+
+    if saved_profile is None:
+
+        def _default_saved_profile(request: Request) -> SavedProfile | None:
+            account = _resolve_account(request)
+            if account is None:
+                return None
+            store = _get_store(request)
+            return SavedProfile(
+                ratings=store.get_ratings(account.id),
+                movielens_user_id=account.movielens_user_id,
+            )
+
+        saved_profile = _default_saved_profile
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        store = profile_store if profile_store is not None else ProfileStore()
+        app.state.profile_store = store
+        app.state.db_engine = store.engine
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
             # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
@@ -53,7 +100,10 @@ def create_app(
         app.state.service = (
             service if service is not None else RecommenderService.from_env()
         )
-        yield
+        try:
+            yield
+        finally:
+            app.state.db_engine.dispose()
 
     app = FastAPI(
         title="Movie recommender API",
@@ -227,6 +277,114 @@ def create_app(
             raise HTTPException(
                 status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
             )
+
+    def _auth_user_out(account: Account) -> AuthUserOut:
+        return AuthUserOut(
+            id=account.id,
+            username=account.username,
+            display_name=account.display_name or account.username,
+            card_style=account.card_style,
+            avatar=account.avatar,
+        )
+
+    @app.post(
+        "/auth/signup",
+        status_code=201,
+        response_model=AuthResponse,
+        responses={
+            409: {"description": "Username is already taken"},
+            422: {"description": "Invalid username, display name, or password"},
+        },
+    )
+    def signup(request: Request, req: SignupRequest) -> AuthResponse:
+        """Create a new user account and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
+        if store.get_user_by_username(req.username) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Username '{req.username}' is already taken.",
+            )
+        try:
+            account = store.create_user(
+                req.username,
+                password_hash=hash_password(req.password),
+                display_name=req.display_name,
+                card_style=req.card_style or "walnut",
+                avatar=req.avatar or "clapperboard",
+            )
+        except IntegrityError:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Username '{req.username}' is already taken.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
+
+    @app.post(
+        "/auth/login",
+        response_model=AuthResponse,
+        responses={401: {"description": "Invalid username or password"}},
+    )
+    def login(request: Request, req: LoginRequest) -> AuthResponse:
+        """Verify credentials and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
+        found = store.get_user_by_username(req.username)
+        if found is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username or password.",
+            )
+        account, password_hash = found
+        if not verify_password(req.password, password_hash):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username or password.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
+
+    @app.post("/auth/logout", status_code=204)
+    def logout(request: Request) -> Response:
+        """Invalidate the current Bearer session token (US6.11 / #187)."""
+        token = bearer_token(request)
+        if token is not None:
+            _get_store(request).delete_session(token)
+        return Response(status_code=204)
+
+    @app.get("/auth/demo-users", response_model=DemoUsersResponse)
+    def list_demo_users(request: Request) -> DemoUsersResponse:
+        """List the seeded passwordless demo users (US6.11 / #188)."""
+        demos = _get_store(request).list_demo_users()
+        return DemoUsersResponse(
+            demo_users=[
+                DemoUserOut(
+                    demo_id=account.username,
+                    name=account.display_name or account.username,
+                    tagline=account.tagline or "",
+                )
+                for account in demos
+            ]
+        )
+
+    @app.post(
+        "/auth/demo",
+        response_model=AuthResponse,
+        responses={404: {"description": "Demo user not found"}},
+    )
+    def demo_login(request: Request, req: DemoLoginRequest) -> AuthResponse:
+        """Sign in as a seeded demo user without a password (US6.11 / #188)."""
+        store = _get_store(request)
+        account = store.get_demo_user(req.demo_id)
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Demo user '{req.demo_id}' not found.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so
     # /docs, /health, /recommend... keep working.

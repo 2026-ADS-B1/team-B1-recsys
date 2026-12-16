@@ -14,26 +14,73 @@
           <a class="nav__link nav__link--active" href="index.html" aria-current="page">Recommendations</a>
           <a class="nav__link" href="catalogue.html">Catalogue</a>
         </nav>
+        <div id="session-bar" class="topbar__session"></div>
       </div>
     </header>
 
     <main class="container">
       <section class="hero">
         <h1>What should I watch tonight?</h1>
-        <p>Tell us who you are and what you feel like, and we'll pick a few movies for you.</p>
+        <p>Choose how you want to enter, pick a genre or mood, and we'll recommend movies for tonight.</p>
       </section>
 
       <form id="recommend-form" class="panel" novalidate>
         <fieldset class="step">
           <legend><span class="step__number">1</span> Who are you?</legend>
-          <label class="toggle">
-            <input type="checkbox" id="guest" />
-            <span>Continue as guest (no rating history)</span>
-          </label>
-          <div id="user-id-field" class="field">
-            <label for="user-id">Your user ID</label>
-            <input id="user-id" type="number" min="1" step="1" value="1" inputmode="numeric" />
-            <p id="user-id-error" class="field__error" hidden>Please write a user ID of 1 or more, or continue as a guest.</p>
+
+          <div id="signed-in-panel" class="signed-in-bar" hidden>
+            <p id="signed-in-text" class="signed-in-bar__text"></p>
+            <button id="logout-btn" class="button button--secondary button--sm" type="button">Log out</button>
+          </div>
+
+          <div id="entry-panel">
+            <div class="segmented" role="radiogroup" aria-label="How to enter">
+              <label><input type="radio" name="entry-mode" value="guest" checked /><span>Guest</span></label>
+              <label><input type="radio" name="entry-mode" value="demo" /><span>Demo users</span></label>
+              <label><input type="radio" name="entry-mode" value="login" /><span>Log in</span></label>
+              <label><input type="radio" name="entry-mode" value="signup" /><span>Sign up</span></label>
+            </div>
+
+            <div id="guest-panel" class="entry-subpanel">
+              <p class="hint">Continue as a guest with no rating history — pick a genre or mood below to get our top picks.</p>
+            </div>
+
+            <div id="demo-panel" class="entry-subpanel" hidden>
+              <p class="hint">Try a demo profile with a pre-built taste in movies (no password needed):</p>
+              <div id="demo-users-list" class="demo-grid"></div>
+              <p id="demo-error" class="field__error" hidden></p>
+            </div>
+
+            <div id="login-panel" class="entry-subpanel auth-panel" hidden>
+              <div class="field">
+                <label for="login-username">Username</label>
+                <input id="login-username" type="text" autocomplete="username" placeholder="e.g. carla_99" />
+              </div>
+              <div class="field">
+                <label for="login-password">Password</label>
+                <input id="login-password" type="password" autocomplete="current-password" />
+              </div>
+              <p id="login-error" class="field__error" hidden></p>
+              <button id="login-submit" class="button button--secondary" type="button">Log in</button>
+            </div>
+
+            <div id="signup-panel" class="entry-subpanel auth-panel" hidden>
+              <div class="field">
+                <label for="signup-display-name">Name on card (optional)</label>
+                <input id="signup-display-name" type="text" maxlength="20" placeholder="e.g. Carla" />
+              </div>
+              <div class="field">
+                <label for="signup-username">Username</label>
+                <input id="signup-username" type="text" autocomplete="username" placeholder="3–20 letters, numbers or _" />
+              </div>
+              <div class="field">
+                <label for="signup-password">Password</label>
+                <input id="signup-password" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+              </div>
+              <p class="hint">No email, no recovery: keep your password safe.</p>
+              <p id="signup-error" class="field__error" hidden></p>
+              <button id="signup-submit" class="button button--secondary" type="button">Create account</button>
+            </div>
           </div>
         </fieldset>
 
@@ -80,6 +127,7 @@
 
     <script src="js/logic.js"></script>
     <script src="js/poster.js"></script>
+    <script src="js/session.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

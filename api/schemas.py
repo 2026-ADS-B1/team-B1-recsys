@@ -170,6 +170,26 @@ class AuthResponse(BaseModel):
     token: str
 
 
+class DemoUserOut(BaseModel):
+    """Public summary of a seeded demo user returned by GET /auth/demo-users."""
+
+    demo_id: str
+    name: str
+    tagline: str
+
+
+class DemoUsersResponse(BaseModel):
+    """Answer of GET /auth/demo-users."""
+
+    demo_users: list[DemoUserOut]
+
+
+class DemoLoginRequest(BaseModel):
+    """What the client sends to POST /auth/demo (US6.11 / #188)."""
+
+    demo_id: str
+
+
 # Examples shown in the documentation page (/docs)
 REQUEST_EXAMPLES = {
     "known_user": {

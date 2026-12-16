@@ -182,6 +182,8 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | POST | `/auth/signup` | Create a new account (returns user + signed Bearer token) |
 | POST | `/auth/login` | Sign in with username and password (returns user + signed Bearer token) |
 | POST | `/auth/logout` | Sign out and revoke the current Bearer token |
+| GET | `/auth/demo-users` | List the seeded passwordless demo users |
+| POST | `/auth/demo` | Sign in as a demo user without a password |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -352,6 +354,26 @@ signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in p
   - Returns `200` `{user, token}`, or `401` on wrong username/password.
 - `POST /auth/logout` with `Authorization: Bearer <token>`:
   - Revokes the session token and returns `204`.
+
+### Demo users (`python -m api.seed`, US6.11 / #188)
+
+Three MovieLens users with distinct tastes (from `notebooks/pick_demo_users.ipynb` and
+`serving.demo_user_ids` in `params.yaml`) can be seeded without passwords:
+
+| `demo_id` | MovieLens ID | Name | Tastes |
+|---|---|---|---|
+| `action-scifi` | `176963` | Alex | Action & Sci-Fi fan — The Matrix, Jurassic Park, The Empire Strikes Back |
+| `drama-romance` | `144335` | Clara | Drama & Romance fan — Forrest Gump, A Beautiful Mind, Pretty Woman |
+| `varied` | `974` | Sam | Varied & Classics — Forrest Gump, The Silence of the Lambs, Schindler's List |
+
+Run the idempotent seed command (safe to run multiple times):
+
+```bash
+python -m api.seed
+```
+
+- `GET /auth/demo-users`: returns `{demo_users: [{demo_id, name, tagline}]}`.
+- `POST /auth/demo` with `{"demo_id": "action-scifi"}`: returns `200` `{user, token}` (`404` if not found).
 
 ## Tests
 

@@ -44,6 +44,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     display_name: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    tagline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     card_style: Mapped[str] = mapped_column(String(32), nullable=False, default="walnut")
     avatar: Mapped[str] = mapped_column(String(32), nullable=False, default="clapperboard")
     movielens_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

@@ -33,6 +33,7 @@ class Account:
     id: int
     username: str
     display_name: Optional[str] = None
+    tagline: Optional[str] = None
     card_style: str = "walnut"
     avatar: str = "clapperboard"
     movielens_user_id: Optional[int] = None
@@ -46,6 +47,7 @@ def _to_account(user: User) -> Account:
         id=int(user.id),
         username=user.username,
         display_name=user.display_name,
+        tagline=user.tagline,
         card_style=user.card_style,
         avatar=user.avatar,
         movielens_user_id=user.movielens_user_id,
@@ -97,6 +99,69 @@ class ProfileStore:
             if user is None:
                 return None
             return _to_account(user), user.password_hash
+
+    def upsert_demo_user(
+        self,
+        demo_id: str,
+        *,
+        name: str,
+        tagline: str,
+        movielens_user_id: int,
+        card_style: str = "walnut",
+        avatar: str = "clapperboard",
+        favourite_genres: list[str] | None = None,
+    ) -> Account:
+        """Create or update a passwordless demo user linked to a MovieLens ID."""
+        with self.session_factory() as db:
+            user = db.scalar(select(User).where(User.username == demo_id))
+            if user is None:
+                user = User(
+                    username=demo_id,
+                    password_hash="",
+                    display_name=name,
+                    tagline=tagline,
+                    card_style=card_style,
+                    avatar=avatar,
+                    movielens_user_id=movielens_user_id,
+                )
+                db.add(user)
+                db.commit()
+                db.refresh(user)
+            else:
+                user.password_hash = ""
+                user.display_name = name
+                user.tagline = tagline
+                user.card_style = card_style
+                user.avatar = avatar
+                user.movielens_user_id = movielens_user_id
+                db.commit()
+                db.refresh(user)
+            account = _to_account(user)
+        if favourite_genres is not None:
+            self.set_genres(account.id, favourite_genres)
+        return account
+
+    def list_demo_users(self) -> list[Account]:
+        """Return all passwordless demo users linked to a MovieLens ID."""
+        with self.session_factory() as db:
+            users = db.scalars(
+                select(User)
+                .where(User.movielens_user_id.is_not(None), User.password_hash == "")
+                .order_by(User.id.asc())
+            ).all()
+        return [_to_account(u) for u in users]
+
+    def get_demo_user(self, demo_id: str) -> Optional[Account]:
+        """Look up a passwordless demo user by demo_id (username)."""
+        with self.session_factory() as db:
+            user = db.scalar(
+                select(User).where(
+                    User.username == demo_id,
+                    User.movielens_user_id.is_not(None),
+                    User.password_hash == "",
+                )
+            )
+            return _to_account(user) if user is not None else None
 
     def create_session(self, user_id: int, token: str) -> str:
         """Store a session token for the given user."""

@@ -25,6 +25,9 @@ from api.schemas import (
     REQUEST_EXAMPLES,
     AuthResponse,
     AuthUserOut,
+    DemoLoginRequest,
+    DemoUserOut,
+    DemoUsersResponse,
     LoginRequest,
     RecommendRequest,
     RecommendResponse,
@@ -349,6 +352,39 @@ def create_app(
         if token is not None:
             _get_store(request).delete_session(token)
         return Response(status_code=204)
+
+    @app.get("/auth/demo-users", response_model=DemoUsersResponse)
+    def list_demo_users(request: Request) -> DemoUsersResponse:
+        """List the seeded passwordless demo users (US6.11 / #188)."""
+        demos = _get_store(request).list_demo_users()
+        return DemoUsersResponse(
+            demo_users=[
+                DemoUserOut(
+                    demo_id=account.username,
+                    name=account.display_name or account.username,
+                    tagline=account.tagline or "",
+                )
+                for account in demos
+            ]
+        )
+
+    @app.post(
+        "/auth/demo",
+        response_model=AuthResponse,
+        responses={404: {"description": "Demo user not found"}},
+    )
+    def demo_login(request: Request, req: DemoLoginRequest) -> AuthResponse:
+        """Sign in as a seeded demo user without a password (US6.11 / #188)."""
+        store = _get_store(request)
+        account = store.get_demo_user(req.demo_id)
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Demo user '{req.demo_id}' not found.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so
     # /docs, /health, /recommend... keep working.

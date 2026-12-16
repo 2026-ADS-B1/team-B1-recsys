@@ -1,0 +1,424 @@
+{
+  "_about": "Demo members shown on the counter (block 11). Source of truth for demo profiles: changes made in the web during a demo session last only until sign-out or closing the tab. Edit this file to change a profile for good. All ratings start at 4.5 until each member sends real ones. movie_id = MovieLens 32M.",
+  "version": 1,
+  "members": [
+    {
+      "id": "rebeca",
+      "display_name": "Rebeca",
+      "username": "demo_rebeca",
+      "card_style": "walnut",
+      "avatar": "fox",
+      "member_no": "0001",
+      "since": "2026-12",
+      "provisional": false,
+      "note": "Spider-Verse and Zootopia replace KPop Demon Hunters and Zootopia 2 (not in MovieLens 32M); La bola negra is not in the dataset.",
+      "ratings": [
+        {
+          "movie_id": 177765,
+          "rating": 4.5,
+          "title": "Coco (2017)"
+        },
+        {
+          "movie_id": 208939,
+          "rating": 4.5,
+          "title": "Klaus (2019)"
+        },
+        {
+          "movie_id": 3483,
+          "rating": 4.5,
+          "title": "Road to El Dorado, The (2000)"
+        },
+        {
+          "movie_id": 195159,
+          "rating": 4.5,
+          "title": "Spider-Man: Into the Spider-Verse (2018)"
+        },
+        {
+          "movie_id": 152081,
+          "rating": 4.5,
+          "title": "Zootopia (2016)"
+        },
+        {
+          "movie_id": 163134,
+          "rating": 4.5,
+          "title": "Your Name. (2016)"
+        },
+        {
+          "movie_id": 76093,
+          "rating": 4.5,
+          "title": "How to Train Your Dragon (2010)"
+        },
+        {
+          "movie_id": 59784,
+          "rating": 4.5,
+          "title": "Kung Fu Panda (2008)"
+        },
+        {
+          "movie_id": 50872,
+          "rating": 4.5,
+          "title": "Ratatouille (2007)"
+        },
+        {
+          "movie_id": 81847,
+          "rating": 4.5,
+          "title": "Tangled (2010)"
+        },
+        {
+          "movie_id": 164909,
+          "rating": 4.5,
+          "title": "La La Land (2016)"
+        },
+        {
+          "movie_id": 2324,
+          "rating": 4.5,
+          "title": "Life Is Beautiful (La Vita è bella) (1997)"
+        },
+        {
+          "movie_id": 91500,
+          "rating": 4.5,
+          "title": "The Hunger Games (2012)"
+        },
+        {
+          "movie_id": 281096,
+          "rating": 4.5,
+          "title": "Puss in Boots: The Last Wish (2022)"
+        },
+        {
+          "movie_id": 117176,
+          "rating": 4.5,
+          "title": "The Theory of Everything (2014)"
+        },
+        {
+          "movie_id": 280868,
+          "rating": 4.5,
+          "title": "Guillermo del Toro's Pinocchio (2022)"
+        }
+      ]
+    },
+    {
+      "id": "carla",
+      "display_name": "Carla",
+      "username": "demo_carla",
+      "card_style": "coquette",
+      "avatar": "tulip",
+      "member_no": "0002",
+      "since": "2026-12",
+      "provisional": false,
+      "note": "",
+      "ratings": [
+        {
+          "movie_id": 60397,
+          "rating": 4.5,
+          "title": "Mamma Mia! (2008)"
+        },
+        {
+          "movie_id": 5444,
+          "rating": 4.5,
+          "title": "Lilo & Stitch (2002)"
+        },
+        {
+          "movie_id": 115617,
+          "rating": 4.5,
+          "title": "Big Hero 6 (2014)"
+        },
+        {
+          "movie_id": 837,
+          "rating": 4.5,
+          "title": "Matilda (1996)"
+        },
+        {
+          "movie_id": 5816,
+          "rating": 4.5,
+          "title": "Harry Potter and the Chamber of Secrets (2002)"
+        },
+        {
+          "movie_id": 4447,
+          "rating": 4.5,
+          "title": "Legally Blonde (2001)"
+        },
+        {
+          "movie_id": 919,
+          "rating": 4.5,
+          "title": "Wizard of Oz, The (1939)"
+        },
+        {
+          "movie_id": 3545,
+          "rating": 4.5,
+          "title": "Cabaret (1972)"
+        },
+        {
+          "movie_id": 6155,
+          "rating": 4.5,
+          "title": "How to Lose a Guy in 10 Days (2003)"
+        },
+        {
+          "movie_id": 4700,
+          "rating": 4.5,
+          "title": "Princess Diaries, The (2001)"
+        }
+      ]
+    },
+    {
+      "id": "didac",
+      "display_name": "Dídac",
+      "username": "demo_didac",
+      "card_style": "retro-maze",
+      "avatar": "3d-glasses",
+      "member_no": "0003",
+      "since": "2026-12",
+      "provisional": true,
+      "note": "Films chosen by Rebeca until this member sends their own list.",
+      "ratings": [
+        {
+          "movie_id": 2571,
+          "rating": 4.5,
+          "title": "Matrix, The (1999)"
+        },
+        {
+          "movie_id": 1270,
+          "rating": 4.5,
+          "title": "Back to the Future (1985)"
+        },
+        {
+          "movie_id": 589,
+          "rating": 4.5,
+          "title": "Terminator 2: Judgment Day (1991)"
+        },
+        {
+          "movie_id": 1196,
+          "rating": 4.5,
+          "title": "Star Wars: Episode V - The Empire Strikes Back (1980)"
+        },
+        {
+          "movie_id": 1200,
+          "rating": 4.5,
+          "title": "Aliens (1986)"
+        },
+        {
+          "movie_id": 109487,
+          "rating": 4.5,
+          "title": "Interstellar (2014)"
+        },
+        {
+          "movie_id": 122882,
+          "rating": 4.5,
+          "title": "Mad Max: Fury Road (2015)"
+        },
+        {
+          "movie_id": 176371,
+          "rating": 4.5,
+          "title": "Blade Runner 2049 (2017)"
+        },
+        {
+          "movie_id": 111759,
+          "rating": 4.5,
+          "title": "Edge of Tomorrow (2014)"
+        },
+        {
+          "movie_id": 254726,
+          "rating": 4.5,
+          "title": "Dune (2021)"
+        }
+      ]
+    },
+    {
+      "id": "kairi",
+      "display_name": "Kairi",
+      "username": "demo_kairi",
+      "card_style": "retro-platformer",
+      "avatar": "frog",
+      "member_no": "0004",
+      "since": "2026-12",
+      "provisional": false,
+      "note": "The Martian replaces Project Hail Mary (not in MovieLens 32M).",
+      "ratings": [
+        {
+          "movie_id": 164909,
+          "rating": 4.5,
+          "title": "La La Land (2016)"
+        },
+        {
+          "movie_id": 195159,
+          "rating": 4.5,
+          "title": "Spider-Man: Into the Spider-Verse (2018)"
+        },
+        {
+          "movie_id": 79702,
+          "rating": 4.5,
+          "title": "Scott Pilgrim vs. the World (2010)"
+        },
+        {
+          "movie_id": 207313,
+          "rating": 4.5,
+          "title": "Knives Out (2019)"
+        },
+        {
+          "movie_id": 134130,
+          "rating": 4.5,
+          "title": "The Martian (2015)"
+        },
+        {
+          "movie_id": 122912,
+          "rating": 4.5,
+          "title": "Avengers: Infinity War - Part I (2018)"
+        },
+        {
+          "movie_id": 112852,
+          "rating": 4.5,
+          "title": "Guardians of the Galaxy (2014)"
+        },
+        {
+          "movie_id": 285593,
+          "rating": 4.5,
+          "title": "Guardians of the Galaxy Volume 3 (2023)"
+        },
+        {
+          "movie_id": 87222,
+          "rating": 4.5,
+          "title": "Kung Fu Panda 2 (2011)"
+        },
+        {
+          "movie_id": 76093,
+          "rating": 4.5,
+          "title": "How to Train Your Dragon (2010)"
+        }
+      ]
+    },
+    {
+      "id": "tiziano",
+      "display_name": "Tiziano",
+      "username": "demo_tiziano",
+      "card_style": "noir",
+      "avatar": "clapperboard",
+      "member_no": "0005",
+      "since": "2026-12",
+      "provisional": false,
+      "note": "First 5 films are Tiziano's; the rest are filler in his taste.",
+      "ratings": [
+        {
+          "movie_id": 858,
+          "rating": 4.5,
+          "title": "Godfather, The (1972)"
+        },
+        {
+          "movie_id": 2959,
+          "rating": 4.5,
+          "title": "Fight Club (1999)"
+        },
+        {
+          "movie_id": 268642,
+          "rating": 4.5,
+          "title": "The Batman (2022)"
+        },
+        {
+          "movie_id": 164909,
+          "rating": 4.5,
+          "title": "La La Land (2016)"
+        },
+        {
+          "movie_id": 45517,
+          "rating": 4.5,
+          "title": "Cars (2006)"
+        },
+        {
+          "movie_id": 296,
+          "rating": 4.5,
+          "title": "Pulp Fiction (1994)"
+        },
+        {
+          "movie_id": 47,
+          "rating": 4.5,
+          "title": "Seven (a.k.a. Se7en) (1995)"
+        },
+        {
+          "movie_id": 58559,
+          "rating": 4.5,
+          "title": "Dark Knight, The (2008)"
+        },
+        {
+          "movie_id": 204698,
+          "rating": 4.5,
+          "title": "Joker (2019)"
+        },
+        {
+          "movie_id": 112552,
+          "rating": 4.5,
+          "title": "Whiplash (2014)"
+        },
+        {
+          "movie_id": 202439,
+          "rating": 4.5,
+          "title": "Parasite (2019)"
+        },
+        {
+          "movie_id": 79132,
+          "rating": 4.5,
+          "title": "Inception (2010)"
+        }
+      ]
+    },
+    {
+      "id": "jose",
+      "display_name": "Jose",
+      "username": "demo_jose",
+      "card_style": "linen",
+      "avatar": "moon",
+      "member_no": "0006",
+      "since": "2026-12",
+      "provisional": true,
+      "note": "Films chosen by Rebeca until this member sends their own list.",
+      "ratings": [
+        {
+          "movie_id": 4973,
+          "rating": 4.5,
+          "title": "Amelie (Fabuleux destin d'Amélie Poulain, Le) (2001)"
+        },
+        {
+          "movie_id": 5618,
+          "rating": 4.5,
+          "title": "Spirited Away (Sen to Chihiro no kamikakushi) (2001)"
+        },
+        {
+          "movie_id": 7361,
+          "rating": 4.5,
+          "title": "Eternal Sunshine of the Spotless Mind (2004)"
+        },
+        {
+          "movie_id": 6711,
+          "rating": 4.5,
+          "title": "Lost in Translation (2003)"
+        },
+        {
+          "movie_id": 46578,
+          "rating": 4.5,
+          "title": "Little Miss Sunshine (2006)"
+        },
+        {
+          "movie_id": 94959,
+          "rating": 4.5,
+          "title": "Moonrise Kingdom (2012)"
+        },
+        {
+          "movie_id": 106920,
+          "rating": 4.5,
+          "title": "Her (2013)"
+        },
+        {
+          "movie_id": 109374,
+          "rating": 4.5,
+          "title": "Grand Budapest Hotel, The (2014)"
+        },
+        {
+          "movie_id": 164179,
+          "rating": 4.5,
+          "title": "Arrival (2016)"
+        },
+        {
+          "movie_id": 215,
+          "rating": 4.5,
+          "title": "Before Sunrise (1995)"
+        }
+      ]
+    }
+  ]
+}

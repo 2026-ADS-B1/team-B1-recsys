@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Engine,
@@ -23,6 +24,8 @@ from sqlalchemy import (
     create_engine,
     event,
     func,
+    inspect,
+    text,
 )
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -48,6 +51,11 @@ class User(Base):
     card_style: Mapped[str] = mapped_column(String(32), nullable=False, default="walnut")
     avatar: Mapped[str] = mapped_column(String(32), nullable=False, default="clapperboard")
     movielens_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Demo member shown on the counter (passwordless; reset to the seed on log out).
+    is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Member number on the card, e.g. "0007", and the month they joined, e.g. "2026-12".
+    member_no: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    since: Mapped[Optional[str]] = mapped_column(String(7), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -167,5 +175,23 @@ def create_db_engine(database_url: str | Path | None = None) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    """Create all tables if they do not exist yet."""
+    """Create all tables if they do not exist yet, and add new user columns to old databases."""
     Base.metadata.create_all(bind=engine)
+    _add_missing_user_columns(engine)
+
+
+def _add_missing_user_columns(engine: Engine) -> None:
+    """Small forward-only migration: add the card columns to a `users` table created before them."""
+    existing = {column["name"] for column in inspect(engine).get_columns("users")}
+    false_default = "0" if engine.dialect.name == "sqlite" else "FALSE"
+    wanted = {
+        "is_demo": f"BOOLEAN NOT NULL DEFAULT {false_default}",
+        "member_no": "VARCHAR(8)",
+        "since": "VARCHAR(7)",
+    }
+    missing = [(name, ddl) for name, ddl in wanted.items() if name not in existing]
+    if not missing:
+        return
+    with engine.begin() as conn:
+        for name, ddl in missing:
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))

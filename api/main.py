@@ -1,18 +1,19 @@
 """Recommendation service (US6.1). Start it with:  uvicorn api.main:app --reload
 
 It also serves the JavaScript web app (folder web/) at http://127.0.0.1:8000/
-and its movie catalogue at GET /movies (task #142).
+and its movie catalogue at GET /movies and GET /movies/{movie_id} (tasks #142, #198).
 """
 
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
 from api.auth import create_signed_token, hash_password, verify_password
+from api.config import onboarding_target_from_params
 from api.profile_store import (
     Account,
     AccountProvider,
@@ -25,16 +26,24 @@ from api.schemas import (
     REQUEST_EXAMPLES,
     AuthResponse,
     AuthUserOut,
+    CardUpdateRequest,
     DemoLoginRequest,
     DemoUserOut,
     DemoUsersResponse,
+    FavouriteGenresResponse,
+    GenresIn,
     LoginRequest,
+    ProfileOut,
+    RatingValueIn,
     RecommendRequest,
     RecommendResponse,
+    SavedRatingOut,
+    SavedRatingsResponse,
     SignupRequest,
     SimilarMoviesResponse,
 )
 from api.saved_ratings import SavedProfile, SavedProfileProvider
+from api.seed import reset_demo_user, seed_demo_users, seed_path
 from src.serving.bucket import ensure_local_files
 from api.service import (
     MovieNotFoundError,
@@ -54,6 +63,7 @@ def create_app(
     saved_profile: SavedProfileProvider | None = None,
     profile_store: ProfileStore | None = None,
     account_provider: AccountProvider | None = None,
+    seed_demo: bool | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
@@ -61,6 +71,8 @@ def create_app(
     saved_profile gives the ratings saved in the app by whoever sent the request
     (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
     the signed-in user's saved ratings from `profile_store`.
+    seed_demo: create/reset the demo members from the seed file at startup. Default: only
+    when the app makes its own store (the real service), not when a test passes one.
     """
     def _get_store(request: Request) -> ProfileStore:
         store = getattr(request.app.state, "profile_store", None)
@@ -93,6 +105,9 @@ def create_app(
         store = profile_store if profile_store is not None else ProfileStore()
         app.state.profile_store = store
         app.state.db_engine = store.engine
+        if (profile_store is None if seed_demo is None else seed_demo) and seed_path().is_file():
+            # The demo members of the counter (the team), as web/demo/team_seed.json says.
+            seed_demo_users(store)
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
             # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
@@ -255,6 +270,23 @@ def create_app(
             )
 
     @app.get(
+        "/movies/{movie_id}",
+        responses={404: {"description": "The movie is not in the catalogue"}},
+    )
+    def movie_details(request: Request, movie_id: int) -> dict:
+        """Return one movie's details and the signed-in user's saved rating, if any (#198)."""
+        svc: RecommenderService = request.app.state.service
+        try:
+            movie = svc.get_movie(movie_id)
+        except MovieNotFoundError:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+        profile = saved_profile(request)
+        movie["my_rating"] = dict(profile.ratings).get(movie_id) if profile else None
+        return movie
+
+    @app.get(
         "/movies/{movie_id}/similar",
         response_model=SimilarMoviesResponse,
         responses={404: {"description": "The movie is not in the catalogue"}},
@@ -285,6 +317,8 @@ def create_app(
             display_name=account.display_name or account.username,
             card_style=account.card_style,
             avatar=account.avatar,
+            member_no=account.member_no,
+            since=account.since,
         )
 
     @app.post(
@@ -350,7 +384,12 @@ def create_app(
         """Invalidate the current Bearer session token (US6.11 / #187)."""
         token = bearer_token(request)
         if token is not None:
-            _get_store(request).delete_session(token)
+            store = _get_store(request)
+            account = store.account_for_token(token)
+            store.delete_session(token)
+            if account is not None and account.is_demo:
+                # A demo member goes back to the seed, so the next visitor finds them unchanged.
+                reset_demo_user(store, account.username)
         return Response(status_code=204)
 
     @app.get("/auth/demo-users", response_model=DemoUsersResponse)
@@ -363,6 +402,10 @@ def create_app(
                     demo_id=account.username,
                     name=account.display_name or account.username,
                     tagline=account.tagline or "",
+                    card_style=account.card_style,
+                    avatar=account.avatar,
+                    member_no=account.member_no,
+                    since=account.since,
                 )
                 for account in demos
             ]
@@ -385,6 +428,230 @@ def create_app(
         token = create_signed_token(account.id)
         store.create_session(account.id, token)
         return AuthResponse(user=_auth_user_out(account), token=token)
+
+    def require_account(request: Request) -> Account:
+        account = _resolve_account(request)
+        if account is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Create an account or sign in to save your ratings and favourite genres.",
+            )
+        return account
+
+    def _movie_or_none(svc: RecommenderService, movie_id: int) -> dict | None:
+        try:
+            return svc.get_movie(movie_id)
+        except MovieNotFoundError:
+            return None
+
+    def _rating_out(
+        svc: RecommenderService, movie_id: int, rating: float
+    ) -> SavedRatingOut:
+        movie = _movie_or_none(svc, movie_id)
+        if movie is None:
+            return SavedRatingOut(
+                movie_id=movie_id,
+                rating=rating,
+                title=f"Movie {movie_id}",
+                year=None,
+                genres=[],
+                poster_url=None,
+            )
+        return SavedRatingOut(
+            movie_id=movie_id,
+            rating=rating,
+            title=movie["title"],
+            year=movie.get("year"),
+            genres=list(movie.get("genres", [])),
+            poster_url=movie.get("poster_url"),
+        )
+
+    @app.get(
+        "/me",
+        response_model=ProfileOut,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def get_me(
+        request: Request,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> ProfileOut:
+        """Profile, favourite genres, and rating progress of the signed-in user."""
+        return ProfileOut(
+            id=account.id,
+            username=account.username,
+            display_name=account.display_name or account.username,
+            card_style=account.card_style,
+            avatar=account.avatar,
+            favourite_genres=_get_store(request).get_genres(account.id),
+            n_ratings=_get_store(request).count_ratings(account.id),
+            onboarding_target=onboarding_target_from_params(),
+            member_no=account.member_no,
+            since=account.since,
+        )
+
+    @app.put(
+        "/me/card",
+        response_model=ProfileOut,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            422: {"description": "Unknown card style or avatar, or a display name over 20 characters"},
+        },
+    )
+    def put_my_card(
+        request: Request,
+        body: CardUpdateRequest,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> ProfileOut:
+        """Change the member card: display name, room (card_style) and avatar. Send only what changes."""
+        changes = body.model_dump(exclude_unset=True)
+        if changes.get("card_style") is None:
+            changes.pop("card_style", None)
+        if changes.get("avatar") is None:
+            changes.pop("avatar", None)
+        _get_store(request).update_card(account.id, **changes)
+        return get_me(request, _get_store(request).get_account(account.id))
+
+    @app.get(
+        "/me/ratings",
+        response_model=SavedRatingsResponse,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def get_my_ratings(
+        request: Request,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> SavedRatingsResponse:
+        """All movies rated by the signed-in user."""
+        svc: RecommenderService = request.app.state.service
+        saved = _get_store(request).get_ratings(account.id)
+        return SavedRatingsResponse(
+            ratings=[_rating_out(svc, movie_id, rating) for movie_id, rating in saved]
+        )
+
+    @app.put(
+        "/me/ratings/{movie_id}",
+        response_model=SavedRatingOut,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            404: {"description": "The movie is not in the catalogue"},
+            422: {"description": "Rating must be from 0.5 to 5.0 in steps of 0.5"},
+        },
+    )
+    def put_my_rating(
+        request: Request,
+        movie_id: int,
+        body: RatingValueIn,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> SavedRatingOut:
+        """Save or replace the signed-in user's rating for a movie."""
+        svc: RecommenderService = request.app.state.service
+        if _movie_or_none(svc, movie_id) is None:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+        _get_store(request).upsert_rating(account.id, movie_id, body.rating)
+        return _rating_out(svc, movie_id, body.rating)
+
+    @app.delete(
+        "/me/ratings/{movie_id}",
+        status_code=204,
+        responses={401: {"description": "Guest: create an account or sign in"}},
+    )
+    def delete_my_rating(
+        request: Request,
+        movie_id: int,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> Response:
+        """Remove the signed-in user's rating for a movie."""
+        _get_store(request).delete_rating(account.id, movie_id)
+        return Response(status_code=204)
+
+    @app.put(
+        "/me/genres",
+        response_model=FavouriteGenresResponse,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            422: {"description": "A genre doesn't exist"},
+        },
+    )
+    def put_my_genres(
+        request: Request,
+        body: GenresIn,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> FavouriteGenresResponse:
+        """Save the signed-in user's favourite genres."""
+        svc: RecommenderService = request.app.state.service
+        canonical: list[str] = []
+        seen: set[str] = set()
+        for raw_genre in body.genres:
+            try:
+                genre = svc.canonical_genre(raw_genre)
+            except UnknownGenreError:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Genre '{raw_genre}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+                )
+            if genre not in seen:
+                seen.add(genre)
+                canonical.append(genre)
+        saved = _get_store(request).set_genres(account.id, canonical)
+        return FavouriteGenresResponse(favourite_genres=saved)
+
+    @app.get(
+        "/onboarding/movies",
+        responses={422: {"description": "Invalid exclude list or unknown genre"}},
+    )
+    def onboarding_movies(
+        request: Request,
+        n: Annotated[
+            int, Query(ge=1, le=50, description="How many movies to return")
+        ] = 12,
+        exclude: Annotated[
+            str | None,
+            Query(description="Comma-separated movie IDs to skip (e.g. 1,2,3)"),
+        ] = None,
+        genre: Annotated[
+            list[str] | None,
+            Query(
+                description="Genres to pick from; defaults to the signed-in user's favourite genres"
+            ),
+        ] = None,
+    ) -> dict:
+        """Popular movies of the chosen genres that the user has not rated yet (US6.12 / #191)."""
+        svc: RecommenderService = request.app.state.service
+        exclude_ids: set[int] = set()
+        if exclude:
+            for part in exclude.split(","):
+                cleaned = part.strip()
+                if not cleaned:
+                    continue
+                if not cleaned.isdigit() or int(cleaned) < 1:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Invalid movie ID '{cleaned}' in exclude.",
+                    )
+                exclude_ids.add(int(cleaned))
+
+        account = _resolve_account(request)
+        chosen_genres = genre
+        if account is not None:
+            exclude_ids.update(
+                movie_id for movie_id, _ in _get_store(request).get_ratings(account.id)
+            )
+            if not chosen_genres:
+                chosen_genres = _get_store(request).get_genres(account.id)
+
+        try:
+            items = svc.onboarding_movies(
+                genres=chosen_genres,
+                exclude_ids=exclude_ids,
+                n=n,
+            )
+        except UnknownGenreError as error:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
+            )
+        return {"movies": items}
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so
     # /docs, /health, /recommend... keep working.

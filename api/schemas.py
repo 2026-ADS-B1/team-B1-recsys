@@ -1,11 +1,46 @@
 """Request and response formats of the recommendation service (US6.1 / US6.2)."""
 
+import math
 import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
+
+#: Rooms (colour themes) a member card can have (web design, 01_DESIGN.md §3).
+CARD_STYLES = (
+    "walnut", "ebony", "cherry", "linen", "lavender", "coquette",
+    "noir", "haunted", "punk", "cottage", "retro-platformer", "retro-maze",
+)
+#: Avatars a member card can have (web design, 01_DESIGN.md §4).
+AVATARS = (
+    "clapperboard", "popcorn", "vhs", "3d-glasses", "cat", "fox", "owl",
+    "frog", "mushroom", "moon", "sunflower", "tulip", "rain-cloud",
+)
+
+
+def _check_card_style(value: str | None) -> str | None:
+    if value is not None and value not in CARD_STYLES:
+        raise ValueError(f"Unknown card style '{value}'. Valid: {', '.join(CARD_STYLES)}.")
+    return value
+
+
+def _check_avatar(value: str | None) -> str | None:
+    if value is not None and value not in AVATARS:
+        raise ValueError(f"Unknown avatar '{value}'. Valid: {', '.join(AVATARS)}.")
+    return value
+
+
+def _clean_display_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 20:
+        raise ValueError("Display name must be at most 20 characters.")
+    return cleaned
 
 
 class RatingIn(BaseModel):
@@ -136,14 +171,40 @@ class SignupRequest(BaseModel):
     @field_validator("display_name")
     @classmethod
     def check_display_name(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        cleaned = value.strip()
-        if not cleaned:
-            return None
-        if len(cleaned) > 20:
-            raise ValueError("Display name must be at most 20 characters.")
-        return cleaned
+        return _clean_display_name(value)
+
+    @field_validator("card_style")
+    @classmethod
+    def check_card_style(cls, value: str | None) -> str | None:
+        return _check_card_style(value)
+
+    @field_validator("avatar")
+    @classmethod
+    def check_avatar(cls, value: str | None) -> str | None:
+        return _check_avatar(value)
+
+
+class CardUpdateRequest(BaseModel):
+    """What the client sends to PUT /me/card: only the fields to change (the username never changes)."""
+
+    display_name: str | None = None
+    card_style: str | None = None
+    avatar: str | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def check_display_name(cls, value: str | None) -> str | None:
+        return _clean_display_name(value)
+
+    @field_validator("card_style")
+    @classmethod
+    def check_card_style(cls, value: str | None) -> str | None:
+        return _check_card_style(value)
+
+    @field_validator("avatar")
+    @classmethod
+    def check_avatar(cls, value: str | None) -> str | None:
+        return _check_avatar(value)
 
 
 class LoginRequest(BaseModel):
@@ -161,6 +222,8 @@ class AuthUserOut(BaseModel):
     display_name: str
     card_style: str
     avatar: str
+    member_no: str | None = None
+    since: str | None = None
 
 
 class AuthResponse(BaseModel):
@@ -176,6 +239,10 @@ class DemoUserOut(BaseModel):
     demo_id: str
     name: str
     tagline: str
+    card_style: str = "walnut"
+    avatar: str = "clapperboard"
+    member_no: str | None = None
+    since: str | None = None
 
 
 class DemoUsersResponse(BaseModel):
@@ -188,6 +255,63 @@ class DemoLoginRequest(BaseModel):
     """What the client sends to POST /auth/demo (US6.11 / #188)."""
 
     demo_id: str
+
+
+class RatingValueIn(BaseModel):
+    """Rating sent to PUT /me/ratings/{movie_id} (0.5 to 5.0 in 0.5 steps)."""
+
+    rating: float = Field(description="Stars, from 0.5 to 5.0 in 0.5 steps.")
+
+    @field_validator("rating")
+    @classmethod
+    def check_half_star_step(cls, value: float) -> float:
+        if not math.isfinite(value) or value < 0.5 or value > 5.0 or not (value * 2).is_integer():
+            raise ValueError("Rating must be between 0.5 and 5.0 in steps of 0.5.")
+        return float(value)
+
+
+class GenresIn(BaseModel):
+    """Favourite genres sent to PUT /me/genres."""
+
+    genres: list[str] = Field(default_factory=list, max_length=50)
+
+
+class ProfileOut(BaseModel):
+    """Signed-in user profile returned by GET /me."""
+
+    id: int
+    username: str
+    display_name: str
+    card_style: str
+    avatar: str
+    favourite_genres: list[str]
+    n_ratings: int
+    onboarding_target: int = 10
+    member_no: str | None = None
+    since: str | None = None
+
+
+class SavedRatingOut(BaseModel):
+    """One saved rating with movie metadata returned by GET /me/ratings and PUT /me/ratings/{movie_id}."""
+
+    movie_id: int
+    rating: float
+    title: str
+    year: int | None = None
+    genres: list[str]
+    poster_url: str | None = None
+
+
+class SavedRatingsResponse(BaseModel):
+    """Answer of GET /me/ratings."""
+
+    ratings: list[SavedRatingOut]
+
+
+class FavouriteGenresResponse(BaseModel):
+    """Answer of PUT /me/genres."""
+
+    favourite_genres: list[str]
 
 
 # Examples shown in the documentation page (/docs)

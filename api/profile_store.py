@@ -37,6 +37,9 @@ class Account:
     card_style: str = "walnut"
     avatar: str = "clapperboard"
     movielens_user_id: Optional[int] = None
+    is_demo: bool = False
+    member_no: Optional[str] = None
+    since: Optional[str] = None
 
 
 AccountProvider = Callable[[Request], Optional[Account]]
@@ -51,7 +54,17 @@ def _to_account(user: User) -> Account:
         card_style=user.card_style,
         avatar=user.avatar,
         movielens_user_id=user.movielens_user_id,
+        is_demo=bool(user.is_demo),
+        member_no=user.member_no,
+        since=user.since,
     )
+
+
+_UNSET = object()
+
+
+def _current_month() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m")
 
 
 class ProfileStore:
@@ -86,6 +99,8 @@ class ProfileStore:
                 card_style=card_style,
                 avatar=avatar,
                 movielens_user_id=movielens_user_id,
+                member_no=self._next_member_no(db),
+                since=_current_month(),
             )
             db.add(user)
             db.commit()
@@ -100,68 +115,115 @@ class ProfileStore:
                 return None
             return _to_account(user), user.password_hash
 
+    @staticmethod
+    def _next_member_no(db) -> str:
+        """Next free member number, e.g. "0007" after the six demo members."""
+        numbers = [
+            int(value)
+            for value in db.scalars(select(User.member_no)).all()
+            if value and str(value).isdigit()
+        ]
+        return f"{(max(numbers) if numbers else 0) + 1:04d}"
+
     def upsert_demo_user(
         self,
         demo_id: str,
         *,
         name: str,
-        tagline: str,
-        movielens_user_id: int,
+        tagline: str = "",
+        movielens_user_id: Optional[int] = None,
         card_style: str = "walnut",
         avatar: str = "clapperboard",
+        member_no: Optional[str] = None,
+        since: Optional[str] = None,
         favourite_genres: list[str] | None = None,
+        ratings: list[tuple[int, float]] | None = None,
     ) -> Account:
-        """Create or update a passwordless demo user linked to a MovieLens ID."""
+        """Create or reset a passwordless demo member (card, genres and, if given, ratings)."""
         with self.session_factory() as db:
             user = db.scalar(select(User).where(User.username == demo_id))
             if user is None:
-                user = User(
-                    username=demo_id,
-                    password_hash="",
-                    display_name=name,
-                    tagline=tagline,
-                    card_style=card_style,
-                    avatar=avatar,
-                    movielens_user_id=movielens_user_id,
-                )
+                user = User(username=demo_id)
                 db.add(user)
-                db.commit()
-                db.refresh(user)
-            else:
-                user.password_hash = ""
-                user.display_name = name
-                user.tagline = tagline
-                user.card_style = card_style
-                user.avatar = avatar
-                user.movielens_user_id = movielens_user_id
-                db.commit()
-                db.refresh(user)
+            user.password_hash = ""
+            user.display_name = name
+            user.tagline = tagline
+            user.card_style = card_style
+            user.avatar = avatar
+            user.movielens_user_id = movielens_user_id
+            user.is_demo = True
+            user.member_no = member_no
+            user.since = since
+            db.commit()
+            db.refresh(user)
             account = _to_account(user)
-        if favourite_genres is not None:
-            self.set_genres(account.id, favourite_genres)
+            if ratings is not None:
+                db.execute(delete(UserRating).where(UserRating.user_id == account.id))
+                db.add_all(
+                    [
+                        UserRating(user_id=account.id, movie_id=int(m), rating=float(r))
+                        for m, r in ratings
+                    ]
+                )
+                db.commit()
+        self.set_genres(account.id, list(favourite_genres or []))
         return account
 
+    def remove_demo_users_except(self, keep: list[str]) -> int:
+        """Delete demo members that are no longer in the seed (with their ratings and sessions)."""
+        with self.session_factory() as db:
+            old = db.scalars(
+                select(User).where(User.is_demo.is_(True), User.username.not_in(keep))
+            ).all()
+            for user in old:
+                db.delete(user)
+            db.commit()
+            return len(old)
+
     def list_demo_users(self) -> list[Account]:
-        """Return all passwordless demo users linked to a MovieLens ID."""
+        """Return the demo members, in member-number order."""
         with self.session_factory() as db:
             users = db.scalars(
                 select(User)
-                .where(User.movielens_user_id.is_not(None), User.password_hash == "")
-                .order_by(User.id.asc())
+                .where(User.is_demo.is_(True))
+                .order_by(User.member_no.asc(), User.id.asc())
             ).all()
         return [_to_account(u) for u in users]
 
     def get_demo_user(self, demo_id: str) -> Optional[Account]:
-        """Look up a passwordless demo user by demo_id (username)."""
+        """Look up a demo member by demo_id (username)."""
         with self.session_factory() as db:
             user = db.scalar(
-                select(User).where(
-                    User.username == demo_id,
-                    User.movielens_user_id.is_not(None),
-                    User.password_hash == "",
-                )
+                select(User).where(User.username == demo_id, User.is_demo.is_(True))
             )
             return _to_account(user) if user is not None else None
+
+    def get_account(self, user_id: int) -> Optional[Account]:
+        """Look up an account by id."""
+        with self.session_factory() as db:
+            user = db.get(User, user_id)
+            return _to_account(user) if user is not None else None
+
+    def update_card(
+        self,
+        user_id: int,
+        *,
+        display_name=_UNSET,
+        card_style=_UNSET,
+        avatar=_UNSET,
+    ) -> Account:
+        """Change what the member card shows (the username never changes)."""
+        with self.session_factory() as db:
+            user = db.get(User, user_id)
+            if display_name is not _UNSET:
+                user.display_name = display_name
+            if card_style is not _UNSET:
+                user.card_style = card_style
+            if avatar is not _UNSET:
+                user.avatar = avatar
+            db.commit()
+            db.refresh(user)
+            return _to_account(user)
 
     def create_session(self, user_id: int, token: str) -> str:
         """Store a session token for the given user."""

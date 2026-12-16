@@ -311,6 +311,34 @@ class RecommenderService:
             "movies": movies[start : start + page_size],
         }
 
+    def get_movie(self, movie_id: int) -> dict:
+        """Return one movie from the catalogue or raise MovieNotFoundError."""
+        movie = self._movie_by_id.get(movie_id)
+        if movie is None:
+            raise MovieNotFoundError(movie_id)
+        return dict(movie)
+
+    def onboarding_movies(
+        self,
+        *,
+        genres: list[str] | None = None,
+        exclude_ids: set[int] | None = None,
+        n: int = 12,
+    ) -> list[dict]:
+        """Most-rated (popular) movies of `genres` excluding `exclude_ids` (US6.12 / #191)."""
+        wanted = {self.canonical_genre(g) for g in genres} if genres else None
+        excluded = exclude_ids or set()
+        results: list[dict] = []
+        for movie in self._catalogue:
+            if movie["movie_id"] in excluded:
+                continue
+            if wanted and not wanted.intersection(movie["genres"]):
+                continue
+            results.append(movie)
+            if len(results) >= n:
+                break
+        return results
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

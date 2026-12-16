@@ -51,7 +51,7 @@ def test_signup_creates_user_with_salted_hash_and_signed_token(client, store):
             "username": "carla_99",
             "password": "password123",
             "display_name": "Carla López",
-            "card_style": "velvet",
+            "card_style": "coquette",
             "avatar": "popcorn",
         },
     )
@@ -59,7 +59,7 @@ def test_signup_creates_user_with_salted_hash_and_signed_token(client, store):
     body = res.json()
     assert body["user"]["username"] == "carla_99"
     assert body["user"]["display_name"] == "Carla López"
-    assert body["user"]["card_style"] == "velvet"
+    assert body["user"]["card_style"] == "coquette"
     assert body["user"]["avatar"] == "popcorn"
     assert verify_signed_token(body["token"])
 
@@ -192,3 +192,21 @@ def test_recommend_uses_signed_in_session_and_stops_after_logout(ease_service, s
         assert test_client.post("/auth/logout", headers=headers).status_code == 204
         guest_rec = test_client.post("/recommend", json={"n": 5}, headers=headers).json()
         assert {m["source"] for m in guest_rec["recommendations"]} == {"popular"}
+
+
+def test_signup_rejects_an_unknown_room_or_avatar(client):
+    for field, value in (("card_style", "velvet"), ("avatar", "rocket")):
+        res = client.post(
+            "/auth/signup",
+            json={"username": "nora_1", "password": "password123", field: value},
+        )
+        assert res.status_code == 422
+
+
+def test_new_members_get_the_next_member_number_and_the_month_they_joined(client):
+    first = client.post("/auth/signup", json={"username": "first", "password": "password123"})
+    second = client.post("/auth/signup", json={"username": "second", "password": "password123"})
+    a, b = first.json()["user"], second.json()["user"]
+    assert int(b["member_no"]) == int(a["member_no"]) + 1
+    assert len(a["member_no"]) == 4
+    assert len(a["since"]) == 7 and a["since"][4] == "-"

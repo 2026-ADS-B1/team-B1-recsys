@@ -17,16 +17,21 @@ test("the header links are Your shelf, Catalogue and Your films, in that order",
 });
 
 test("links to pages that do not exist yet are hidden", () => {
-  const hidden = S.navItems(C.build(""), null).map((i) => [i.id, i.hidden]);
+  const config = C.build("");
+  config.pages.shelf = false;
+  const hidden = S.navItems(config, null).map((i) => [i.id, i.hidden]);
   assert.deepEqual(hidden, [
     ["shelf", true],
     ["catalogue", false],
     ["films", true],
   ]);
 
-  const config = C.build("");
   config.pages.shelf = true;
   assert.equal(S.navItems(config, null)[0].hidden, false);
+});
+
+test("the Your shelf link is on by default (the shelf exists since PR05)", () => {
+  assert.equal(S.navItems(C.build(""), null)[0].hidden, false);
 });
 
 test("only the link of the current page is active", () => {
@@ -40,9 +45,11 @@ test("only the link of the current page is active", () => {
 
 test("the logo goes to the home page until the shelf exists", () => {
   const config = C.build("");
+  config.pages.shelf = false;
   assert.equal(S.logoHref(config), "index.html");
   config.pages.shelf = true;
   assert.equal(S.logoHref(config), "shelf.html");
+  assert.equal(S.logoHref(C.build("")), "shelf.html");
 });
 
 test("the footer says which model is in use, with its version when there is one", () => {

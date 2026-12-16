@@ -30,9 +30,11 @@ the API themselves until PR06 and PR09 replace them.
 
 | File | What it is |
 |---|---|
+| `shelf.html` | Your shelf, the home of the shop: staff picks as DVD boxes (members) or Popular tonight (guests), mood and genre filters, Surprise me |
 | `index.html` | Start & recommendations page: guest, demo users, log in or sign up, genre or mood, results as cards |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
 | `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres |
+| `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, placeholder movie dialog (`openMovie`), `refreshShelf` |
 | `app.js` | Start & recommendations page behaviour: entry modes (guest, demo, log in, sign up), calls the API, shows cards, messages and states |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
 | `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings and genres |
@@ -41,7 +43,7 @@ the API themselves until PR06 and PR09 replace them.
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, the temporary sign-in / demo / profile screens, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf` is on, `members`, `films`, `onboarding` off), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
 | `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, temporary "My profile" link and, on mobile, the Menu button), footer and toasts; menu items tested with Node |
@@ -50,7 +52,10 @@ the API themselves until PR06 and PR09 replace them.
 | `js/card.js` | `DiscoCard`: the member card (`render`, `print`) |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
-| `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
+| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`), tested with Node |
+| `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
+| `js/box.js` | `DiscoBox`: the DVD box (poster front, angled case with a spine, title on hover / focus, TOP sticker) |
+| `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession`: session persistence (`localStorage`), auth validation, header session & log out, tested with Node |
 | `js/profile.js` | `RecsysProfile`: My profile page logic without HTML, tested with Node |
@@ -58,7 +63,7 @@ the API themselves until PR06 and PR09 replace them.
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js` and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js` and the room colours |
 
 ## Open the page
 
@@ -71,6 +76,7 @@ uvicorn api.main:app --reload
 
 open http://127.0.0.1:8000/ in the browser.
 
+Your shelf is at http://127.0.0.1:8000/shelf.html (the logo goes there).
 The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
 `GET /movies` are done in the API (task #142, see `api/README.md`).
 
@@ -161,6 +167,41 @@ outside closes the menu.
 
 **Card preview (dev).** http://127.0.0.1:8000/dev/cards.html shows the six demo cards in
 dark and light, the three sizes and the print animation.
+
+### Your shelf (`shelf.html`, US6.10 #248)
+
+The home of the shop, for members and guests (`01_DESIGN.md` §8).
+
+- **Who is here:** `DiscoStore.me()`. A member sees `Curated for <name>` and two shelves,
+  **Staff picks for you** (first 8) and **Also worth a look** (next 12). A guest sees
+  `Popular tonight`, one shelf **Popular tonight** and a post-it sign. The words
+  "Become a member" in the sign become a link to `members.html` when `pages.members` is on (PR06).
+- **Request:** `DiscoStore.recommend({n: 20, mood | genre})`. The store adds the member's
+  saved ratings (Bearer token; in mock mode the ratings go in the body).
+- **Filters:** the **Filters** button opens the 6 mood pills (`GET /moods`) and the genre
+  dropdown (`GET /genres`). Choosing a mood clears the genre and the other way round;
+  clicking the active mood again turns it off. The active filter shows as a chip
+  (`Mood: relaxed ×`); × clears it.
+- **DVD boxes** (`js/box.js`): real buttons named "Title (Year)"; title and year show on
+  hover / focus. The **TOP sticker** shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
+  `POST /recommend` does not send those fields yet, so no sticker on the shelf for now.
+- **Opening a film:** `openMovie(movie, list, index)` opens a simple dialog (poster, title,
+  year, genres and the post-it `Because you liked …` when the answer has `because`). The
+  DVD overlay replaces it in PR07, in that one function.
+- **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
+  random film opens. With *Reduce motion* it opens straight away.
+- **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
+  ("finish your card" links to `onboarding.html` when `pages.onboarding` is on, PR11).
+- **Restock:** `DiscoShelfPage.refreshShelf({toast: true})` asks again and shows the toast
+  `Your shelf has been restocked` (PR08 calls it after rating). The old shelf stays on
+  screen until the new one arrives.
+- **States:** `Rewinding…` while loading, `This shelf is empty` when nothing comes back,
+  and the closed-shop error with **Try again** when the API cannot be reached.
+- **Footer:** `Model: <model_name> v<model_version>` from the answer.
+- **Mobile (< 640 px):** 2 columns, no angle, title always under the box.
+
+To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for a member,
+`await DiscoStore.signOut()` then reload for a guest.
 
 ### Personal or popular
 
@@ -318,9 +359,9 @@ Grace. Technical data (year, rank, score, pages): Special Elite. Body text: the 
 and `<footer id="site-footer">` placeholders and loads `js/shell.js` after them; the script
 builds both by itself, so they never depend on the page script. `data-active` (`shelf`,
 `catalogue`, `films`, or nothing) marks the link of the current page.
-Links to pages that do not exist yet (*Your shelf*, *Your films*, *Become a member*) stay
-hidden until their flag in `js/config.js` (`pages.shelf`, `pages.films`, `pages.members`)
-is turned on. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
+Links to pages that do not exist yet (*Your films*, *Become a member*, onboarding) stay
+hidden until their flag in `js/config.js` (`pages.films`, `pages.members`, `pages.onboarding`)
+is turned on. `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the recommendations page, the model in use (`Model: <name> v<version>`).
 `DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds. At most 2 toasts
 are on screen (a third one removes the oldest); they are announced politely
@@ -334,7 +375,7 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.5`: **change the `?v=` in every page when you
+them with a version, e.g. `app.js?v=6.10.7`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by

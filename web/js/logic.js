@@ -309,6 +309,32 @@
     return "🔌 The movie catalogue is not available right now. Please make sure the API is running (uvicorn api.main:app) and try again.";
   }
 
+  // ---------- TOP sticker (01_DESIGN.md §8) ----------
+
+  /** The TOP sticker needs a mean of at least 4.2 from at least 50 ratings. */
+  const TOP_MIN_MEAN = 4.2;
+  const TOP_MIN_RATINGS = 50;
+
+  /**
+   * True when a movie gets the TOP sticker: mean_rating >= 4.2 and n_ratings >= 50.
+   * Movies without these fields (POST /recommend does not send them yet) get none.
+   */
+  function hasTopSticker(movie) {
+    if (!movie) return false;
+    const mean = movie.mean_rating;
+    const count = movie.n_ratings;
+    return (
+      typeof mean === "number" && Number.isFinite(mean) && mean >= TOP_MIN_MEAN &&
+      typeof count === "number" && Number.isFinite(count) && count >= TOP_MIN_RATINGS
+    );
+  }
+
+  /** The mean on the sticker with one decimal, e.g. "4.4" ("" when there is none). */
+  function stickerText(movie) {
+    const mean = movie && movie.mean_rating;
+    return typeof mean === "number" && Number.isFinite(mean) ? mean.toFixed(1) : "";
+  }
+
   const api = {
     TIMEOUT_MS,
     parseYear,
@@ -339,6 +365,10 @@
     ratingsCountText,
     catalogueSummary,
     catalogueError,
+    TOP_MIN_MEAN,
+    TOP_MIN_RATINGS,
+    hasTopSticker,
+    stickerText,
   };
 
   if (typeof module !== "undefined" && module.exports) {

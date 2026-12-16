@@ -178,6 +178,7 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/movies/{movie_id}` | One movie's details, how many ratings of each value it got, and the signed-in user's rating (for the movie page) |
 | GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
 | POST | `/auth/signup` | Create a new account (returns user + signed Bearer token) |
 | POST | `/auth/login` | Sign in with username and password (returns user + signed Bearer token) |
@@ -233,6 +234,38 @@ Answer:
 `poster_url`, `director`, `overview` and `runtime_min` come from TMDB (`serving.movie_details_path`,
 downloaded with `dvc pull`, see the main README) and are `null` when unknown. If the file is missing the
 service still starts, without them. A page after the last one has an empty `movies` list.
+
+### GET /movies/{movie_id}
+
+One movie of the catalogue for the movie page (#198, US6.15 #199): the same fields as a row
+of `GET /movies`, plus `rating_histogram` and `my_rating`. 404 if the movie is not in the
+catalogue.
+
+```json
+{
+  "movie_id": 1,
+  "title": "Toy Story (1995)",
+  "year": 1995,
+  "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+  "n_ratings": 68469,
+  "mean_rating": 3.9,
+  "poster_url": "https://image.tmdb.org/t/p/w342/...jpg",
+  "director": "John Lasseter",
+  "overview": "...",
+  "runtime_min": 81,
+  "rating_histogram": {"0.5": 410, "1.0": 1060, "1.5": 380, "2.0": 2900, "2.5": 1900,
+                       "3.0": 12000, "3.5": 9000, "4.0": 20000, "4.5": 8000, "5.0": 12819},
+  "my_rating": 4.5
+}
+```
+
+- `rating_histogram`: how many ratings of each value (0.5 to 5.0) the movie got. It is
+  computed once at start-up from the full ratings. **It is `null` when the service runs
+  from the precomputed files** (`artifacts/serving`, online and whenever
+  `manifest.json` is there), because those files keep only the averages; the web app
+  then shows only the average and the count. A movie with no ratings gets every value at 0.
+- `my_rating`: the signed-in user's saved rating (needs `Authorization: Bearer <token>`),
+  or `null`.
 
 ### GET /movies/{movie_id}/similar
 

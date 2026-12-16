@@ -138,16 +138,6 @@ test("the frame time is in seconds and a long pause is capped", () => {
   assert.equal(P.frameDt(900, 1000), 0, "never negative");
 });
 
-// ---------- softLimit ----------
-
-test("the box follows the pointer a little and never leaves the centre by more than the limit", () => {
-  close(P.softLimit(2, 50), 2, 0.01);
-  assert.ok(P.softLimit(1000, 50) <= 50);
-  assert.ok(P.softLimit(-1000, 50) >= -50);
-  assert.ok(P.softLimit(80, 50) > P.softLimit(40, 50), "more drag still moves a bit more");
-  assert.equal(P.softLimit(10, 0), 0);
-});
-
 // ---------- velocityFromSamples ----------
 
 test("the release speed comes from the last pointer moves", () => {
@@ -237,12 +227,6 @@ test("dragging up and down tilts the box, never more than 25 degrees", () => {
   close(P.dragPose({ rotY: 0, rotX: 5 }, 0, -10).rotX, 8, 1e-9);
 });
 
-test("the dragged box moves only a little away from the centre", () => {
-  const pose = P.dragPose({ rotY: 0, rotX: 0 }, 2000, -2000);
-  assert.ok(pose.x > 0 && pose.x <= P.BOX.maxOffset);
-  assert.ok(pose.y < 0 && pose.y >= -P.BOX.maxOffset);
-});
-
 test("the release speed of the box follows the pointer: right turns right, up tilts up", () => {
   const spin = P.releaseSpin({ x: 1000, y: -200 });
   assert.ok(spin.rotY > 0);
@@ -257,9 +241,114 @@ test("arrow keys turn the held box 30 degrees and tilt it 10", () => {
   assert.equal(P.keyNudge("Enter"), null);
 });
 
-test("catching a box that is still moving does not make it jump", () => {
-  const pose = P.dragPose({ rotY: 40, rotX: 5, x: 12, y: -6 }, 0, 0);
-  close(pose.x, 12, 0.5, "less than half a pixel");
-  close(pose.y, -6, 0.5);
-  assert.equal(pose.rotY, 40);
+// ---------- rotation only: the case and the disc never move away from their centre ----------
+
+test("dragging the case gives only two angles, no position", () => {
+  const pose = P.dragPose({ rotY: 10, rotX: 0 }, 300, -120);
+  assert.deepEqual(Object.keys(pose).sort(), ["rotX", "rotY"]);
+});
+
+test("the transform of the case contains only rotations", () => {
+  const css = P.boxTransform({ rotX: -12.345, rotY: 725 });
+  assert.equal(css, "rotateX(-12.35deg) rotateY(725.00deg)");
+  assert.doesNotMatch(css, /translate|matrix|scale|perspective/);
+  assert.equal(P.boxTransform({ rotX: -0, rotY: NaN }), "rotateX(0.00deg) rotateY(0.00deg)");
+});
+
+test("the transform of the disc is only its spin", () => {
+  assert.equal(P.discTransform(90), "rotate(90.00deg)");
+  assert.doesNotMatch(P.discTransform(-3000.5), /translate|matrix|scale/);
+});
+
+test("no helper of the physics moves things in x or y any more", () => {
+  assert.equal(P.softLimit, undefined);
+  assert.equal("x" in P.dragPose({ rotY: 0, rotX: 0, x: 30, y: 30 }, 50, 50), false);
+});
+
+// ---------- shortestTurn and springAngle ----------
+
+test("the short way round between two angles", () => {
+  assert.equal(P.shortestTurn(350, 0), 10);
+  assert.equal(P.shortestTurn(10, 350), -20);
+  assert.equal(P.shortestTurn(0, 180), 180);
+  assert.equal(P.shortestTurn(720, 30), 30);
+  assert.equal(P.shortestTurn(-170, 170), -20);
+});
+
+test("springAngle turns the case to its rest angle the short way round", () => {
+  let s = { angle: 350, velocity: 0 };
+  for (let i = 0; i < 120; i += 1) s = P.springAngle(s.angle, s.velocity, 0, 1 / 60, 120, 2 * Math.sqrt(120));
+  close(s.angle, 360, 0.05, "350 goes on to 360, not back to 0");
+  assert.ok(Math.abs(s.velocity) < 0.5);
+});
+
+test("springAngle moves the same way at 30 and 120 frames per second", () => {
+  const run = (fps) => {
+    let s = { angle: 100, velocity: 300 };
+    for (let i = 0; i < Math.round(0.4 * fps); i += 1) s = P.springAngle(s.angle, s.velocity, 0, 1 / fps, 90, 19);
+    return s.angle;
+  };
+  close(run(30), run(120), 0.1);
+});
+
+test("springAngle at rest stays at rest", () => {
+  assert.deepEqual(P.springAngle(180, 0, 180, 1 / 60, 120, 22), { angle: 180, velocity: 0 });
+});
+
+// ---------- angleStep: coast with friction, then spring to rest ----------
+
+function settle(axis, rest, fps, options) {
+  let a = axis;
+  let frames = 0;
+  while (frames < fps * 10) {
+    a = P.angleStep(a, rest, 1 / fps, options);
+    frames += 1;
+    if (a.springing && P.settled(P.shortestTurn(rest, a.angle), a.velocity, 0.05)) break;
+  }
+  return { ...a, seconds: frames / fps };
+}
+
+const TURN = { friction: 2.4, coastMin: 40, stiffness: 120, damping: 2 * Math.sqrt(120) };
+
+test("a flicked case keeps turning, slows down and settles facing front", () => {
+  const first = P.angleStep({ angle: 0, velocity: 600, springing: false }, 0, 1 / 60, TURN);
+  assert.ok(first.angle > 0 && first.velocity < 600 && !first.springing, "it coasts first");
+  const end = settle({ angle: 0, velocity: 600, springing: false }, 0, 60, TURN);
+  assert.equal(P.nearestMultiple(end.angle, 360) % 360, 0);
+  close(P.shortestTurn(0, end.angle), 0, 0.05, "front");
+  assert.ok(end.seconds < 4, `settles in ${end.seconds}s`);
+});
+
+test("the settle of a flicked case does not depend on the frame rate", () => {
+  const a = settle({ angle: 0, velocity: 500, springing: false }, 0, 60, TURN);
+  const b = settle({ angle: 0, velocity: 500, springing: false }, 0, 120, TURN);
+  close(a.angle, b.angle, 0.5);
+});
+
+test("while it coasts the tilt never passes 25 degrees", () => {
+  let a = { angle: 20, velocity: 400, springing: false };
+  for (let i = 0; i < 30; i += 1) {
+    a = P.angleStep(a, 0, 1 / 60, { ...TURN, max: 25 });
+    assert.ok(Math.abs(a.angle) <= 25, String(a.angle));
+  }
+});
+
+test("a slow release goes straight to the spring", () => {
+  const a = P.angleStep({ angle: 30, velocity: 10, springing: false }, 0, 1 / 60, TURN);
+  assert.equal(a.springing, true);
+  assert.ok(a.angle < 30);
+});
+
+// ---------- restAfterCoast: a dragged case settles on its front or its back ----------
+
+test("after a drag the case settles on the nearer of front or back", () => {
+  assert.equal(P.restAfterCoast(30), 0);
+  assert.equal(P.restAfterCoast(120), 180);
+  assert.equal(P.restAfterCoast(250), 180);
+  assert.equal(P.restAfterCoast(300) % 360, 0);
+  assert.equal(P.restAfterCoast(-30), 0);
+  assert.equal(P.restAfterCoast(-120), -180);
+  assert.equal(P.restAfterCoast(-300), -360);
+  assert.equal(P.restAfterCoast(89), 0);
+  assert.equal(P.restAfterCoast(91), 180);
 });

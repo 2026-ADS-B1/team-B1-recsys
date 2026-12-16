@@ -58,9 +58,11 @@ PR09 replaces it.
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`), tested with Node |
 | `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
-| `js/box.js` | `DiscoBox`: the DVD box (poster front, angled case with a spine, title on hover / focus, TOP sticker) |
-| `js/dvd.js` | `DiscoDVD`: the DVD overlay, the movie page (grab the box and turn it, open it with a second click, details, spinning disc for the trailer, similar films, back cover; bottom sheet on mobile) |
-| `js/physics.js` | `DiscoPhysics`: small pure physics for the overlay (friction, spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
+| `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `frontParts` is the front shared with the case in the hand |
+| `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
+| `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
+| `js/case-logic.js` | `DiscoCaseLogic`: the case size (always 135 : 190), the disc label (poster or printed), rating stats and histogram, the "your rating" helpers; tested with Node |
+| `js/stars.js` | `DiscoStars`: the single place that draws rating stars (half-star slider for members, `Members only` for guests) |
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession` (Dídac): session persistence (`localStorage` `recsys.session`), used by the store; tested with Node |
@@ -69,7 +71,7 @@ PR09 replaces it.
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`) and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
 
 ## Open the page
 
@@ -238,9 +240,9 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 - **DVD boxes** (`js/box.js`): real buttons named "Title (Year)"; title and year show on
   hover / focus. The **TOP sticker** shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
   `POST /recommend` does not send those fields yet, so no sticker on the shelf for now.
-- **Opening a film:** `openMovie(movie, list, index)` opens the DVD overlay (below) on the
-  films of both shelves, so Previous / Next go through the whole page. When it closes after
-  a rating (`onClose({ratedSomething})`, PR08) the shelf is restocked.
+- **Opening a film:** `openMovie(movie, list, index)` opens the DVD case (below): the box
+  flies out of its slot and back into it. When it closes after a rating
+  (`onClose({ratedSomething})`) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
 - **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
@@ -257,68 +259,94 @@ To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for
 `await DiscoStore.signOut()` then reload for a guest.
 
 
-### DVD overlay, the movie page (`js/dvd.js`, US6.15 #199)
+### DVD case, the movie page (`js/dvd.js`, US6.15 #199)
 
 `DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
 The shelf uses it now; the catalogue and Your films will call it the same way.
 
-- **Desktop, two steps:**
-  1. **Grab (first click).** The page dims and the box flies to the centre (FLIP with
-     transforms) but stays closed: a real CSS 3D case (`transform-style: preserve-3d`)
-     with the poster (or generated cover) in front, the back cover (title, year · runtime ·
-     director, first line of the synopsis, genres, the Disco Loco strip), the spine with
-     the title and dark plastic edges. Hint: `Drag to turn · click to open`. Drag (mouse
-     or touch, pointer capture) turns it freely in Y and tilts it inside ±25° in X, and
-     moves it a little. On release it keeps turning and slows down (friction), then
-     springs back to the centre. A drag shorter than 4 px is a click. The shelf box
-     stays empty while its film is in the hand. Bar: **Open** · **Turn over** · **Close**.
-     Keys: ← → turn 30°, ↑ ↓ tilt, Enter opens, Esc goes back to the shelf.
-  2. **Open (second click, Enter or Open).** The box turns to its front, the case takes
-     its place and the cover (the poster) swings to the left.
-  - **Left panel:** title, year · runtime (`1 h 52 min`) · director, the TOP sticker
-    (same rule as the boxes), genre chips, the synopsis in 4 lines with **More**, the
-    post-it `Staff pick · because you liked <title>` (only when the recommendation has
-    `because`), the stars slot `<div data-slot="stars">` and **If you like this** (3
-    similar boxes).
-  - **Right panel:** the disc, with a printed label (title, year, `Disco Loco`, the
-    colours of its genres) and a hole. It spins slowly on its own like a playing DVD;
-    the sheen on it stays still, so it looks shiny. Drag it to spin it (the angle around
-    its centre) and move it a little; on release it keeps the speed, slows back to the
-    idle speed and springs back to its place. **Space** stops / starts the spin. A click
-    without drag opens the YouTube search `<title> <year> trailer` in a new tab (a drag
-    never does).
-  - **Back cover:** title, year, the first sentence of the synopsis, and the Disco Loco
-    strip with a barcode.
-- **Bar:** Previous · Next (through the list, going round at the ends) · Turn over · Close.
-- **Keys (open case):** ← / → previous / next. Enter turns the case over when the focus
-  is not on a button or link. Space stops / starts the disc. Esc closes. Tab stays inside the overlay. On close the focus goes back
-  to the box (`boxFor(index)`).
-- **Similar films:** clicking one shows it in the same case. Previous / Next still go
-  through the original list.
-- **Stars:** PR08 fills the slot (`renderStars(slot, movie, {markRated})`; `markRated()`
-  makes `onClose` say `ratedSomething: true`). Until then a guest sees dimmed stars,
-  `Members only` and a link to Become a member; for a member the slot stays empty.
-- **Mobile (< 640 px):** a bottom sheet (`DiscoSheet`), in this order: poster + title
-  (+ a small disc), year/runtime/director + synopsis, post-it, stars, **Watch the
-  trailer**, similar films. No box to drag; the small disc spins and can be flicked.
-- **Reduced motion:** no grab step, no flight, no swing, no spin, no inertia, no springs:
-  the first click opens the case at once.
-- **Physics (`js/physics.js`, `DiscoPhysics`):** pure functions, tested in Node:
-  `applyFriction`, `approach`, `springStep` (small steps inside, so 30, 60 or 120 fps move
-  the same), `isClick`, `clampTilt`, `angleBetween`, `settled`, `frameDt`, `softLimit`,
-  `velocityFromSamples`, `nearestMultiple`, and the drag helpers `startGesture` /
-  `moveGesture` / `endGesture`, `dragPose`, `releaseSpin`, `keyNudge`. `js/dvd.js` runs one
-  `requestAnimationFrame` loop per moving thing; a loop stops when nothing moves, when
-  the tab is hidden, and when the overlay closes. After a drag the next click is dropped,
-  so a drag never opens the case, the trailer or closes the overlay.
-- **Data:** the overlay shows what the list already has at once. It then asks
+**One 3D object from start to end** (CSS 3D on real DOM, so the text stays real and
+accessible; no Three.js). It is never replaced by a pop-up panel, and it uses the screen:
+around it there is only a light dim, a small **×** at the top right and a **Turn over**
+pill at the bottom (both float, they take no room from the case).
+
+- **Shape:** always a real DVD case, 135 : 190 (`DiscoCaseLogic.caseSize`: the height is a
+  multiple of 38 px, so the size is whole pixels and the ratio exact). The open case
+  (two halves of the closed size) fills the window with small margins: 48 px above and
+  below, 40 px at the sides (about 684 px high on a 1440 × 800 window).
+- **The same box on the shelf and in the hand:** the shelf box is already a 3D case (six
+  faces), with the same shape, the same thickness (10 % of the width), the same coloured
+  side and the same front (`DiscoBox.frontParts`). The case in the hand takes off exactly
+  where and how the box stands (at rest or lifted by the hover, read with
+  `poseFromMatrix`), turns to the front while it flies, and lands the same way, so the
+  swap between the two cannot be seen. After landing the box lifts again if it has the
+  focus or the pointer. Below 640 px the box is flat, with the title under it.
+- **Click 1 (grab):** the box flies from its shelf slot to the centre (FLIP), closed;
+  its slot stays empty while the case is out. Faces: the poster (or the generated cover) in
+  front, the back cover (title, year · runtime · director, first line of the synopsis,
+  genres, the Disco Loco strip), the spine with the title, dark plastic edges. A small
+  caption `Drag to turn · click to open` fades out after the first touch.
+- **Click 2 (open, or Enter):** the case faces front, then the cover swings open on its
+  spine hinge while the case slides half a case so the open spread stays centred: one
+  motion. The inside of the cover (left) has the film printed on it, rendered from the
+  start and scrolling inside itself: title + TOP sticker, year · runtime · director,
+  **rating stats**, **your rating**, genres, synopsis with **More**, the post-it `Staff pick
+  · because you liked <title>`, **If you like this** (3 similar boxes; a click closes the
+  cover, shows that film and opens it again, in the same case). Details that come later
+  fill in place (`Rewinding…`). The right half is the tray: the **disc rises** a little
+  out of it and starts its slow spin.
+- **Close** (a click outside the case, the **×**, or Esc) is the **exact reverse**: the
+  disc goes down, the cover swings closed on the same path and the spread slides back,
+  then the case flies back into its shelf slot and the box is there again (in the same
+  frame: no flicker). Focus goes back to that box. A close during the flight or the
+  swing turns them round from where they are.
+- **How it moves:** the flight, the swing, the slide and the disc rise are **Web
+  Animations** (`element.animate`), with keyframes from `DiscoCaseLogic` (`flightFrames`,
+  `swingFrames`, `spreadFrames`). The `Animation` objects are kept and reversed to close;
+  the flight back plays the same frames backwards (`reversed`) with the mirrored easing
+  (`mirrorEasing`). Timings: flight 500 ms, swing 700 ms, the same backwards. No CSS
+  transitions are used for them, so the reduced-motion rules of `base.css` do not cut
+  them. `transform-origin` is set once in the CSS and never changes. While an animation
+  plays, other clicks and keys wait (`ctx.busy`); Close does not.
+- **Turning, rotations only** (`js/physics.js`): drag the closed case (or the tray of the
+  open case) to turn it around its own centre (`.dvd-tilt`): Y free, X inside ±25°. On
+  release it keeps turning with friction; when it has slowed down it settles on its
+  **front or its back, whichever is nearer** (`restAfterCoast`), flat. **Turn over** (or T)
+  turns it to the other face. Its centre never moves. One `requestAnimationFrame` loop,
+  frame-rate independent, stopped when nothing moves or the tab is hidden.
+- **The disc:** the label is the **film poster** cropped in a circle, with a clear ring and
+  the hole; without a poster, the printed label (title, year, genre colours, `Disco
+  Loco`). The sheen on top stays still. Drag spins it around its centre (no move at all);
+  on release it keeps the speed and slows back to the idle spin. A click without drag
+  (< 4 px) opens the YouTube search `<title> <year> trailer` in a new tab; a drag never
+  does. **Space** stops / starts the idle spin.
+- **Rating stats:** the average (`★ 4.2`), the number of ratings in words (`35K ratings`)
+  and, when the API gives `rating_histogram`, 10 thin bars (0.5 to 5) in the room's accent
+  colour. The API gives it only when it runs on the full ratings; with the precomputed
+  files (online, and locally when `artifacts/serving` exists) it is `null` and the case
+  shows only the average and the count.
+- **Your rating** (`js/stars.js`, `DiscoStars`, the single place that draws stars; a page
+  can still pass its own `renderStars`): members get a half-star slider (0.5 to 5; each
+  star is a 44 × 44 px target) with their rating from `GET /movies/{id}` (`my_rating`).
+  Hover shows the value, a click saves it; keys ← → ↑ ↓ change it, Home / End, **Enter**
+  saves. **Remove** deletes it. Saving goes through `DiscoStore.rate` / `unrate`; the toast
+  says `Rated ★4 — it leaves your shelf`, and on close `ratedSomething: true` makes the
+  shelf restock. Guests see dimmed stars, `Members only` and **Become a member**.
+- **Keys:** closed: ← → turn 30°, ↑ ↓ tilt, Enter opens, T turns over, Esc closes. Open:
+  T or Enter (when the focus is not on a button or link) turns over, Space stops / starts
+  the disc, Esc closes. Tab stays inside.
+- **Reduced motion** (macOS "Reduce motion", Rebeca's decision): the same 3D case, the
+  same flight, swing and reverse (about 70 % of the time, never 0, never a fade instead).
+  Only these change: no idle spin of the disc, a softer disc rise, and inertia that
+  stops sooner.
+- **Mobile (< 640 px):** a bottom sheet (`DiscoSheet`), in this order: poster + title (+ a
+  small poster disc that spins in place), year/runtime/director, rating stats, synopsis,
+  post-it, stars, **Watch the trailer**, similar films.
+- **Data:** the case shows what the list already has at once. It then asks
   `DiscoStore.movieDetails(id, {title})` (`GET /movies/{id}`; if that answers 404/405,
   `GET /movies?search=<title>` and the same `movie_id`) and `DiscoStore.similar(id, 3)`
-  (`GET /movies/{id}/similar?n=3`) in parallel. Each panel that waits shows
-  `Rewinding…`. Missing fields are hidden (never "null"). If a request fails, the known
-  data stays and a small note shows only where something is missing (`Some details are
-  not available right now.`, `Similar films are not available right now.`). Answers are
-  kept while the page is open, so Previous / Next do not ask twice.
+  (`GET /movies/{id}/similar?n=3`) in parallel. Missing fields are hidden (never "null").
+  If a request fails, the known data stays and a small note shows only where something is
+  missing. Answers are kept while the page is open, so a film opened again is not asked twice.
 
 ### Personal or popular
 

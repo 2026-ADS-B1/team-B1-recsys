@@ -105,6 +105,27 @@
   height: 20px;
 }
 
+/* Guests: Sign in and Become a member (js/shell.js). */
+.site-header__guest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-header__signin {
+  color: var(--header-text);
+  padding: 8px 10px;
+}
+
+.site-header__signin:hover {
+  color: var(--header-text);
+}
+
+.site-header__join {
+  padding: 8px 14px;
+  font-size: 0.92rem;
+}
+
 /* ---------- footer (built by js/shell.js) ---------- */
 
 .site-footer {
@@ -855,7 +876,9 @@ html.sheet-open {
   margin-top: 0;
 }
 
-.sheet-menu__join {
+.sheet-menu__join,
+.sheet-menu__signin {
+  margin-top: 0;
   text-align: center;
 }
 
@@ -1162,39 +1185,10 @@ html.sheet-open {
   opacity: 0.5;
 }
 
-/* ---------- sign-in, demo members and profile (temporary, US6.11 / US6.6, Dídac) ----------
- * The counter page (PR06) and Your films (PR09) replace these screens. */
+/* ---------- profile (temporary, US6.6, Dídac) ----------
+ * Your films (PR09) replaces this screen. */
 
-/* Session status in the header (#session-bar, filled by js/session.js). */
-.site-header__session {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.topbar__guest,
-.topbar__user {
-  font-family: var(--font-tech);
-  font-size: 0.9rem;
-}
-
-.site-header .topbar__guest,
-.site-header .topbar__user,
-.site-header .button--ghost {
-  /* not --muted: muted is under 4.5:1 on the light header */
-  color: var(--header-text);
-}
-
-.topbar__user {
-  font-weight: 700;
-}
-
-.sheet-menu__session {
-  justify-content: space-between;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-}
-
+/* Small buttons (also js/session.js). */
 .button--sm {
   padding: 6px 14px;
   font-size: 0.85rem;
@@ -1208,85 +1202,6 @@ html.sheet-open {
 
 .button--ghost:hover:not(:disabled) {
   border-color: var(--accent);
-}
-
-.signed-in-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: var(--space-card);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.signed-in-bar__text {
-  margin: 0;
-  font-weight: 700;
-}
-
-.signed-in-bar .button--secondary {
-  margin-top: 0;
-}
-
-.entry-subpanel {
-  margin-top: 14px;
-}
-
-.auth-panel {
-  display: grid;
-  gap: 12px;
-  max-width: 360px;
-}
-
-.demo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.demo-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  text-align: left;
-  padding: var(--space-card);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.2s, transform 0.1s;
-}
-
-.demo-card:hover {
-  border-color: var(--accent);
-}
-
-.demo-card:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.demo-card:active {
-  transform: scale(0.99);
-}
-
-.demo-card__name {
-  font-family: var(--font-title);
-  font-size: 1.1rem;
-  font-weight: 400;
-}
-
-.demo-card__tagline {
-  font-size: 0.88rem;
-  color: var(--muted);
-  line-height: 1.35;
 }
 
 .profile-section {
@@ -1718,6 +1633,450 @@ html.sheet-open {
   margin-top: 18px;
 }
 
+/* ---------- entry: the 2D shop sign (index.html, 01_DESIGN.md §7) ---------- */
+
+.entry {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 48px var(--page-gutter);
+}
+
+.entry-sign {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+  max-width: 760px;
+}
+
+/* The sign board above the shop door. */
+.entry-sign__board {
+  position: relative;
+  padding: 26px 40px 30px;
+  background: var(--surface);
+  border: 3px double var(--accent);
+  border-radius: 14px;
+  box-shadow: var(--shadow), inset 0 0 0 6px var(--surface), inset 0 0 0 7px var(--border);
+}
+
+.entry-sign__logo {
+  margin: 0;
+  font-family: var(--font-logo);
+  font-size: clamp(2.4rem, 9vw, 5.2rem);
+  line-height: 1.05;
+  color: var(--logo);
+}
+
+/* "Open" tag hanging on the sign. */
+.entry-sign__open {
+  position: absolute;
+  top: -14px;
+  left: 22px;
+  padding: 2px 10px;
+  background: #c8322b;
+  color: #fff;
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  transform: rotate(-6deg);
+}
+
+.entry-sign__tagline {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  color: var(--text);
+}
+
+.entry-sign__actions {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.entry-sign__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.entry-sign__buttons .button {
+  min-width: 170px;
+  margin-top: 0;
+  text-align: center;
+}
+
+.entry-sign__links {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.entry-sign__welcome {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.4rem;
+}
+
+/* ---------- the counter (members.html, 01_DESIGN.md §7) ---------- */
+
+.counter-page__title {
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  margin: 12px 0 6px;
+}
+
+.counter-page__intro {
+  color: var(--muted);
+  margin: 0;
+}
+
+.counter-signed-in {
+  margin: 10px 0 0;
+}
+
+/* The six team cards, fanned out like cards held in a hand (js/counter.js fanLayout). */
+.counter-fan {
+  position: relative;
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  height: 310px;
+}
+
+.counter-fan__item {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  z-index: var(--z, 1);
+  width: 336px;
+  transform: translateX(calc(-50% + var(--x, 0%))) translateY(var(--y, 0px)) rotate(var(--r, 0deg));
+  transform-origin: 50% 140%;
+  transition: transform 0.2s ease;
+}
+
+.counter-fan__item:hover,
+.counter-fan__item:focus-within {
+  z-index: 20;
+  transform: translateX(calc(-50% + var(--x, 0%))) translateY(calc(var(--y, 0px) - 26px)) rotate(var(--r, 0deg));
+}
+
+.counter-fan__item .member-card {
+  width: 100%;
+}
+
+/* The button on top of each card: what a click, Enter or Space presses. */
+.counter-fan__pick {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.9em;
+  cursor: pointer;
+}
+
+.counter-fan__pick:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.counter-fan__pick:disabled {
+  cursor: progress;
+}
+
+.counter-fan__caption {
+  min-height: 1.5em;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.counter-fan__error {
+  text-align: center;
+}
+
+/* Sign in and Become a member, side by side on wide screens. */
+.counter-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 36px;
+}
+
+.counter-signin h2,
+.counter-join h2 {
+  margin: 0;
+}
+
+.counter-form {
+  display: grid;
+  gap: 14px;
+}
+
+.counter-form .button {
+  margin-top: 4px;
+}
+
+.counter-join {
+  display: grid;
+  gap: 14px;
+}
+
+.counter-join__desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: start;
+}
+
+.counter-join__preview {
+  position: sticky;
+  top: 90px;
+}
+
+.counter-join__preview-title {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.card-preview .member-card {
+  font-size: 12px; /* 288 px wide */
+}
+
+/* The paper application form, typed in Special Elite. Paper colours in every room. */
+.application {
+  --ink: #2b2a22;
+  --ink-soft: #5c5646; /* 6.6:1 on the paper */
+  --ink-error: #a3201b; /* 6.4:1 on the paper */
+  display: grid;
+  gap: 16px;
+  padding: 24px 26px 22px;
+  background-color: #f7f1e1;
+  background-image: repeating-linear-gradient(transparent 0 31px, rgba(43, 42, 34, 0.07) 31px 32px);
+  color: var(--ink);
+  font-family: var(--font-tech);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+}
+
+.application__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.application__shop {
+  font-family: var(--font-logo);
+  font-size: 1.25rem;
+  color: #8a2a22;
+}
+
+.application__ref {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.application__field {
+  display: grid;
+  gap: 4px;
+}
+
+.application__field label,
+.application__choice legend {
+  font-size: 0.95rem;
+}
+
+.application__opt {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.application__field input {
+  width: 100%;
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+.application input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.application__field input[aria-invalid="true"] {
+  border-bottom-color: var(--ink-error);
+}
+
+.application__error {
+  margin: 0;
+  color: var(--ink-error);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.application__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.application__choice {
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 2px dashed rgba(43, 42, 34, 0.45);
+  border-radius: 4px;
+}
+
+.application__choice legend {
+  padding: 0 6px;
+}
+
+/* Room choice: native radios (arrow keys work), drawn as pills with the room colours. */
+.room-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.room-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 14px 4px 8px;
+  border: 2px solid rgba(43, 42, 34, 0.35);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.room-option input,
+.avatar-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.room-option__swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--bg) 0 50%, var(--stripe) 50%);
+  border: 2px solid var(--logo);
+}
+
+.room-option:has(input:checked) {
+  border-color: var(--ink);
+  background: rgba(43, 42, 34, 0.1);
+}
+
+.room-option input:checked ~ .room-option__name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.room-option:has(input:focus-visible),
+.avatar-option:has(input:focus-visible) {
+  outline: 3px solid #8a2a22;
+  outline-offset: 2px;
+}
+
+/* Avatar choice: 13 images, no names (the radios have aria-label). */
+.avatar-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 8px;
+}
+
+.avatar-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.avatar-option__img {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+}
+
+.avatar-option:has(input:checked) {
+  border-color: var(--ink);
+  background: rgba(43, 42, 34, 0.12);
+}
+
+.application__notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  font-size: 0.92rem;
+}
+
+.application__submit {
+  justify-self: start;
+}
+
+/* After sign up: the card prints. */
+.print-stage {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.print-stage__status {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.3rem;
+}
+
+.print-stage .button {
+  margin-top: 0;
+}
+
+@media (max-width: 899.98px) {
+  .counter-desk,
+  .counter-join__desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .counter-join__preview {
+    position: static;
+  }
+}
+
 /* ---------- mobile (< 640px, 01_DESIGN.md §14) ---------- */
 
 @media (max-width: 639.98px) {
@@ -1897,5 +2256,80 @@ html.sheet-open {
 
   .state {
     padding: 22px 14px;
+  }
+
+  /* Entry: the sign fits a phone. */
+  .entry {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+
+  .entry-sign__board {
+    padding: 22px 18px 24px;
+  }
+
+  .entry-sign__buttons {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .entry-sign__buttons .button {
+    width: 100%;
+  }
+
+  .entry-sign__actions {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .entry-sign__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Counter: the team cards in a row you scroll sideways, not fanned. */
+  .counter-fan {
+    display: flex;
+    gap: 12px;
+    height: auto;
+    margin-left: calc(-1 * var(--page-gutter));
+    margin-right: calc(-1 * var(--page-gutter));
+    padding: 10px var(--page-gutter) 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .counter-fan__item,
+  .counter-fan__item:hover,
+  .counter-fan__item:focus-within {
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: 0 0 auto;
+    width: 264px;
+    transform: none;
+    scroll-snap-align: center;
+  }
+
+  .counter-fan__item .member-card {
+    font-size: 11px;
+  }
+
+  .application {
+    padding: 18px 14px 16px;
+  }
+
+  .application__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .application__submit {
+    width: 100%;
+  }
+
+  .site-header__join,
+  .site-header__signin {
+    min-height: 44px;
   }
 }

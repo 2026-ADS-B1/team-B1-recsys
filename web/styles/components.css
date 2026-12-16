@@ -3310,3 +3310,67 @@ html.dvd-open {
     min-height: 44px;
   }
 }
+
+/* ---------- favourite genres picker (js/genres-picker.js) ---------- */
+
+.genre-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.genre-picker__count {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.genre-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+/* A paper card with a typewriter label; a picked one gets the room's accent. */
+.genre-card {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-height: 76px;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-tech);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.genre-card:hover {
+  border-color: var(--accent);
+}
+
+.genre-card__icon {
+  display: block;
+  height: 24px;
+}
+
+.genre-card[aria-pressed="true"] {
+  border-color: var(--button-bg);
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+
+.genre-card[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.genre-card[aria-pressed="false"][aria-disabled="true"] {
+  border-style: dashed;
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.stars__seen {
+  min-height: 44px;
+}

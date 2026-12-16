@@ -570,6 +570,7 @@
     } else if (root.DiscoStars) {
       root.DiscoStars.render(slot, movie, {
         canRate: Boolean(ctx.options.canRate),
+        seenButton: true,
         markRated,
         onChange: (value) => {
           const cached = detailsCache.get(movie.movie_id);

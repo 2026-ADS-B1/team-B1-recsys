@@ -35,12 +35,12 @@ PR09 replaces it.
 | `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
-| `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres |
+| `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres (picked with `js/genres-picker.js`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
-| `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings and genres |
+| `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings; saves genres through the store |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
@@ -62,7 +62,8 @@ PR09 replaces it.
 | `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
 | `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
 | `js/case-logic.js` | `DiscoCaseLogic`: the case size (always 135 : 190), the disc label (poster or printed), rating stats and histogram, the "your rating" helpers; tested with Node |
-| `js/stars.js` | `DiscoStars`: the single place that draws rating stars (half-star slider for members, `Members only` for guests) |
+| `js/stars.js` | `DiscoStars`: the single place that draws rating stars (half-star slider for members, `Members only` for guests, the optional `I've seen it` button) |
+| `js/genres-picker.js` | `DiscoGenresPicker`: favourite-genre cards with line icons, 1 to 5 (`render`, `toggleGenre`), tested with Node |
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession` (Dídac): session persistence (`localStorage` `recsys.session`), used by the store; tested with Node |
@@ -71,7 +72,8 @@ PR09 replaces it.
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
+| `dev/controls.html` | Dev only, not linked: the stars (member and guest) and the genres picker, with a fake store |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, `js/genres-picker.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
 
 ## Open the page
 
@@ -427,6 +429,21 @@ sheet.close(); // or DiscoSheet.close()
 It is a `role="dialog"` with `aria-modal`, focus stays inside (Tab / Shift+Tab go round),
 Esc, the × button or a click on the dimmed page close it, and focus goes back to the button
 that opened it.
+
+### Stars, "I've seen it" and favourite genres (US6.6 #41)
+
+- **Stars** (`js/stars.js`): the value is written next to them (`4.5★`). Arrows, Home and
+  End change it, Enter saves; **Delete** or **Backspace** clears it, like **Remove**.
+- **I've seen it** (in the DVD case, members only) saves nothing: it moves to the stars and
+  asks `How was it? Rate it so we stop suggesting it.`, because a rating is how the API
+  knows a film was seen. For a rated film it reads `Seen ★4`.
+- When the case closes after any rating change, the shelf says `Your shelf has been restocked` once.
+- **Favourite genres** (`js/genres-picker.js`): 1 to 5 cards, used on the profile page and
+  saved with `DiscoStore.setGenres` (`PUT /me/genres`). Your films and the onboarding reuse it:
+
+```js
+slot.appendChild(DiscoGenresPicker.render({ genres, selected, min: 1, max: 5, onChange }));
+```
 
 ## Look: rooms, modes and fonts
 

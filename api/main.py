@@ -26,6 +26,7 @@ from api.schemas import (
     REQUEST_EXAMPLES,
     AuthResponse,
     AuthUserOut,
+    CardUpdateRequest,
     DemoLoginRequest,
     DemoUserOut,
     DemoUsersResponse,
@@ -42,6 +43,7 @@ from api.schemas import (
     SimilarMoviesResponse,
 )
 from api.saved_ratings import SavedProfile, SavedProfileProvider
+from api.seed import reset_demo_user, seed_demo_users, seed_path
 from src.serving.bucket import ensure_local_files
 from api.service import (
     MovieNotFoundError,
@@ -61,6 +63,7 @@ def create_app(
     saved_profile: SavedProfileProvider | None = None,
     profile_store: ProfileStore | None = None,
     account_provider: AccountProvider | None = None,
+    seed_demo: bool | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
@@ -68,6 +71,8 @@ def create_app(
     saved_profile gives the ratings saved in the app by whoever sent the request
     (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
     the signed-in user's saved ratings from `profile_store`.
+    seed_demo: create/reset the demo members from the seed file at startup. Default: only
+    when the app makes its own store (the real service), not when a test passes one.
     """
     def _get_store(request: Request) -> ProfileStore:
         store = getattr(request.app.state, "profile_store", None)
@@ -100,6 +105,9 @@ def create_app(
         store = profile_store if profile_store is not None else ProfileStore()
         app.state.profile_store = store
         app.state.db_engine = store.engine
+        if (profile_store is None if seed_demo is None else seed_demo) and seed_path().is_file():
+            # The demo members of the counter (the team), as web/demo/team_seed.json says.
+            seed_demo_users(store)
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
             # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
@@ -309,6 +317,8 @@ def create_app(
             display_name=account.display_name or account.username,
             card_style=account.card_style,
             avatar=account.avatar,
+            member_no=account.member_no,
+            since=account.since,
         )
 
     @app.post(
@@ -374,7 +384,12 @@ def create_app(
         """Invalidate the current Bearer session token (US6.11 / #187)."""
         token = bearer_token(request)
         if token is not None:
-            _get_store(request).delete_session(token)
+            store = _get_store(request)
+            account = store.account_for_token(token)
+            store.delete_session(token)
+            if account is not None and account.is_demo:
+                # A demo member goes back to the seed, so the next visitor finds them unchanged.
+                reset_demo_user(store, account.username)
         return Response(status_code=204)
 
     @app.get("/auth/demo-users", response_model=DemoUsersResponse)
@@ -387,6 +402,10 @@ def create_app(
                     demo_id=account.username,
                     name=account.display_name or account.username,
                     tagline=account.tagline or "",
+                    card_style=account.card_style,
+                    avatar=account.avatar,
+                    member_no=account.member_no,
+                    since=account.since,
                 )
                 for account in demos
             ]
@@ -466,7 +485,31 @@ def create_app(
             favourite_genres=_get_store(request).get_genres(account.id),
             n_ratings=_get_store(request).count_ratings(account.id),
             onboarding_target=onboarding_target_from_params(),
+            member_no=account.member_no,
+            since=account.since,
         )
+
+    @app.put(
+        "/me/card",
+        response_model=ProfileOut,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            422: {"description": "Unknown card style or avatar, or a display name over 20 characters"},
+        },
+    )
+    def put_my_card(
+        request: Request,
+        body: CardUpdateRequest,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> ProfileOut:
+        """Change the member card: display name, room (card_style) and avatar. Send only what changes."""
+        changes = body.model_dump(exclude_unset=True)
+        if changes.get("card_style") is None:
+            changes.pop("card_style", None)
+        if changes.get("avatar") is None:
+            changes.pop("avatar", None)
+        _get_store(request).update_card(account.id, **changes)
+        return get_me(request, _get_store(request).get_account(account.id))
 
     @app.get(
         "/me/ratings",

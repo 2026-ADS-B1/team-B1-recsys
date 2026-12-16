@@ -68,7 +68,10 @@ def test_get_me_defaults_and_progress(client, user_headers, other_headers):
         "favourite_genres": [],
         "n_ratings": 0,
         "onboarding_target": 10,
+        "member_no": alice_me["member_no"],
+        "since": alice_me["since"],
     }
+    assert len(alice_me["member_no"]) == 4 and len(alice_me["since"]) == 7
 
     bob_me = client.get("/me", headers=other_headers).json()
     assert bob_me["display_name"] == "bob"
@@ -165,3 +168,21 @@ def test_saved_ratings_power_personal_recommendations(ease_service, store, user_
         rec_ids = [m["movie_id"] for m in rec["recommendations"]]
         assert 1 not in rec_ids and 2 not in rec_ids
         assert {m["source"] for m in rec["recommendations"]} == {"personal"}
+
+
+# ------------------------------------------------------------------ PUT /me/card (member card)
+def test_put_me_card_changes_only_the_fields_sent(client, user_headers):
+    res = client.put("/me/card", json={"card_style": "cherry"}, headers=user_headers)
+    assert res.status_code == 200
+    me = res.json()
+    assert (me["display_name"], me["card_style"], me["avatar"]) == ("Alice", "cherry", "clapperboard")
+
+    me = client.put("/me/card", json={"display_name": "Ali", "avatar": "owl"}, headers=user_headers).json()
+    assert (me["display_name"], me["card_style"], me["avatar"], me["username"]) == ("Ali", "cherry", "owl", "alice")
+
+
+def test_put_me_card_rejects_unknown_values_and_guests(client, user_headers):
+    assert client.put("/me/card", json={"card_style": "midnight"}, headers=user_headers).status_code == 422
+    assert client.put("/me/card", json={"avatar": "heart"}, headers=user_headers).status_code == 422
+    assert client.put("/me/card", json={"display_name": "x" * 21}, headers=user_headers).status_code == 422
+    assert client.put("/me/card", json={"avatar": "owl"}).status_code == 401

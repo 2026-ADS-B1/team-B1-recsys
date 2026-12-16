@@ -141,7 +141,9 @@ serving/<model_version>/manifest.json, catalogue.parquet, ease_B.npz, ...   one 
 serving/champion.json                                                         says which version is in use
 ```
 
-After promoting a model (US4.3):
+The promotion and rollback command (`python -m src.registry.promote`, US4.3) does it by itself: after moving the champion it builds the files and uploads them. It needs the data (`dvc pull`), your DagsHub token and `pip install -r api/requirements.txt`; `--no-publish` skips it. If the copy fails, run it again with `--version <champion>`.
+
+The automatic check after a training (`python -m src.registry.champion`, US4.2) does not upload, so after it (or to redo the files by hand):
 
 ```bash
 # 1. build the files of the new champion into artifacts/serving/ (task #82)

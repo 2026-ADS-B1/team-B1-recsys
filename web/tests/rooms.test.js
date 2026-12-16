@@ -110,6 +110,16 @@ test("the MEMBER stripe of the card passes AA (4.5:1) in every ready room and mo
   });
 });
 
+test("the TOP sticker text passes AA (4.5:1) in every ready room and mode", () => {
+  R.readyIds().forEach((room) => {
+    ["dark", "light"].forEach((mode) => {
+      const t = tokensOf(room, mode);
+      const ratio = contrast(t["sticker-text"], t.sticker);
+      assert.ok(ratio >= 4.5, `${room} ${mode}: --sticker-text on --sticker is ${ratio.toFixed(2)}:1`);
+    });
+  });
+});
+
 test("text, muted text and buttons pass AA (4.5:1) in every ready room and mode", () => {
   R.readyIds().forEach((room) => {
     ["dark", "light"].forEach((mode) => {

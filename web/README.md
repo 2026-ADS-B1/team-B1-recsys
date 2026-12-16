@@ -34,13 +34,13 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `shelf.html` | Your shelf, the home of the shop: staff picks as DVD boxes (members) or Popular tonight (guests), mood and genre filters, Surprise me |
 | `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
-| `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
+| `catalogue.html` | The catalogue as aisles: filter bar, aisle sign, a grid of DVD boxes, `Shelf N of M` pages, Surprise me |
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
-| `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
+| `catalogue.js` | Catalogue behaviour: `GET /movies`, filters (bottom sheet on a phone), "Seen" stickers through the store, the DVD case, Surprise me |
 | `films.js` | Your films behaviour, all member data through `js/store.js` |
 | `profile.js` | Page script of the old My profile page; no page loads it any more |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
@@ -48,7 +48,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf`, `members` and `films` are on, `onboarding` off), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `catalogueShelfView`, `pages.*`: `shelf`, `members` and `films` are on, `onboarding` off), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
 | `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
@@ -58,9 +58,9 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `js/counter.js` | `DiscoCounter`: counter helpers without HTML (`validateApplication`, `fieldErrorsFrom`, `fanLayout`, `avatarLabel`, `welcomeText`, `carryParams`), tested with Node |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
-| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`), tested with Node |
+| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`; catalogue: `aisleTitle`, `genreButtonText`, `shelfText`, `ratingsById`, `seenSticker`), tested with Node |
 | `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
-| `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `frontParts` is the front shared with the case in the hand |
+| `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `ratingSticker` is the member's mustard sticker; `frontParts` is the front shared with the case in the hand |
 | `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
 | `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
 | `js/case-logic.js` | `DiscoCaseLogic`: the case size (always 135 : 190), the disc label (poster or printed), rating stats and histogram, the "your rating" helpers; tested with Node |
@@ -243,7 +243,7 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
   clicking the active mood again turns it off. The active filter shows as a chip
   (`Mood: relaxed ×`); × clears it.
 - **DVD boxes** (`js/box.js`): real buttons named "Title (Year)"; title and year show on
-  hover / focus. The **TOP sticker** shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
+  hover / focus. The **TOP sticker** (a small label, 30 to 34 px on a box, 44 to 52 px on the open case) shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
   `POST /recommend` does not send those fields yet, so no sticker on the shelf for now.
 - **Opening a film:** `openMovie(movie, list, index)` opens the DVD case (below): the box
   flies out of its slot and back into it. When it closes after a rating
@@ -304,7 +304,7 @@ No API change is needed.
 ### DVD case, the movie page (`js/dvd.js`, US6.15 #199)
 
 `DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
-The shelf and Your films use it; the catalogue will call it the same way.
+The shelf, Your films and the catalogue use it.
 
 **One 3D object from start to end** (CSS 3D on real DOM, so the text stays real and
 accessible; no Three.js). It is never replaced by a pop-up panel, and it uses the screen:
@@ -400,29 +400,31 @@ Each movie card has a badge, from the `source` field of each recommendation (API
 Above the cards the page shows **which model is in use**, e.g. "Model in use: recommender (version 3)",
 from the `model_name` and `model_version` fields of the answer.
 
-### Catalogue
+### Catalogue (`catalogue.html`, the aisles, US6.4 and US6.10 #251)
 
-The **Catalogue** link in the header opens `catalogue.html`. It shows the movies of
-`GET /movies` (API task #142), most rated first, and how many
-movies there are in total. If the API cannot be reached it shows a friendly message.
+The **Catalogue** link in the header opens the shop's aisles. It shows the movies of
+`GET /movies` (API task #142), 20 per page.
 
-- **Search by title**: type part of a title (capital letters do not matter, e.g. `toy`
-  finds "Toy Story"); the list updates while typing. It works together with the genres.
-  When nothing matches, the page says "No movies found" and what was searched.
-- **Search by director**: type part of the director's name (e.g. `nolan`); it updates while typing.
-- **Decade**: choose a decade (e.g. *1990s* = 1990 to 1999) or *All decades*. Movies without a year
-  only appear with *All decades*.
-- **Order**: *Most rated* (default), *Best rated* (highest average rating among movies with enough
-  ratings), *Newest* or *Oldest*.
-- All the filters work together, and changing any of them goes back to page 1.
-- **Genre filter**: the genres (from `GET /genres`) are buttons. Click one or more to keep
-  the movies that have **at least one** of them; click again to remove it, or "Clear genres".
-  "(no genres listed)" is not shown as a genre.
-  Changing the genres goes back to page 1.
-- **Each movie** shows its title, year, genres, **average rating** (e.g. "★ 4.4 / 5") and
-  number of ratings; a movie nobody has rated shows "No ratings yet".
-- **Pages**: 20 movies per page, most rated first, with **← Previous** / **Next →** and
-  "Page 2 of 4,380". The buttons are disabled on the first and the last page.
+- **Aisle sign** (the heading): `The whole shop`, `Aisle · Sci-Fi` or `Aisle · Sci-Fi +2`
+  (`aisleTitle`).
+- **Filter bar:** search by title, director, decade, **Genre** (a dropdown with checkboxes:
+  movies with **at least one** of the chosen genres; the button says `Genre`, `Sci-Fi` or
+  `Sci-Fi +2`; "Clear genres" inside; "(no genres listed)" is not offered), **Sort** (*Most
+  rated*, *Best rated*, *Newest*, *Oldest*) and **Shelf / Grid**. All work together; changing
+  one goes back to the first page. The Shelf view is not built yet: the button is disabled
+  (`Coming soon`, flag `catalogueShelfView`, PR14).
+- **Grid of covers:** 5 columns on desktop, 4 and 3 on a tablet, 2 on a phone. Each tile is
+  the DVD box, the title (2 lines at most), year, average and number of ratings.
+- **Already seen:** a member's rated movies have the mustard sticker `Seen ★4.5`
+  (`DiscoStore.ratings()`, once per page load and again after rating in the case). Guests
+  see none.
+- **Opening a film:** a click on the tile opens the DVD case with the page as its list; it
+  flies out of the box and back.
+- **Surprise me** picks a random film of the current page.
+- **Pages:** `Shelf 1 of 211` with ← → (`shelfText`).
+- **States:** `Rewinding…`, `This aisle is empty` (with what was searched, "No movies found
+  for …") and the closed-shop error with **Try again**.
+- **Mobile (< 640 px):** the bar is behind a **Filters** button that opens a bottom sheet.
 
 ### Messages the page shows
 

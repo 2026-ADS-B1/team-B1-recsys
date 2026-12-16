@@ -215,7 +215,7 @@
   --accent: #e0474f;
   --stripe: #d04249; /* AA: white on #e0474f is 4.1:1; this is 4.6:1 */
   --stripe-text: #fff;
-  --sticker: #e0474f;
+  --sticker: #d04249; /* AA: white on #e0474f is 4.1:1; this is 4.6:1 */
   --sticker-text: #fff;
   --border: #3a2627;
 

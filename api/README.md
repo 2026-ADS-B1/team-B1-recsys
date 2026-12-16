@@ -179,6 +179,12 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
 | GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
+| GET | `/me` | Signed-in user profile, favourite genres, and rating progress |
+| GET | `/me/ratings` | All ratings saved by the signed-in user |
+| PUT | `/me/ratings/{movie_id}` | Save or replace the signed-in user's rating (0.5 to 5.0 in 0.5 steps) |
+| DELETE | `/me/ratings/{movie_id}` | Remove the signed-in user's rating for a movie |
+| PUT | `/me/genres` | Save the signed-in user's favourite genres |
+| GET | `/onboarding/movies` | Popular movies of the chosen genres not yet rated by the user |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -333,6 +339,29 @@ restart the service (genre names must be written as in `GET /genres`).
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |
 | `scary` | Horror |
 | `thoughtful` | Drama, Documentary, War |
+
+### Profile, ratings and favourite genres (`/me`, US6.6 / #40)
+
+All `/me` endpoints require a signed-in user (`Authorization: Bearer <token>`). Without a valid
+token, they answer `401` asking the guest to create an account or sign in.
+
+- `GET /me`: returns `{id, username, display_name, card_style, avatar, favourite_genres, n_ratings, onboarding_target}`.
+- `GET /me/ratings`: returns `{ratings: [{movie_id, rating, title, year, genres, poster_url}]}`.
+- `PUT /me/ratings/{movie_id}` with `{"rating": 4.5}`: saves or replaces the rating for that movie
+  (one per user and movie; `0.5` to `5.0` in `0.5` steps, otherwise `422`; `404` if the movie is not in the catalogue).
+- `DELETE /me/ratings/{movie_id}`: removes the rating and answers `204`.
+- `PUT /me/genres` with `{"genres": ["Comedy", "Drama"]}`: saves the user's favourite genres (`422` if a genre doesn't exist).
+
+Ratings and favourite genres are stored in SQLite (`DATABASE_URL`, defaulting to `var/recsys.db`;
+see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
+
+### Onboarding (`/onboarding/movies`, US6.12 / #191)
+
+- `GET /onboarding/movies?n=12&exclude=1,2,3`: returns `{movies: [...]}` (same format as `GET /movies`)
+  ordered most-rated first, filtered to the signed-in user's `favourite_genres` (or `genre` query
+  parameter), excluding movies already rated by the user and any IDs in `exclude`.
+- Progress (`n_ratings` / `onboarding_target`) is returned by `GET /me`; `onboarding_target` is
+  configured in `params.yaml` under `serving.onboarding_target` (default `10`, overridable via `ONBOARDING_TARGET`).
 
 ## Tests
 

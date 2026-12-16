@@ -1,0 +1,37 @@
+/* Dev page web/dev/cards.html. */
+
+.cards-dev {
+  max-width: none;
+  padding: 20px;
+}
+
+/* Each section carries data-room / data-mode, so it gets the page colours of that mode. */
+.cards-dev__mode {
+  margin: 20px 0;
+  padding: 16px 20px 24px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.cards-dev__mode h2 {
+  margin-top: 0;
+}
+
+.cards-dev__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 24px;
+}
+
+.cards-dev__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.cards-dev__print {
+  min-height: 240px;
+}

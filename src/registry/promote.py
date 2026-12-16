@@ -4,6 +4,7 @@
     python -m src.registry.promote --version 2       # move the champion to version 2 (go back)
     python -m src.registry.promote --challenger 4    # propose version 4 as challenger
     python -m src.registry.promote --version 2 --dry-run   # say what would happen, change nothing
+    python -m src.registry.promote --no-publish            # move the alias only, keep the bucket
 
 The API serves models:/recommender@champion. Which version that is depends only on
 where the `champion` alias points, so the model in use is changed by moving a label,
@@ -24,9 +25,10 @@ This command is the manual decision of a person. The automatic check after a tra
 that never lets a worse model in, is src/registry/champion.py (US4.2). Here a lower
 score only prints a warning, because going back to an older model is a valid choice.
 
-After moving the alias, restart the service with MODEL_SOURCE=mlflow (GET /health shows
-the new version) or rebuild the precomputed files of the online service:
-    python -m src.serving.build_artifacts
+After moving the alias, the command builds the precomputed files of the new champion and
+copies them to the shared bucket (US6.7 task 2, #44), which the online service reads when
+it starts. It needs the data (`dvc pull`) and the DagsHub token. On local, restart the
+service with MODEL_SOURCE=mlflow (GET /health shows the new version).
 """
 from __future__ import annotations
 
@@ -223,6 +225,43 @@ def move_champion(
     return result
 
 
+# ----------------------------------------------------------------------- online copy
+def publish_online(version: str, params_path: str | Path = "params.yaml") -> Dict[str, Any]:
+    """Build the precomputed files of the champion and copy them to the shared bucket.
+
+    Returns the pointer written in the bucket. The online service takes it on its next start.
+    """
+    # Imported here: moving the alias does not need pandas, scipy or boto3.
+    from api.config import load_settings as load_serving_settings
+    import yaml
+
+    from src.serving import bucket
+    from src.tracking.config import load_settings as load_tracking_settings
+    from src.serving.build_artifacts import build_serving_artifacts
+
+    settings = bucket.load_settings(params_path)
+    # A model of another registry (a local test one) must never replace the team's files.
+    with open(params_path, encoding="utf-8") as f:
+        team_uri = ((yaml.safe_load(f) or {}).get("tracking") or {}).get("uri")
+    uri = load_tracking_settings(params_path).uri
+    if uri != team_uri and not str(settings.endpoint_url).startswith("file://"):
+        raise RuntimeError(
+            f"The registry in use ({uri}) is not the team's ({team_uri}), so its model "
+            "is not copied to the team bucket. Unset MLFLOW_TRACKING_URI."
+        )
+    # Without this file the build only warns, and the online app would lose its posters.
+    details = Path(load_serving_settings(params_path).movie_details_path)
+    if not details.exists():
+        raise FileNotFoundError(f"{details} is missing. Run `dvc pull` first.")
+    manifest = build_serving_artifacts(output_dir=settings.artifacts_dir, config_path=params_path)
+    if str(manifest["model_version"]) != str(version):
+        raise RuntimeError(
+            f"The files built are of version {manifest['model_version']}, not {version}. "
+            "Nothing was uploaded."
+        )
+    return bucket.upload(settings, folder=settings.artifacts_dir)
+
+
 # ------------------------------------------------------------------------------- CLI
 def _fmt(value: Optional[float]) -> str:
     return "n/a" if value is None else f"{value:.4f}"
@@ -252,8 +291,7 @@ def describe(result: Promotion) -> str:
                      f"({_fmt(result.new_value)} < {_fmt(result.previous_value)}).")
     lines.append(f"  MLflow:          {result.url or 'local registry (no web page)'}")
     if result.changed and not result.dry_run:
-        lines.append("  To serve it: restart the service with MODEL_SOURCE=mlflow and check GET /health,")
-        lines.append("  or rebuild the online files with `python -m src.serving.build_artifacts`.")
+        lines.append("  On local:        restart the service with MODEL_SOURCE=mlflow and check GET /health.")
         if result.previous:
             lines.append(f"  To go back:  python -m src.registry.promote --version {result.previous}")
     return "\n".join(lines)
@@ -268,6 +306,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     group.add_argument("--challenger", metavar="VERSION",
                        help="only give the challenger alias to this version (no promotion)")
     parser.add_argument("--dry-run", action="store_true", help="say what would happen, change nothing")
+    parser.add_argument("--no-publish", action="store_true",
+                        help="do not copy the new champion to the shared bucket (online service)")
     parser.add_argument("--params", default="params.yaml")
     args = parser.parse_args(argv)
 
@@ -285,6 +325,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Not promoted: {exc}", file=sys.stderr)
         return 2
     print(describe(result))
+    # Also when nothing moved: running it again for the champion retries a failed copy.
+    if args.dry_run or args.no_publish:
+        return 0
+    print("Copying the champion to the shared bucket (this reads all the ratings)...", flush=True)
+    try:
+        pointer = publish_online(result.new, args.params)
+    except Exception as exc:  # data, MLflow, network, credentials...
+        print(f"NOT published: {exc}\n"
+              f"The champion is version {result.new}, but the online service keeps the previous files. "
+              f"Retry with: python -m src.registry.promote --version {result.new}", file=sys.stderr)
+        return 1
+    print(f"Published version {pointer['model_version']} in the bucket. "
+          "Restart the online service (Render: Manual Deploy) to serve it.")
     return 0
 
 

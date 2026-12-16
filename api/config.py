@@ -16,6 +16,7 @@ DEFAULT_PARAMS_PATH = "params.yaml"
 DEFAULT_MOVIES_PATH = "data/raw/ml-32m/movies.csv"
 DEFAULT_RATINGS_PATH = "data/raw/ml-32m/ratings.csv"
 DEFAULT_MOVIE_DETAILS_PATH = "data/movie_details/movie_details.parquet"
+DEFAULT_ONBOARDING_TARGET = 10
 
 
 class ConfigError(Exception):
@@ -30,6 +31,7 @@ class ServingSettings:
     ratings_path: str = DEFAULT_RATINGS_PATH
     artifacts_dir: str | None = None
     movie_details_path: str = DEFAULT_MOVIE_DETAILS_PATH
+    onboarding_target: int = DEFAULT_ONBOARDING_TARGET
 
 
 def load_settings(path: str | Path | None = None) -> ServingSettings:
@@ -65,6 +67,7 @@ def load_settings(path: str | Path | None = None) -> ServingSettings:
     movie_details_path = os.getenv(
         "MOVIE_DETAILS_PATH", serving.get("movie_details_path") or DEFAULT_MOVIE_DETAILS_PATH
     )
+    onboarding_target = _read_onboarding_target(serving, path)
     return ServingSettings(
         min_ratings=min_ratings,
         moods=_read_moods(serving, path),
@@ -72,7 +75,39 @@ def load_settings(path: str | Path | None = None) -> ServingSettings:
         ratings_path=str(ratings_path),
         artifacts_dir=artifacts_dir,
         movie_details_path=str(movie_details_path),
+        onboarding_target=onboarding_target,
     )
+
+
+def _read_onboarding_target(serving: dict, path: Path) -> int:
+    raw = os.getenv(
+        "ONBOARDING_TARGET",
+        serving.get("onboarding_target", DEFAULT_ONBOARDING_TARGET),
+    )
+    try:
+        target = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(
+            f"'onboarding_target' must be a whole number, got {raw!r}."
+        ) from exc
+    if target < 1:
+        raise ConfigError(
+            f"'onboarding_target' must be 1 or more, got {target}."
+        )
+    return target
+
+
+def onboarding_target_from_params(path: str | Path | None = None) -> int:
+    """Read serving.onboarding_target from params.yaml (or ONBOARDING_TARGET env var)."""
+    env_val = os.getenv("ONBOARDING_TARGET")
+    if env_val is not None and env_val.strip():
+        return _read_onboarding_target({}, Path(DEFAULT_PARAMS_PATH))
+    params_path = Path(path or os.getenv("PARAMS_PATH", DEFAULT_PARAMS_PATH))
+    if not params_path.exists():
+        return DEFAULT_ONBOARDING_TARGET
+    with open(params_path, encoding="utf-8") as f:
+        serving = (yaml.safe_load(f) or {}).get("serving") or {}
+    return _read_onboarding_target(serving, params_path)
 
 
 def _read_moods(serving: dict, path: Path) -> dict[str, list[str]]:

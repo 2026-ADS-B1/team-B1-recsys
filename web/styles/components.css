@@ -1,0 +1,2335 @@
+/*
+ * Videoclub Disco Loco – components: header, footer, panels, chips, badges,
+ * post-it, TOP sticker, toast, states (loading / empty / error), bottom sheet,
+ * posters, recommendation cards, catalogue rows, the member chip and the member
+ * card (js/card.js), the temporary sign-in / demo / profile screens (US6.11),
+ * and the mobile layout (< 640px).
+ * Colours only come from tokens.css.
+ */
+
+/* ---------- header (built by js/shell.js) ---------- */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--header);
+  color: var(--header-text);
+  border-bottom: 1px solid var(--header-rule);
+}
+
+.site-header__inner {
+  /* width and side padding come from .container */
+  padding-top: 10px;
+  padding-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.site-logo {
+  font-family: var(--font-logo);
+  font-size: 1.45rem;
+  line-height: 1.1;
+  color: var(--header-logo);
+  text-decoration: none;
+}
+
+.site-logo:hover {
+  color: var(--header-logo);
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.site-nav__link {
+  /* not --muted: muted is under 4.5:1 on the light header */
+  color: var(--header-text);
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: var(--radius-small);
+  border-bottom: 2px solid transparent;
+}
+
+.site-nav__link:hover {
+  color: var(--header-text);
+  background: var(--accent-soft);
+}
+
+.site-nav__link--active {
+  border-bottom-color: var(--accent);
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+}
+
+/* Menu button: only below 640px (see the mobile block). */
+.site-header .site-header__menu {
+  display: none;
+}
+
+.site-header__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.site-header .icon-button {
+  color: var(--header-text);
+}
+
+.icon-button:hover {
+  border-color: var(--accent);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Guests: Sign in and Become a member (js/shell.js). */
+.site-header__guest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-header__signin {
+  color: var(--header-text);
+  padding: 8px 10px;
+}
+
+.site-header__signin:hover {
+  color: var(--header-text);
+}
+
+.site-header__join {
+  padding: 8px 14px;
+  font-size: 0.92rem;
+}
+
+/* ---------- footer (built by js/shell.js) ---------- */
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+  padding: 20px 0;
+}
+
+.site-footer p {
+  margin: 4px 0;
+}
+
+.site-footer a {
+  color: inherit;
+}
+
+.site-footer__tmdb {
+  font-size: 0.78rem;
+}
+
+.site-footer__model {
+  font-family: var(--font-tech);
+  font-size: 0.78rem;
+}
+
+/* ---------- page heading ---------- */
+
+.hero h1 {
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  margin: 12px 0 6px;
+}
+
+.hero p {
+  color: var(--muted);
+  margin: 0 0 24px;
+}
+
+/* ---------- panels ---------- */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: var(--space-panel);
+  display: grid;
+  gap: 18px;
+}
+
+/* ---------- recommendations form ---------- */
+
+.step {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.step legend {
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.step__number {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 4px;
+  width: fit-content;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented span {
+  display: block;
+  padding: 8px 16px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--muted);
+  transition: background 0.2s, color 0.2s;
+}
+
+.segmented input:checked + span {
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- messages ---------- */
+
+.message {
+  margin-top: 20px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left-width: 5px;
+  background: var(--surface);
+}
+
+.message--warning {
+  border-left-color: var(--accent);
+}
+
+.message--error {
+  border-left-color: var(--sticker);
+}
+
+.message--info {
+  border-left-color: var(--muted);
+}
+
+/* ---------- chips and badges ---------- */
+
+.chip {
+  font-size: 0.78rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.badge {
+  justify-self: start;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+}
+
+.badge--personal {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.badge--popular {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+/* ---------- post-it and TOP sticker (used by later pages) ---------- */
+
+.postit {
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  margin: 4px 0;
+  background: var(--postit);
+  color: var(--postit-text);
+  font-family: var(--font-hand);
+  font-size: 1.2rem;
+  line-height: 1.25;
+  padding: 12px 16px;
+  transform: rotate(-2deg);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.sticker {
+  display: inline-grid;
+  place-items: center;
+  align-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--sticker);
+  color: var(--sticker-text);
+  font-family: var(--font-tech);
+  font-size: 0.8rem;
+  line-height: 1;
+  transform: rotate(12deg);
+}
+
+/* ---------- toast (DiscoShell.toast) ---------- */
+
+/* The live region holds up to 2 toasts, stacked at the bottom centre. */
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 60;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 100%;
+  padding: 12px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: toast-in 0.25s ease both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- states: loading, empty, error (js/states.js) ---------- */
+
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 28px 20px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.state__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.state--loading .state__title {
+  font-family: var(--font-tech);
+  font-size: 1.05rem;
+  color: var(--muted);
+}
+
+.state__hint {
+  margin: 0;
+  color: var(--muted);
+  max-width: 46ch;
+}
+
+.state--error {
+  border-top: 4px solid var(--sticker);
+}
+
+.state__retry {
+  justify-self: center;
+  margin-top: 6px;
+}
+
+/* VHS cassette: a black shell with a label strip and a window with two reels. */
+.vhs {
+  position: relative;
+  width: 132px;
+  height: 78px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1c1c1c;
+  border: 2px solid #3a3a3a;
+  box-shadow: var(--shadow);
+}
+
+.vhs__label {
+  display: block;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--stripe);
+}
+
+.vhs__window {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 10px;
+  height: 34px;
+  border-radius: 4px;
+  background: #4b3a2c;
+  border: 1px solid #000;
+}
+
+.vhs__reel {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  /* white hub with three spokes, so the turn is visible */
+  background:
+    radial-gradient(circle, #1c1c1c 0 3px, transparent 3.5px),
+    repeating-conic-gradient(#efe5d3 0 20deg, #8a8a8a 20deg 120deg);
+  border: 2px solid #efe5d3;
+  /* rewinding: both reels turn backwards */
+  animation: vhs-rewind 0.9s linear infinite;
+}
+
+@keyframes vhs-rewind {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vhs__reel,
+  .toast,
+  .sheet,
+  .member-card--printing {
+    animation: none !important;
+  }
+
+  .dvd__case,
+  .dvd__label {
+    transition: none !important;
+  }
+}
+
+/* ---------- member chip and menu in the header (js/shell.js) ---------- */
+
+.member-chip {
+  position: relative;
+}
+
+.member-chip__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 220px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--header-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.member-chip__button:hover,
+.member-chip__button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.member-chip__avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.member-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.member-menu__item {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.member-menu__item:hover,
+.member-menu__item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* The member area in the mobile menu sheet. */
+.sheet-member__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.sheet-member__who .member-chip__avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.sheet-member .member-menu__item {
+  min-height: 44px;
+  padding-left: 0;
+}
+
+/* ---------- member card (js/card.js, 01_DESIGN.md §5) ----------
+ * Everything is in em, so the three sizes only change the font size.
+ * Normal: 24em × 14px = 336px wide; ratio 1.586 (a credit card).
+ * The colours are the tokens of the card's own data-room / data-mode.
+ * Room decorations (PR12) hook on .card--<room>.
+ */
+
+.member-card {
+  --card-line: 0.107em; /* 1.5px at the normal size */
+  position: relative;
+  display: flex;
+  width: 24em;
+  max-width: 100%;
+  aspect-ratio: 1.586;
+  overflow: hidden;
+  font-size: min(14px, 3.8vw);
+  line-height: 1.2;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.9em;
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.member-card--small {
+  font-size: min(10px, 3.8vw);
+}
+
+.member-card--big {
+  font-size: min(18px, 3.8vw);
+}
+
+.member-card__stripe {
+  flex: none;
+  width: 1.857em; /* 26px */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stripe);
+  color: var(--stripe-text);
+}
+
+.member-card__stripe-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-tech);
+  font-size: 0.85em;
+  letter-spacing: 0.25em; /* ~3px */
+}
+
+.member-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  padding: 0.8em 1em 0.75em;
+}
+
+.member-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+
+.member-card__logo {
+  font-family: var(--font-logo);
+  font-size: 1.12em;
+  line-height: 1.1;
+  color: var(--logo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-card__no {
+  flex: none;
+  font-family: var(--font-tech);
+  font-size: 0.82em;
+  color: var(--muted);
+}
+
+.member-card__main {
+  flex: 1;
+  display: flex;
+  gap: 0.9em;
+  min-height: 0;
+}
+
+.member-card__photo {
+  flex: none;
+  width: 4.143em; /* 58px */
+  height: 5.143em; /* 72px */
+  border: var(--card-line) solid var(--text);
+  overflow: hidden;
+}
+
+.member-card__avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.member-card__fields {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: var(--font-tech);
+}
+
+.member-card__field {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  border-bottom: 1px dotted var(--muted);
+  padding-bottom: 0.1em;
+}
+
+.member-card__label {
+  flex: none;
+  width: 3.4em;
+  font-size: 0.7em;
+  color: var(--muted);
+}
+
+.member-card__value {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.92em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Barcode: CSS stripes in --text, bottom right. */
+.member-card__barcode {
+  align-self: flex-end;
+  width: 42%;
+  height: 1.5em;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--text) 0 0.14em,
+    transparent 0.14em 0.3em,
+    var(--text) 0.3em 0.36em,
+    transparent 0.36em 0.5em,
+    var(--text) 0.5em 0.71em,
+    transparent 0.71em 0.8em,
+    var(--text) 0.8em 0.86em,
+    transparent 0.86em 1.07em
+  );
+}
+
+/* Print: the card slides out of a slot (js/card.js DiscoCard.print). */
+.card-slot {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding-top: 12px;
+  overflow: hidden;
+}
+
+.card-slot::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(#000, #2b2b2b);
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.12);
+}
+
+.member-card--printing {
+  animation: member-card-print 1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes member-card-print {
+  from {
+    transform: translateY(-102%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* ---------- bottom sheet (js/sheet.js) ---------- */
+
+html.sheet-open {
+  overflow: hidden;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow);
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  animation: sheet-up 0.22s ease-out both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.sheet__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.sheet__handle {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.sheet__close {
+  width: 44px;
+  height: 44px;
+  font-size: 1.5rem;
+}
+
+.sheet__body {
+  padding-top: 12px;
+}
+
+/* Mobile menu (content of the sheet opened by the header Menu button). */
+.sheet-menu {
+  display: grid;
+  gap: 12px;
+}
+
+.sheet-menu__nav {
+  display: grid;
+}
+
+.sheet-menu__link {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-title);
+  font-size: 1.2rem;
+  text-decoration: none;
+}
+
+.sheet-menu__link--active {
+  color: var(--accent-text);
+}
+
+.sheet-menu__theme {
+  margin-top: 0;
+}
+
+.sheet-menu__join,
+.sheet-menu__signin {
+  margin-top: 0;
+  text-align: center;
+}
+
+/* ---------- posters (task #196) ---------- */
+
+.poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-small);
+  background: var(--bg);
+}
+
+.poster--thumb {
+  width: 56px;
+  border-radius: 4px;
+}
+
+.poster--cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 12px;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(160deg, var(--cover-colour), #111 140%);
+}
+
+.poster__title {
+  font-family: var(--font-title);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.poster__year {
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.poster--thumb.poster--cover {
+  padding: 4px;
+}
+
+.poster--thumb .poster__title {
+  font-size: 0.55rem;
+  -webkit-line-clamp: 3;
+}
+
+.poster--thumb .poster__year {
+  display: none;
+}
+
+/* ---------- recommendation cards ---------- */
+
+.results {
+  margin-top: 28px;
+}
+
+.results__header h2 {
+  margin: 0;
+  font-size: 1.8rem;
+}
+
+.results__summary {
+  color: var(--muted);
+  margin: 4px 0 16px;
+}
+
+.results__model {
+  display: inline-block;
+  margin: 0 0 16px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.82rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 18px;
+}
+
+.card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 12px 14px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  box-shadow: var(--shadow);
+  transition: transform 0.15s, border-color 0.15s;
+  animation: appear 0.35s ease both;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.card__rank {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--stripe);
+  color: var(--stripe-text);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.card__title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.card__meta {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.card__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card__score {
+  margin: 4px 0 0;
+  color: var(--accent-text);
+  font-family: var(--font-tech);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- catalogue: filters ---------- */
+
+.filters {
+  margin-bottom: 20px;
+}
+
+.filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.filters__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filters__title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.search input {
+  width: 100%;
+}
+
+.genre-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.genre-chip {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.genre-chip:hover {
+  border-color: var(--accent);
+}
+
+.genre-chip--on {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--button-text);
+}
+
+/* ---------- catalogue: rows ---------- */
+
+.movie-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.movie {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 6px 16px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+}
+
+.movie:hover {
+  border-color: var(--accent);
+}
+
+.movie__title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.movie__year {
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.movie .poster--thumb {
+  grid-row: span 3;
+  align-self: start;
+}
+
+.movie .card__genres {
+  grid-column: 2 / -1;
+}
+
+.movie__rating {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.movie__stars {
+  color: var(--accent-text);
+  font-family: var(--font-tech);
+}
+
+.movie__count {
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+}
+
+.movie__rating--none .movie__stars {
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-style: italic;
+}
+
+/* ---------- catalogue: pages ---------- */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.pager .button--secondary {
+  margin-top: 0;
+}
+
+.pager__text {
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+/* ---------- results while a new page loads (catalogue) ---------- */
+
+.results--busy {
+  opacity: 0.5;
+}
+
+/* ---------- profile (temporary, US6.6, Dídac) ----------
+ * Your films (PR09) replaces this screen. */
+
+/* Small buttons (also js/session.js). */
+.button--sm {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.button--ghost:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.profile-section {
+  margin-bottom: 24px;
+}
+
+.profile-rating-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.empty-state {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 18px 0 6px;
+}
+
+/* An empty state that is itself a card (#profile-guest) keeps the panel padding. */
+.panel.empty-state {
+  padding: var(--space-panel);
+}
+
+/* Profile rows: like the catalogue rows (.movie), with the rating controls on the right. */
+.movie-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+}
+
+.poster--movie-row {
+  width: 56px;
+  border-radius: 4px;
+}
+
+.poster--movie-row.poster--cover {
+  padding: 4px;
+}
+
+.poster--movie-row .poster__title {
+  font-size: 0.55rem;
+  -webkit-line-clamp: 3;
+}
+
+.poster--movie-row .poster__year {
+  display: none;
+}
+
+.movie-row__title {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.movie-row__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-rating-controls select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  font: inherit;
+}
+
+.profile-rating-controls .button--sm {
+  margin-top: 0;
+}
+
+.genre-chip--active {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--button-text);
+}
+
+/* ---------- your shelf (shelf.html, 01_DESIGN.md §8) ---------- */
+
+.shelf-hero {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+
+.shelf-hero__title {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  margin: 0;
+}
+
+.shelf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Active filter: "Mood: relaxed ×". */
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.filter-chip[hidden] {
+  display: none;
+}
+
+.filter-chip__clear {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.filter-chip__clear:hover {
+  background: var(--accent-soft);
+}
+
+.shelf-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  align-items: start;
+}
+
+.shelf-filters[hidden] {
+  display: none;
+}
+
+.shelf-filters__title {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.mood-pill {
+  text-transform: capitalize;
+}
+
+/* Stamps banner (members with fewer than 10 ratings). */
+.stamps-banner {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-small);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: var(--font-tech);
+}
+
+.stamps-banner a {
+  color: var(--accent-text);
+}
+
+/* Guest sign: a post-it on the shelf. */
+.shelf-sign {
+  margin: 0 0 22px;
+}
+
+.shelf-sign a {
+  color: inherit;
+}
+
+.shelves {
+  display: grid;
+  gap: 36px;
+}
+
+.shelf__title {
+  font-size: 1.5rem;
+  margin: 0 0 14px;
+}
+
+/* The boxes stand in rows; every slot has a piece of plank under it, and the
+   pieces join into one wooden shelf per row (room colours from tokens.css). */
+.shelf__row {
+  --shelf-gap: 26px;
+  list-style: none;
+  margin: 0;
+  padding: 0 calc(var(--shelf-gap) / 2);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  column-gap: var(--shelf-gap);
+  row-gap: 30px;
+}
+
+.shelf__slot {
+  position: relative;
+  padding: 0 4px 18px;
+}
+
+.shelf__slot::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--shelf-gap) / -2);
+  right: calc(var(--shelf-gap) / -2);
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(to bottom, var(--shelf-top) 0 5px, var(--shelf-front) 5px 11px, var(--shelf-edge) 11px);
+  /* Shadow only below (negative spread), so the pieces join without dark seams. */
+  box-shadow: 0 10px 8px -8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* ---------- DVD box (js/box.js) ---------- */
+
+.dvd {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  perspective: 900px;
+}
+
+.dvd:focus-visible {
+  outline-offset: 6px;
+}
+
+.dvd__case {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+  transform: rotateY(-14deg);
+  transform-origin: center bottom;
+  transition: transform 0.2s ease;
+}
+
+.dvd:hover .dvd__case,
+.dvd:focus-visible .dvd__case {
+  transform: translateY(-6px) rotateY(-6deg);
+}
+
+.dvd__front {
+  position: relative;
+  display: block;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.dvd__front .poster {
+  border-radius: 3px;
+}
+
+/* The spine: a strip on the right edge, turned 90° back into the shelf. */
+.dvd__spine {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 14px;
+  height: 100%;
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  background:
+    linear-gradient(to right, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.5)),
+    var(--cover-colour);
+}
+
+/* Title and year: shown on hover / focus (screen readers get the button name). */
+.dvd__label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 2px;
+  padding: 24px 10px 10px;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.88) 45%);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.dvd:hover .dvd__label,
+.dvd:focus-visible .dvd__label,
+.dvd--lit .dvd__label {
+  opacity: 1;
+}
+
+.dvd__title {
+  font-family: var(--font-title);
+  font-size: 0.98rem;
+  line-height: 1.2;
+}
+
+.dvd__year {
+  font-family: var(--font-tech);
+  font-size: 0.8rem;
+}
+
+.dvd__sticker {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.sticker__mean {
+  font-size: 0.85rem;
+}
+
+.sticker__top {
+  font-size: 0.6rem;
+}
+
+/* Surprise me: the box the roulette light is on. */
+.dvd--lit .dvd__case {
+  transform: translateY(-8px) rotateY(0deg);
+}
+
+.dvd--lit .dvd__front {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Surprise me (floating, bottom-right) ----------
+   Pages with the button put class="has-surprise" on <body>. The button has a fixed
+   height and gap, and the page ends with that much empty room (plus a margin) under
+   the footer, so at the bottom of the page it never covers the last box, the shelf
+   wood or the footer text. */
+
+.has-surprise {
+  --surprise-gap: 24px; /* from the right and bottom edges of the window */
+  --surprise-height: 52px;
+}
+
+.has-surprise .site-footer {
+  padding-bottom: calc(var(--surprise-gap) + var(--surprise-height) + 20px);
+}
+
+.surprise {
+  position: fixed;
+  right: var(--surprise-gap);
+  bottom: var(--surprise-gap);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  height: var(--surprise-height);
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-family: var(--font-title);
+  font-size: 1.1rem;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.surprise[hidden] {
+  display: none;
+}
+
+.surprise:hover {
+  filter: brightness(1.08);
+}
+
+/* ---------- movie dialog (placeholder until the DVD overlay, PR07) ---------- */
+
+.movie-dialog {
+  width: min(640px, calc(100% - 32px));
+  padding: var(--space-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.movie-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.movie-dialog__body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.movie-dialog__title {
+  margin: 0 0 4px;
+  font-size: 1.6rem;
+}
+
+.movie-dialog__year {
+  margin: 0 0 12px;
+  font-family: var(--font-tech);
+  color: var(--muted);
+}
+
+.movie-dialog__genres {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.movie-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+/* ---------- entry: the 2D shop sign (index.html, 01_DESIGN.md §7) ---------- */
+
+.entry {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 48px var(--page-gutter);
+}
+
+.entry-sign {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+  max-width: 760px;
+}
+
+/* The sign board above the shop door. */
+.entry-sign__board {
+  position: relative;
+  padding: 26px 40px 30px;
+  background: var(--surface);
+  border: 3px double var(--accent);
+  border-radius: 14px;
+  box-shadow: var(--shadow), inset 0 0 0 6px var(--surface), inset 0 0 0 7px var(--border);
+}
+
+.entry-sign__logo {
+  margin: 0;
+  font-family: var(--font-logo);
+  font-size: clamp(2.4rem, 9vw, 5.2rem);
+  line-height: 1.05;
+  color: var(--logo);
+}
+
+/* "Open" tag hanging on the sign. */
+.entry-sign__open {
+  position: absolute;
+  top: -14px;
+  left: 22px;
+  padding: 2px 10px;
+  background: #c8322b;
+  color: #fff;
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  transform: rotate(-6deg);
+}
+
+.entry-sign__tagline {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  color: var(--text);
+}
+
+.entry-sign__actions {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.entry-sign__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.entry-sign__buttons .button {
+  min-width: 170px;
+  margin-top: 0;
+  text-align: center;
+}
+
+.entry-sign__links {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.entry-sign__welcome {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.4rem;
+}
+
+/* ---------- the counter (members.html, 01_DESIGN.md §7) ---------- */
+
+.counter-page__title {
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  margin: 12px 0 6px;
+}
+
+.counter-page__intro {
+  color: var(--muted);
+  margin: 0;
+}
+
+.counter-signed-in {
+  margin: 10px 0 0;
+}
+
+/* The six team cards, fanned out like cards held in a hand (js/counter.js fanLayout). */
+.counter-fan {
+  position: relative;
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  height: 310px;
+}
+
+.counter-fan__item {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  z-index: var(--z, 1);
+  width: 336px;
+  transform: translateX(calc(-50% + var(--x, 0%))) translateY(var(--y, 0px)) rotate(var(--r, 0deg));
+  transform-origin: 50% 140%;
+  transition: transform 0.2s ease;
+}
+
+.counter-fan__item:hover,
+.counter-fan__item:focus-within {
+  z-index: 20;
+  transform: translateX(calc(-50% + var(--x, 0%))) translateY(calc(var(--y, 0px) - 26px)) rotate(var(--r, 0deg));
+}
+
+.counter-fan__item .member-card {
+  width: 100%;
+}
+
+/* The button on top of each card: what a click, Enter or Space presses. */
+.counter-fan__pick {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0.9em;
+  cursor: pointer;
+}
+
+.counter-fan__pick:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.counter-fan__pick:disabled {
+  cursor: progress;
+}
+
+.counter-fan__caption {
+  min-height: 1.5em;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.counter-fan__error {
+  text-align: center;
+}
+
+/* Sign in and Become a member, side by side on wide screens. */
+.counter-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 36px;
+}
+
+.counter-signin h2,
+.counter-join h2 {
+  margin: 0;
+}
+
+.counter-form {
+  display: grid;
+  gap: 14px;
+}
+
+.counter-form .button {
+  margin-top: 4px;
+}
+
+.counter-join {
+  display: grid;
+  gap: 14px;
+}
+
+.counter-join__desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: start;
+}
+
+.counter-join__preview {
+  position: sticky;
+  top: 90px;
+}
+
+.counter-join__preview-title {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.card-preview .member-card {
+  font-size: 12px; /* 288 px wide */
+}
+
+/* The paper application form, typed in Special Elite. Paper colours in every room. */
+.application {
+  --ink: #2b2a22;
+  --ink-soft: #5c5646; /* 6.6:1 on the paper */
+  --ink-error: #a3201b; /* 6.4:1 on the paper */
+  display: grid;
+  gap: 16px;
+  padding: 24px 26px 22px;
+  background-color: #f7f1e1;
+  background-image: repeating-linear-gradient(transparent 0 31px, rgba(43, 42, 34, 0.07) 31px 32px);
+  color: var(--ink);
+  font-family: var(--font-tech);
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+}
+
+.application__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.application__shop {
+  font-family: var(--font-logo);
+  font-size: 1.25rem;
+  color: #8a2a22;
+}
+
+.application__ref {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.application__field {
+  display: grid;
+  gap: 4px;
+}
+
+.application__field label,
+.application__choice legend {
+  font-size: 0.95rem;
+}
+
+.application__opt {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.application__field input {
+  width: 100%;
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+.application input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.application__field input[aria-invalid="true"] {
+  border-bottom-color: var(--ink-error);
+}
+
+.application__error {
+  margin: 0;
+  color: var(--ink-error);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.application__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.application__choice {
+  margin: 0;
+  padding: 8px 12px 12px;
+  border: 2px dashed rgba(43, 42, 34, 0.45);
+  border-radius: 4px;
+}
+
+.application__choice legend {
+  padding: 0 6px;
+}
+
+/* Room choice: native radios (arrow keys work), drawn as pills with the room colours. */
+.room-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.room-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 14px 4px 8px;
+  border: 2px solid rgba(43, 42, 34, 0.35);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.room-option input,
+.avatar-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.room-option__swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--bg) 0 50%, var(--stripe) 50%);
+  border: 2px solid var(--logo);
+}
+
+.room-option:has(input:checked) {
+  border-color: var(--ink);
+  background: rgba(43, 42, 34, 0.1);
+}
+
+.room-option input:checked ~ .room-option__name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.room-option:has(input:focus-visible),
+.avatar-option:has(input:focus-visible) {
+  outline: 3px solid #8a2a22;
+  outline-offset: 2px;
+}
+
+/* Avatar choice: 13 images, no names (the radios have aria-label). */
+.avatar-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 8px;
+}
+
+.avatar-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.avatar-option__img {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+}
+
+.avatar-option:has(input:checked) {
+  border-color: var(--ink);
+  background: rgba(43, 42, 34, 0.12);
+}
+
+.application__notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  font-size: 0.92rem;
+}
+
+.application__submit {
+  justify-self: start;
+}
+
+/* After sign up: the card prints. */
+.print-stage {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.print-stage__status {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.3rem;
+}
+
+.print-stage .button {
+  margin-top: 0;
+}
+
+@media (max-width: 899.98px) {
+  .counter-desk,
+  .counter-join__desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .counter-join__preview {
+    position: static;
+  }
+}
+
+/* ---------- mobile (< 640px, 01_DESIGN.md §14) ---------- */
+
+@media (max-width: 639.98px) {
+  /* Your shelf: 2 columns, no angle, title always under the box. */
+  .shelf__row {
+    --shelf-gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 22px;
+  }
+
+  .dvd {
+    perspective: none;
+  }
+
+  .dvd__case,
+  .dvd:hover .dvd__case,
+  .dvd:focus-visible .dvd__case,
+  .dvd--lit .dvd__case {
+    transform: none;
+  }
+
+  .dvd__spine {
+    display: none;
+  }
+
+  .dvd__label {
+    position: static;
+    padding: 8px 2px 0;
+    background: none;
+    color: var(--text);
+    opacity: 1;
+  }
+
+  .dvd__front {
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .dvd__front .poster {
+    box-shadow: var(--shadow);
+  }
+
+  .dvd__title {
+    overflow-wrap: anywhere;
+  }
+
+  .shelf-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .has-surprise {
+    --surprise-gap: 16px;
+    --surprise-height: 46px; /* tap target of at least 44 px */
+  }
+
+  .surprise {
+    padding: 0 18px;
+    font-size: 1rem;
+  }
+
+  .shelf-tools__filters {
+    width: auto;
+  }
+
+  .filter-chip__clear {
+    width: 44px;
+    height: 44px;
+  }
+
+  .movie-dialog__body {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .movie-dialog__title {
+    font-size: 1.3rem;
+  }
+
+  /* Header: logo + Menu button; the links and tools are in the sheet. */
+  .site-header__inner {
+    flex-wrap: nowrap;
+  }
+
+  .site-logo {
+    font-size: 1.25rem;
+  }
+
+  .site-nav,
+  .site-header__tools {
+    display: none;
+  }
+
+  .site-header__menu:not([hidden]) {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Recommendation cards: 2 columns. */
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    padding: 8px 8px 10px;
+  }
+
+  .card__title {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .card__rank {
+    top: 14px;
+    right: 14px;
+  }
+
+  /* Catalogue rows stay one per line (they are wide), with the rating under the title. */
+  .movie {
+    grid-template-columns: 56px minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .movie__title {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* Profile rows (temporary): the rating controls go under the title. */
+  .movie-row {
+    grid-template-columns: 56px minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .profile-rating-controls {
+    grid-column: 2;
+    margin-left: 0;
+  }
+
+  /* Tap targets of at least 44 px. */
+  .genre-chip,
+  .segmented span,
+  .toggle {
+    min-height: 44px;
+  }
+
+  .genre-chip {
+    padding: 6px 14px;
+  }
+
+  .segmented span {
+    display: flex;
+    align-items: center;
+  }
+
+  .field {
+    max-width: 100%;
+  }
+
+  .postit {
+    font-size: 1.1rem;
+  }
+
+  .pager {
+    gap: 10px;
+  }
+
+  .pager .button--secondary {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .state {
+    padding: 22px 14px;
+  }
+
+  /* Entry: the sign fits a phone. */
+  .entry {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+
+  .entry-sign__board {
+    padding: 22px 18px 24px;
+  }
+
+  .entry-sign__buttons {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .entry-sign__buttons .button {
+    width: 100%;
+  }
+
+  .entry-sign__actions {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .entry-sign__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  /* Counter: the team cards in a row you scroll sideways, not fanned. */
+  .counter-fan {
+    display: flex;
+    gap: 12px;
+    height: auto;
+    margin-left: calc(-1 * var(--page-gutter));
+    margin-right: calc(-1 * var(--page-gutter));
+    padding: 10px var(--page-gutter) 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .counter-fan__item,
+  .counter-fan__item:hover,
+  .counter-fan__item:focus-within {
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: 0 0 auto;
+    width: 264px;
+    transform: none;
+    scroll-snap-align: center;
+  }
+
+  .counter-fan__item .member-card {
+    font-size: 11px;
+  }
+
+  .application {
+    padding: 18px 14px 16px;
+  }
+
+  .application__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .application__submit {
+    width: 100%;
+  }
+
+  .site-header__join,
+  .site-header__signin {
+    min-height: 44px;
+  }
+}

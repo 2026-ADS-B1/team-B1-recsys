@@ -11,7 +11,12 @@
         var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
         var room = null, mode = null;
         try {
-          room = new URLSearchParams(location.search).get("room") || localStorage.getItem("disco.room");
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
           mode = localStorage.getItem("disco.mode");
         } catch (e) {}
         room = String(room || "").trim().toLowerCase();
@@ -23,10 +28,10 @@
         document.documentElement.setAttribute("data-mode", mode);
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.4" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.4" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.4" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.4" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.5" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.5" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.5" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.5" />
   </head>
   <body>
     <header id="site-header" class="site-header" data-active="catalogue"></header>
@@ -104,15 +109,17 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.4"></script>
-    <script src="js/rooms.js?v=6.10.4"></script>
-    <script src="js/theme.js?v=6.10.4"></script>
-    <script src="js/sheet.js?v=6.10.4"></script>
-    <script src="js/session.js?v=6.10.4"></script>
-    <script src="js/shell.js?v=6.10.4"></script>
-    <script src="js/states.js?v=6.10.4"></script>
-    <script src="js/logic.js?v=6.10.4"></script>
-    <script src="js/poster.js?v=6.10.4"></script>
-    <script src="catalogue.js?v=6.10.4"></script>
+    <script src="js/config.js?v=6.10.5"></script>
+    <script src="js/rooms.js?v=6.10.5"></script>
+    <script src="js/theme.js?v=6.10.5"></script>
+    <script src="js/sheet.js?v=6.10.5"></script>
+    <script src="js/session.js?v=6.10.5"></script>
+    <script src="js/member.js?v=6.10.5"></script>
+    <script src="js/store.js?v=6.10.5"></script>
+    <script src="js/shell.js?v=6.10.5"></script>
+    <script src="js/states.js?v=6.10.5"></script>
+    <script src="js/logic.js?v=6.10.5"></script>
+    <script src="js/poster.js?v=6.10.5"></script>
+    <script src="catalogue.js?v=6.10.5"></script>
   </body>
 </html>

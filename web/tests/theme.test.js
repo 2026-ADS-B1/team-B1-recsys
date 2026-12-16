@@ -49,6 +49,21 @@ test("the room in the address wins over the saved room, and a not-ready one give
   assert.equal(T.resolveRoomChoice({ search: "", saved: null }), "walnut");
 });
 
+test("a signed-in member gets the room of their card, a guest the saved room", () => {
+  assert.equal(T.roomFor({ member: { card_style: "cherry" }, saved: "ebony" }), "cherry");
+  assert.equal(T.roomFor({ member: null, saved: "ebony" }), "ebony");
+  assert.equal(T.roomFor({}), "walnut");
+});
+
+test("a member whose room is not ready yet gets Walnut, not the saved room", () => {
+  assert.equal(T.roomFor({ member: { card_style: "coquette" }, saved: "ebony" }), "walnut");
+  assert.equal(T.roomFor({ member: { card_style: "disco" }, saved: "ebony" }), "walnut");
+});
+
+test("?room= in the address wins over the member's room, for testing", () => {
+  assert.equal(T.roomFor({ search: "?room=linen", member: { card_style: "cherry" } }), "linen");
+});
+
 // ---------- the inline script in each page ----------
 
 const WEB = path.join(__dirname, "..");
@@ -68,6 +83,14 @@ test("every page sets the room and mode in <head>, before the stylesheets", () =
     assert.ok(script > 0, `${name} has no early theme script`);
     assert.ok(script < firstCss, `${name}: the theme script must come before the CSS`);
     assert.ok(html.includes(`"${T.MODE_KEY}"`) && html.includes(`"${T.ROOM_KEY}"`), name);
+  });
+});
+
+test("the inline script of every page reads the member's room from Dídac's session", () => {
+  pages.forEach((name) => {
+    const html = fs.readFileSync(path.join(WEB, name), "utf8");
+    assert.ok(html.includes('localStorage.getItem("recsys.session")'), name);
+    assert.ok(html.includes("session.user.card_style"), name);
   });
 });
 

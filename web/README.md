@@ -20,6 +20,11 @@ The page only talks to the recommendation API:
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
 | `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres` | My profile page: read, change, and remove ratings and edit favourite genres |
+| `PUT /me/card`, `GET /onboarding/movies`, `GET /movies/{id}`, `GET /movies/{id}/similar` | Through `js/store.js` only (member card, onboarding, movie details, similar films) |
+
+From PR04 on, all account and rating calls go through **`js/store.js`** (see "The store"
+below). The temporary pages of US6.11 (`index.html` sign-in panel, `profile.html`) still call
+the API themselves until PR06 and PR09 replace them.
 
 ## Files
 
@@ -39,17 +44,21 @@ The page only talks to the recommendation API:
 | `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header (theme button, session slot `#session-bar`, temporary "My profile" link and, on mobile, the Menu button), footer and toasts |
+| `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, temporary "My profile" link and, on mobile, the Menu button), footer and toasts; menu items tested with Node |
+| `js/member.js` | `DiscoMember`: member helpers without HTML (`tasteOf`, `formatSince`, `displayNameOf`, the 13 avatars, sign-up / card / rating checks), tested with Node |
+| `js/store.js` | `DiscoStore`: the only door to members and ratings (real API by default, mock for tests and plan B), tested with Node |
+| `js/card.js` | `DiscoCard`: the member card (`render`, `print`) |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession`: session persistence (`localStorage`), auth validation, header session & log out, tested with Node |
 | `js/profile.js` | `RecsysProfile`: My profile page logic without HTML, tested with Node |
-| `img/avatars/*.svg` | The 13 member avatars (used from PR05 on) |
-| `demo/team_seed.json` | Demo team members for the counter page (used from PR06 on) |
+| `img/avatars/*.svg` | The 13 member avatars (member card, header chip) |
+| `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js` and the room colours |
+| `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js` and the room colours |
 
 ## Open the page
 
@@ -74,7 +83,84 @@ The start page (`index.html`) offers four ways to enter:
 3. **Log in**: sign in with username and password (`POST /auth/login`); wrong credentials show a clear inline message.
 4. **Sign up**: create an account with optional display name, username (3–20 letters, numbers or `_`), and password (at least 8 characters); taken usernames show a clear inline message.
 
-The signed session (`{token, user}` in `localStorage`) is kept when moving between `index.html`, `catalogue.html` and `profile.html`, shown at the right of the shared header (`#session-bar`, in the Menu sheet on mobile), and cleared on **Log out** (`POST /auth/logout`).
+The signed session (`{token, user}` in `localStorage`) is kept when moving between `index.html`, `catalogue.html` and `profile.html`, shown at the right of the shared header as the **member chip** (in the Menu sheet on mobile), and cleared on **Log out** / **Sign out** (`POST /auth/logout`).
+
+### The store (`js/store.js`)
+
+`window.DiscoStore` is the **only door to members and ratings** (01_DESIGN.md §16). Pages
+never call `fetch` for accounts or ratings themselves.
+
+**Modes.** `DiscoConfig.store` picks one; `?store=mock` in the address switches it.
+
+| Mode | What it uses |
+|---|---|
+| `api` (default) | Dídac's accounts API. The session `{token, user}` is kept by his `js/session.js` (`RecsysSession`, `localStorage` `recsys.session`), and calls send `Authorization: Bearer <token>`. A 401 from `/me…` clears the session: the visitor is a guest again. |
+| `mock` (plan B, Node tests) | Demo members from `demo/team_seed.json`; the session in `sessionStorage` `disco.mock.session`; new accounts in `localStorage` `disco.mock.accounts`, the password only as a SHA-256 hash. `recommend` sends the member's ratings in the body. |
+
+**Methods** (all `async`, same answers in both modes; errors are thrown as
+`{status, detail, field?}`, `status: 0` when the API cannot be reached):
+
+| Method | What it does |
+|---|---|
+| `demoMembers()` | The demo members `{demo_id, display_name, card_style, avatar, member_no, since, tagline}`; card fields the API does not send come from the seed |
+| `signInDemo(demo_id)` | Demo sign-in (no password) → `me` |
+| `signUp({username, password, display_name?, card_style?, avatar?})` | New member → `me`. Checked first like the API: username 3–20 letters, numbers or `_`; password 8+; name on card ≤ 20; unknown room → Walnut; unknown avatar → Popcorn |
+| `signIn({username, password})` | → `me` (401 wrong username or password) |
+| `signOut()` | Ends the session |
+| `me()` | `{id, username, display_name, card_style, avatar, member_no, since, favourite_genres, n_ratings, onboarding_target}`, or `null` for a guest |
+| `updateCard({display_name?, card_style?, avatar?})` | Sends only what changes → `me` |
+| `ratings()` · `rate(movie_id, rating)` · `unrate(movie_id)` | `{movie_id, rating, title?, year?, genres?, poster_url?, rated_at?}`; a rating is 0.5–5 in steps of 0.5 |
+| `setGenres([...])` | Favourite genres → the saved list |
+| `onboardingMovies({n, exclude, genres?})` | `GET /onboarding/movies`; if it answers 404/405, the most rated `GET /movies` of the genres, not rated yet |
+| `movieDetails(id, {title}?)` | `GET /movies/{id}` (with `my_rating`); if it answers 404/405, `GET /movies?search=<title>` |
+| `recommend({genre? \| mood?, n?})` | `POST /recommend` (genre **or** mood, never both: 422) |
+| `similar(id, n = 3)` | The list of `GET /movies/{id}/similar` |
+
+Also `current()` (the member as the session knows it, no request), `onChange(fn)` (called
+with the member or `null` on sign in / out and card changes; returns a function that stops
+it) and `refresh()` (read the session again). The header chip and the room follow
+`onChange`.
+
+**Demo sessions.** A demo member starts from the seed. During the session everything works
+(rate, change the card); on **Sign out** the API puts the member back as the seed says
+(in mock mode the session's own copy of the seed is dropped), so the next visitor finds
+them unchanged. To change a demo member for good, edit `demo/team_seed.json` and run
+`python -m api.seed`.
+
+For the Node tests, `DiscoStore.createStore({mode, storage, sessionStorage, fetch, seed,
+session, now, apiBase, hash})` makes a store with fake storage and a fake `fetch`
+(see `tests/store.test.js`). Every storage access is in `try/catch`: with storage blocked
+the store keeps working for the open page.
+
+### The member card (`js/card.js`)
+
+```js
+const card = DiscoCard.render(me, { size: "normal", room, mode, assetBase });
+DiscoCard.print(card); // Promise: slides out of a slot (~2 s), fields typed one by one
+```
+
+- `size`: `small`, `normal` (336 px wide) or `big`; ratio 1.586 like a credit card.
+- The card has a **MEMBER** stripe, the logo, `No. 0001` (hidden when there is no number),
+  the avatar in the photo frame, **Name**, **Room**, **Taste**, **Since** (`Dec 2026`) on
+  dotted lines, and a barcode.
+- `me.taste` is the Taste text: `DiscoMember.tasteOf(ratings, moviesById)` gives the two
+  most frequent genres of the ratings of 4 or more (`Drama · Comedy`), or `still deciding`.
+- The card sets `data-room` / `data-mode` on itself, so it shows its own room's colours
+  even on a page of another room. A room that is not ready yet shows Walnut colours (the
+  Room field still says the member's room). Without `mode` it follows the page mode.
+- Class `card--<room>` is the hook for the room decorations (PR12).
+- *Reduce motion*: `print` shows the card at once.
+
+**The member's room.** When a member is signed in, the page shows the room of their card
+(`card_style`, through `DiscoTheme.setMember`); a guest gets the saved room or Walnut.
+
+**Header member chip.** Mini avatar + name; its menu has *Your films*, *Edit your card*,
+*Switch member* (links hidden until those pages exist: `pages.films`, `pages.members`) and
+*Sign out*. A guest sees **Become a member** (hidden until `pages.members`). Esc or a click
+outside closes the menu.
+
+**Card preview (dev).** http://127.0.0.1:8000/dev/cards.html shows the six demo cards in
+dark and light, the three sizes and the print animation.
 
 ### Personal or popular
 
@@ -141,8 +227,8 @@ DiscoStates.clear(el);                           // empty and hidden again
 ### Mobile and the bottom sheet (`js/sheet.js`)
 
 Below **640 px** the header shows only the logo and a **Menu** button. The button opens a
-bottom sheet with the links, the theme button and the member area (an empty
-`#sheet-member` slot, filled when the member menu exists). Recommendation cards go in
+bottom sheet with the links, the theme button and the member area (`#sheet-member`: who is
+signed in and the member menu; Become a member for a guest, once the counter exists). Recommendation cards go in
 2 columns, buttons and chips are at least 44 px high, and nothing scrolls sideways at 360 px.
 
 The sheet is a reusable component (the DVD overlay will use it on mobile):
@@ -181,12 +267,13 @@ CSS only uses these variables. Walnut dark is also the default (`:root`).
 2. Otherwise the system setting (`prefers-color-scheme`); the page follows it when it changes.
 3. Otherwise dark.
 
-**How the room is chosen:** for now from `localStorage` `disco.room`; later from the member
-card (`card_style`). For testing, add **`?room=<id>`** to the address, e.g.
+**How the room is chosen:** a signed-in member gets the room of their card (`card_style`);
+a guest gets `localStorage` `disco.room`, or Walnut. For testing, add **`?room=<id>`** to the address, e.g.
 `catalogue.html?room=cherry` (not saved; `?room=haunted` shows Walnut because it is not ready).
 
 **No colour flash.** Each page has a tiny inline `<script>` at the top of `<head>`, before
-the CSS, that sets `data-room` and `data-mode` with the same rules. `js/theme.js` then keeps
+the CSS, that sets `data-room` and `data-mode` with the same rules (it reads the member's
+`card_style` from the session `recsys.session`). `js/theme.js` then keeps
 them up to date. A test checks that every page has this script and that its room list is
 the list of ready rooms in `js/rooms.js`.
 
@@ -247,11 +334,11 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.4`: **change the `?v=` in every page when you
+them with a version, e.g. `app.js?v=6.10.5`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
-**Flags.** `js/config.js` (`window.DiscoConfig`). For testing, `?store=api` in the address
-switches the accounts store to the real API (default `mock`).
+**Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
+default; `?store=mock` in the address switches to the mock (plan B).
 
 ## Tests
 

@@ -13,6 +13,9 @@
  *                              (pages that get an answer of POST /recommend).
  *   DiscoShell.toast(text)     short message at the bottom centre for 3 seconds;
  *                              at most 2 at a time (the oldest goes first).
+ *   DiscoShell.flash(text)     a toast for the next page (sessionStorage
+ *                              "disco.flash"): the counter says "Welcome back,
+ *                              <name>" on the shelf this way. mount() shows it.
  *
  * Below 640 px the header shows only the logo and a Menu button, which opens a
  * bottom sheet (js/sheet.js) with the links, the theme button and the member area.
@@ -23,19 +26,19 @@
  * Member chip (js/store.js): a signed-in member sees their mini avatar and name;
  * the chip opens a small menu: Your films, Edit your card, Switch member, Sign
  * out. Links to pages that do not exist yet stay hidden (config.pages). A guest
- * sees Become a member instead (hidden until the counter page exists, PR06). The
- * chip follows DiscoStore.onChange (sign in / out, card changes).
+ * sees Sign in and Become a member instead (both go to the counter, members.html;
+ * also in the mobile Menu sheet). The chip follows DiscoStore.onChange (sign in /
+ * out, card changes).
  *
- * Temporary (US6.11, Dídac): an empty <div id="session-bar"> at the right of the
- * header, filled by the page with RecsysSession.renderTopbarSession (js/session.js),
- * and a "My profile" link to profile.html. While the store is loaded the member
- * chip replaces the session bar (it stays in the page, hidden, so the page
- * scripts still find it). Your films (PR09) replaces My profile.
+ * Temporary (US6.11, Dídac): a "My profile" link to profile.html, until Your
+ * films (PR09) replaces it. (His session bar in the header is gone since PR06:
+ * the member chip and the counter replace it.)
  *
  * Works in the browser as window.DiscoShell (needs js/config.js first,
  * js/rooms.js + js/theme.js for the theme button, and js/member.js +
  * js/store.js for the member chip). The pure helpers (navItems, logoHref,
- * activeFrom, modelLabel, memberMenuItems, chipOf) are also exported for the Node tests.
+ * activeFrom, modelLabel, memberMenuItems, guestActions, chipOf, takeFlash) are
+ * also exported for the Node tests.
  */
 (function (root) {
   "use strict";
@@ -44,6 +47,7 @@
   const TOAST_MAX = 2;
   const GITHUB_URL = "https://github.com/2026-ADS-B1/team-B1-recsys";
   const NAV_IDS = ["shelf", "catalogue", "films"];
+  const FLASH_KEY = "disco.flash";
 
   const Member =
     typeof module !== "undefined" && module.exports ? require("./member.js") : root.DiscoMember;
@@ -79,6 +83,33 @@
       { id: "switch", label: "Switch member", href: "members.html", hidden: !pages.members },
       { id: "signout", label: "Sign out", action: "signout", hidden: false },
     ];
+  }
+
+  /**
+   * What a guest sees instead of the member chip: Sign in and Become a member,
+   * both at the counter. Hidden while the counter page does not exist.
+   */
+  function guestActions(config) {
+    const hidden = !(config && config.pages && config.pages.members);
+    return [
+      { id: "signin", label: "Sign in", href: "members.html#sign-in", hidden },
+      { id: "join", label: "Become a member", href: "members.html#join", hidden },
+    ];
+  }
+
+  /**
+   * The toast left by the previous page, or "" if none. It is removed, so it
+   * shows only once. Storage errors (private mode) give "".
+   */
+  function takeFlash(storage) {
+    if (!storage) return "";
+    try {
+      const text = storage.getItem(FLASH_KEY) || "";
+      storage.removeItem(FLASH_KEY);
+      return String(text);
+    } catch (e) {
+      return "";
+    }
   }
 
   /** What the chip shows: { name, avatar } of a member, or null for a guest. */
@@ -174,12 +205,6 @@
 
     const tools = el("div", "site-header__tools");
 
-    // Session status and Log out (js/session.js fills it on each page). Hidden
-    // while the store is loaded: the member chip replaces it.
-    const session = el("div", "site-header__session");
-    session.id = "session-bar";
-    session.hidden = Boolean(root.DiscoStore);
-
     // Member chip (filled by renderChip, also after every change of the member).
     const chip = el("div", "member-chip");
     chip.id = "member-chip";
@@ -196,13 +221,22 @@
       updateThemeButton(theme, root.DiscoTheme.getMode());
     }
 
-    // Become a member: the counter page comes in PR06. Hidden until then.
-    const join = el("a", "button button--primary site-header__join", "Become a member");
-    join.href = "members.html";
-    join.id = "become-member";
-    join.hidden = !(config && config.pages && config.pages.members);
+    // Guests: Sign in and Become a member (renderChip shows or hides them).
+    const guest = el("div", "site-header__guest");
+    guest.id = "guest-actions";
+    guestActions(config).forEach((item) => {
+      const link = el(
+        "a",
+        item.id === "join" ? "button button--primary site-header__join" : "site-header__signin",
+        item.label
+      );
+      link.href = item.href;
+      link.dataset.guest = item.id;
+      guest.appendChild(link);
+    });
+    guest.hidden = true;
 
-    tools.append(session, chip, theme, join);
+    tools.append(chip, theme, guest);
 
     // Mobile (< 640 px): the links and tools move into a bottom sheet.
     const menu = el("button", "icon-button site-header__menu");
@@ -270,10 +304,10 @@
   function renderChip(config, member) {
     chipConfig = config || chipConfig;
     const box = document.getElementById("member-chip");
-    const join = document.getElementById("become-member");
+    const guest = document.getElementById("guest-actions");
     if (closeOpenMenu) closeOpenMenu(false);
     const chip = chipOf(member);
-    if (join) join.hidden = Boolean(chip) || !(chipConfig.pages && chipConfig.pages.members);
+    if (guest) guest.hidden = Boolean(chip) || guestActions(chipConfig).every((item) => item.hidden);
     if (!box) return;
     box.textContent = "";
     box.hidden = !chip;
@@ -361,17 +395,6 @@
     nav.appendChild(profile);
     box.appendChild(nav);
 
-    // Session status and Log out (temporary, js/session.js), only without the
-    // store. Log out reloads the page so that the page shows the guest view again.
-    if (root.RecsysSession && !root.DiscoStore) {
-      const session = el("div", "site-header__session sheet-menu__session");
-      root.RecsysSession.renderTopbarSession(session, {
-        apiBase: apiBase(),
-        onLogout: () => root.location.reload(),
-      });
-      box.appendChild(session);
-    }
-
     if (root.DiscoTheme) {
       const theme = el("button", "button button--secondary sheet-menu__theme");
       theme.type = "button";
@@ -387,22 +410,22 @@
     fillSheetMember(member, config);
     box.appendChild(member);
 
-    if (config && config.pages && config.pages.members && member.hidden) {
-      const join = el("a", "button button--primary sheet-menu__join", "Become a member");
-      join.href = "members.html";
-      box.appendChild(join);
+    // Guests: Sign in and Become a member.
+    if (member.hidden) {
+      guestActions(config)
+        .filter((item) => !item.hidden)
+        .forEach((item) => {
+          const cls = item.id === "join" ? "button button--primary" : "button button--secondary";
+          const link = el("a", `${cls} sheet-menu__${item.id}`, item.label);
+          link.href = item.href;
+          box.appendChild(link);
+        });
     }
     return box;
   }
 
   function isProfilePage() {
     return /\/profile\.html$/.test(root.location ? root.location.pathname : "");
-  }
-
-  // Same API address as the pages (?api=… for a remote API, empty = same origin).
-  function apiBase() {
-    const search = root.location ? root.location.search : "";
-    return (new URLSearchParams(search).get("api") || "").replace(/\/$/, "");
   }
 
   function openMenu(button, config, active) {
@@ -471,6 +494,31 @@
     listenToStore();
 
     ensureToastRegion();
+    showFlash();
+  }
+
+  function tabStorage() {
+    try {
+      return root.sessionStorage || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** Leaves a toast for the next page (e.g. "Welcome back, Carla" before going to the shelf). */
+  function flash(text) {
+    const storage = tabStorage();
+    if (!storage || !text) return;
+    try {
+      storage.setItem(FLASH_KEY, String(text));
+    } catch (e) {
+      /* no toast on the next page */
+    }
+  }
+
+  function showFlash() {
+    const text = takeFlash(tabStorage());
+    if (text) toast(text);
   }
 
   // The chip follows the member: sign in / out, card changes (also in another tab).
@@ -519,16 +567,19 @@
     modelLabel,
     toastsToDrop,
     memberMenuItems,
+    guestActions,
     chipOf,
+    takeFlash,
+    FLASH_KEY,
   };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;
   } else {
-    root.DiscoShell = { ...helpers, mount, setModel, toast };
+    root.DiscoShell = { ...helpers, mount, setModel, toast, flash };
 
     // Build the header and the footer now (the script is loaded after the placeholders),
-    // so that the page scripts after it already find #session-bar.
+    // so that the page scripts after it already find them.
     const start = () => {
       const header = document.getElementById("site-header");
       mount({ active: activeFrom(header && header.dataset.active) });

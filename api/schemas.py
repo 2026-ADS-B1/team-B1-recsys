@@ -1,8 +1,11 @@
 """Request and response formats of the recommendation service (US6.1 / US6.2)."""
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 
 
 class RatingIn(BaseModel):
@@ -103,6 +106,68 @@ class SimilarMoviesResponse(BaseModel):
     model_name: str
     model_version: str
     similar: list[SimilarMovieOut]
+
+
+class SignupRequest(BaseModel):
+    """What the client sends to POST /auth/signup (US6.11 / #187)."""
+
+    username: str
+    password: str
+    display_name: str | None = None
+    card_style: str | None = "walnut"
+    avatar: str | None = "clapperboard"
+
+    @field_validator("username")
+    @classmethod
+    def check_username(cls, value: str) -> str:
+        if not _USERNAME_RE.match(value):
+            raise ValueError(
+                "Username must be 3 to 20 characters using only letters, numbers, and underscores."
+            )
+        return value
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        if len(value) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        return value
+
+    @field_validator("display_name")
+    @classmethod
+    def check_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if len(cleaned) > 20:
+            raise ValueError("Display name must be at most 20 characters.")
+        return cleaned
+
+
+class LoginRequest(BaseModel):
+    """What the client sends to POST /auth/login (US6.11 / #187)."""
+
+    username: str
+    password: str
+
+
+class AuthUserOut(BaseModel):
+    """Public user info returned by /auth/signup and /auth/login."""
+
+    id: int
+    username: str
+    display_name: str
+    card_style: str
+    avatar: str
+
+
+class AuthResponse(BaseModel):
+    """Signed-in user and Bearer session token."""
+
+    user: AuthUserOut
+    token: str
 
 
 # Examples shown in the documentation page (/docs)

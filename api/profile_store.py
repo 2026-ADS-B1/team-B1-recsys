@@ -13,6 +13,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import sessionmaker
 from starlette.requests import Request
 
+from api.auth import verify_signed_token
 from api.db import (
     Session as DbSession,
     User,
@@ -89,12 +90,26 @@ class ProfileStore:
             db.refresh(user)
             return _to_account(user)
 
+    def get_user_by_username(self, username: str) -> Optional[tuple[Account, str]]:
+        """Look up a user and their stored password hash by username."""
+        with self.session_factory() as db:
+            user = db.scalar(select(User).where(User.username == username))
+            if user is None:
+                return None
+            return _to_account(user), user.password_hash
+
     def create_session(self, user_id: int, token: str) -> str:
         """Store a session token for the given user."""
         with self.session_factory() as db:
             db.add(DbSession(token=token, user_id=user_id))
             db.commit()
         return token
+
+    def delete_session(self, token: str) -> None:
+        """Revoke a session token (no-op if it does not exist)."""
+        with self.session_factory() as db:
+            db.execute(delete(DbSession).where(DbSession.token == token))
+            db.commit()
 
     def account_for_token(self, token: str) -> Optional[Account]:
         """Look up the signed-in user for a Bearer token, or None if invalid/missing."""
@@ -201,7 +216,7 @@ def make_account_provider(store: ProfileStore) -> AccountProvider:
 
     def account_provider(request: Request) -> Optional[Account]:
         token = bearer_token(request)
-        if token is None:
+        if token is None or not verify_signed_token(token):
             return None
         return store.account_for_token(token)
 

@@ -172,6 +172,8 @@
   // ---------- session & entry modes ----------
 
   function syncSessionUI() {
+    // The header member chip follows the session saved by this page.
+    if (window.DiscoStore) window.DiscoStore.refresh();
     const session = S.getSession();
     S.renderTopbarSession(els.sessionBar, {
       apiBase: API_BASE,

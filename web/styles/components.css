@@ -1,8 +1,9 @@
 /*
  * Videoclub Disco Loco – components: header, footer, panels, chips, badges,
  * post-it, TOP sticker, toast, states (loading / empty / error), bottom sheet,
- * posters, recommendation cards, catalogue rows, the temporary sign-in / demo /
- * profile screens (US6.11), and the mobile layout (< 640px).
+ * posters, recommendation cards, catalogue rows, the member chip and the member
+ * card (js/card.js), the temporary sign-in / demo / profile screens (US6.11),
+ * and the mobile layout (< 640px).
  * Colours only come from tokens.css.
  */
 
@@ -455,8 +456,297 @@
 @media (prefers-reduced-motion: reduce) {
   .vhs__reel,
   .toast,
-  .sheet {
+  .sheet,
+  .member-card--printing {
     animation: none !important;
+  }
+}
+
+/* ---------- member chip and menu in the header (js/shell.js) ---------- */
+
+.member-chip {
+  position: relative;
+}
+
+.member-chip__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 220px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--header-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.member-chip__button:hover,
+.member-chip__button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.member-chip__avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.member-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.member-menu__item {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.member-menu__item:hover,
+.member-menu__item:focus-visible {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* The member area in the mobile menu sheet. */
+.sheet-member__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.sheet-member__who .member-chip__avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.sheet-member .member-menu__item {
+  min-height: 44px;
+  padding-left: 0;
+}
+
+/* ---------- member card (js/card.js, 01_DESIGN.md §5) ----------
+ * Everything is in em, so the three sizes only change the font size.
+ * Normal: 24em × 14px = 336px wide; ratio 1.586 (a credit card).
+ * The colours are the tokens of the card's own data-room / data-mode.
+ * Room decorations (PR12) hook on .card--<room>.
+ */
+
+.member-card {
+  --card-line: 0.107em; /* 1.5px at the normal size */
+  position: relative;
+  display: flex;
+  width: 24em;
+  max-width: 100%;
+  aspect-ratio: 1.586;
+  overflow: hidden;
+  font-size: min(14px, 3.8vw);
+  line-height: 1.2;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 0.9em;
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.member-card--small {
+  font-size: min(10px, 3.8vw);
+}
+
+.member-card--big {
+  font-size: min(18px, 3.8vw);
+}
+
+.member-card__stripe {
+  flex: none;
+  width: 1.857em; /* 26px */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stripe);
+  color: var(--stripe-text);
+}
+
+.member-card__stripe-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-tech);
+  font-size: 0.85em;
+  letter-spacing: 0.25em; /* ~3px */
+}
+
+.member-card__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  padding: 0.8em 1em 0.75em;
+}
+
+.member-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6em;
+}
+
+.member-card__logo {
+  font-family: var(--font-logo);
+  font-size: 1.12em;
+  line-height: 1.1;
+  color: var(--logo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-card__no {
+  flex: none;
+  font-family: var(--font-tech);
+  font-size: 0.82em;
+  color: var(--muted);
+}
+
+.member-card__main {
+  flex: 1;
+  display: flex;
+  gap: 0.9em;
+  min-height: 0;
+}
+
+.member-card__photo {
+  flex: none;
+  width: 4.143em; /* 58px */
+  height: 5.143em; /* 72px */
+  border: var(--card-line) solid var(--text);
+  overflow: hidden;
+}
+
+.member-card__avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.member-card__fields {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: var(--font-tech);
+}
+
+.member-card__field {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  border-bottom: 1px dotted var(--muted);
+  padding-bottom: 0.1em;
+}
+
+.member-card__label {
+  flex: none;
+  width: 3.4em;
+  font-size: 0.7em;
+  color: var(--muted);
+}
+
+.member-card__value {
+  min-width: 0;
+  margin: 0;
+  font-size: 0.92em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Barcode: CSS stripes in --text, bottom right. */
+.member-card__barcode {
+  align-self: flex-end;
+  width: 42%;
+  height: 1.5em;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--text) 0 0.14em,
+    transparent 0.14em 0.3em,
+    var(--text) 0.3em 0.36em,
+    transparent 0.36em 0.5em,
+    var(--text) 0.5em 0.71em,
+    transparent 0.71em 0.8em,
+    var(--text) 0.8em 0.86em,
+    transparent 0.86em 1.07em
+  );
+}
+
+/* Print: the card slides out of a slot (js/card.js DiscoCard.print). */
+.card-slot {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding-top: 12px;
+  overflow: hidden;
+}
+
+.card-slot::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(#000, #2b2b2b);
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.12);
+}
+
+.member-card--printing {
+  animation: member-card-print 1s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes member-card-print {
+  from {
+    transform: translateY(-102%);
+  }
+  to {
+    transform: translateY(0);
   }
 }
 

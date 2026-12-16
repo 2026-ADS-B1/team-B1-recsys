@@ -4,8 +4,9 @@
  * Unfinished parts stay behind a flag so they never break the rest. Turn a flag
  * on in DEFAULTS when its PR is ready.
  *
- *   store        "mock" (accounts in this browser) or "api" (Dídac's accounts API).
- *                ?store=api or ?store=mock in the page address switches it, for testing.
+ *   store        "api" (Dídac's accounts API, the default) or "mock" (plan B and
+ *                Node tests: accounts in this browser). ?store=mock or ?store=api in
+ *                the page address switches it.
  *   street3d     3D street on the entry page (PR later).
  *   music        lo-fi music and the header speaker.
  *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
@@ -20,7 +21,7 @@
   const STORES = ["mock", "api"];
 
   const DEFAULTS = Object.freeze({
-    store: "mock",
+    store: "api",
     street3d: false,
     music: false,
     themedRooms: false,

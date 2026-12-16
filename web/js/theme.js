@@ -8,12 +8,15 @@
  * setting (prefers-color-scheme); without one, dark. While nothing is saved the
  * page follows the system when it changes.
  *
- * Room: for now from localStorage "disco.room", or ?room=<id> in the address for
- * testing (not saved). Later (PR04) from the signed-in member's card_style.
- * Unknown or not-ready rooms fall back to Walnut (DiscoRooms.resolveRoom).
+ * Room: the signed-in member's card_style (js/store.js calls setMember with the
+ * member, and again when the card changes or they sign out). A guest gets the
+ * room saved in localStorage "disco.room", or Walnut. ?room=<id> in the address
+ * wins over both, for testing (not saved). Unknown or not-ready rooms fall back
+ * to Walnut (DiscoRooms.resolveRoom).
  *
  * To avoid a colour flash, every page has a tiny inline <script> in <head> that
- * sets the two attributes before the CSS paints, with the same rules. This file
+ * sets the two attributes before the CSS paints, with the same rules (it reads
+ * the member's card_style from Dídac's session "recsys.session"). This file
  * then keeps them up to date.
  *
  * Browser: window.DiscoTheme (needs js/rooms.js first). Fires a "disco:theme"
@@ -70,6 +73,19 @@
     return Rooms.resolveRoom(asked, input);
   }
 
+  /**
+   * The room to show with a member: ?room= wins (testing), then the member's
+   * card_style, then (guests) the saved room. Always a ready room: a member whose
+   * room is not ready yet gets Walnut, not the saved room.
+   */
+  function roomFor(input) {
+    const data = input || {};
+    const fromSearch = roomFromSearch(data.search);
+    if (fromSearch) return Rooms.resolveRoom(fromSearch, data);
+    if (data.member && data.member.card_style) return Rooms.resolveRoom(data.member.card_style, data);
+    return Rooms.resolveRoom(data.saved || null, data);
+  }
+
   const helpers = {
     MODES,
     DEFAULT_MODE,
@@ -80,6 +96,7 @@
     buttonLabel,
     roomFromSearch,
     resolveRoomChoice,
+    roomFor,
   };
 
   if (typeof module !== "undefined" && module.exports) {
@@ -120,6 +137,7 @@
   }
 
   let current = { room: Rooms.DEFAULT_ROOM, mode: DEFAULT_MODE };
+  let member = null; // the signed-in member (setMember), null for a guest
 
   /** Sets data-room and data-mode on <html>. Missing values keep the current ones. */
   function apply(options) {
@@ -136,7 +154,7 @@
   /** The mode and room from the saved choices, the system and the address. */
   function fromSettings() {
     return {
-      room: resolveRoomChoice({ search: root.location.search, saved: read(ROOM_KEY) }),
+      room: roomFor({ search: root.location.search, member, saved: read(ROOM_KEY) }),
       mode: resolveMode({ saved: read(MODE_KEY), systemPrefersDark: systemPrefersDark() }),
     };
   }
@@ -156,6 +174,12 @@
     return current.room;
   }
 
+  /** The signed-in member (or null): their card's room is shown. Called by js/store.js. */
+  function setMember(value) {
+    member = value && value.card_style ? { card_style: value.card_style } : null;
+    return apply({ room: roomFor({ search: root.location.search, member, saved: read(ROOM_KEY) }) });
+  }
+
   // Follow the system while there is no saved choice.
   function onSystemChange() {
     if (validMode(read(MODE_KEY))) return;
@@ -166,7 +190,7 @@
     if (query && query.addEventListener) query.addEventListener("change", onSystemChange);
   });
 
-  root.DiscoTheme = { ...helpers, apply, toggleMode, getMode, getRoom };
+  root.DiscoTheme = { ...helpers, apply, toggleMode, getMode, getRoom, setMember };
 
   apply(fromSettings());
 })(typeof window !== "undefined" ? window : globalThis);

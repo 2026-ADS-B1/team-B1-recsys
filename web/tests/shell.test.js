@@ -67,3 +67,29 @@ test("at most 2 toasts: a new toast removes the oldest when 2 are on screen", ()
   assert.deepEqual(S.toastsToDrop(["a", "b"], 2), ["a"]);
   assert.deepEqual(S.toastsToDrop(["a", "b", "c"], 2), ["a", "b"]);
 });
+
+test("the member menu has Your films, Edit your card, Switch member and Sign out", () => {
+  const config = C.build("");
+  config.pages = { shelf: true, films: true, members: true };
+  assert.deepEqual(
+    S.memberMenuItems(config).map((i) => [i.label, i.hidden]),
+    [
+      ["Your films", false],
+      ["Edit your card", false],
+      ["Switch member", false],
+      ["Sign out", false],
+    ]
+  );
+  assert.equal(S.memberMenuItems(config)[3].action, "signout");
+});
+
+test("member menu links to pages that do not exist yet are hidden, Sign out never is", () => {
+  const hidden = S.memberMenuItems(C.build("")).filter((i) => !i.hidden).map((i) => i.id);
+  assert.deepEqual(hidden, ["signout"]);
+});
+
+test("the member chip shows the display name or the username, and a known avatar", () => {
+  assert.deepEqual(S.chipOf({ display_name: "Carla", username: "carla", avatar: "tulip" }), { name: "Carla", avatar: "tulip" });
+  assert.deepEqual(S.chipOf({ display_name: "", username: "lola_01", avatar: "dragon" }), { name: "lola_01", avatar: "popcorn" });
+  assert.equal(S.chipOf(null), null);
+});

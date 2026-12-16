@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  Dev only: the six demo member cards (web/demo/team_seed.json) in their rooms,
+  dark and light, the three sizes, and the print animation.
+  Not linked from the site. Open http://127.0.0.1:8000/dev/cards.html
+-->
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Videoclub Disco Loco · Member cards (dev)</title>
+    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.5" />
+    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.5" />
+    <link rel="stylesheet" href="../styles/base.css?v=6.10.5" />
+    <link rel="stylesheet" href="../styles/components.css?v=6.10.5" />
+    <link rel="stylesheet" href="cards.css?v=6.10.5" />
+  </head>
+  <body>
+    <main class="cards-dev">
+      <h1>Member cards</h1>
+      <p class="hint">
+        Dev page: the six demo members of <code>web/demo/team_seed.json</code>, each card in its own
+        room. Rooms that are not ready yet (Coquette, Noir, Retro · Maze, Retro · Platformer) show
+        Walnut colours until PR12; the Room field still says the member's room.
+        Taste comes from the API (<code>GET /movies/{id}</code>) when it is running, else
+        <q>still deciding</q>.
+      </p>
+      <p id="cards-status" class="hint" role="status"></p>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="dark-title">
+        <h2 id="dark-title">Dark</h2>
+        <div id="cards-dark" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="light" aria-labelledby="light-title">
+        <h2 id="light-title">Light</h2>
+        <div id="cards-light" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="sizes-title">
+        <h2 id="sizes-title">Sizes: small, normal, big</h2>
+        <div id="cards-sizes" class="cards-dev__sizes"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="print-title">
+        <h2 id="print-title">Print animation</h2>
+        <p class="hint">About 2 seconds; with reduced motion the card appears at once.</p>
+        <p>
+          <label for="print-member">Member</label>
+          <select id="print-member"></select>
+          <button id="print-button" class="button button--primary" type="button">Print the card</button>
+        </p>
+        <div id="cards-print" class="cards-dev__print"></div>
+      </section>
+    </main>
+
+    <script src="../js/rooms.js?v=6.10.5"></script>
+    <script src="../js/member.js?v=6.10.5"></script>
+    <script src="../js/card.js?v=6.10.5"></script>
+    <script src="cards.js?v=6.10.5"></script>
+  </body>
+</html>

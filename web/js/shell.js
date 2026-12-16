@@ -20,14 +20,22 @@
  * The theme button (sun / moon) switches dark and light with DiscoTheme; it is
  * hidden on pages that do not load js/theme.js.
  *
+ * Member chip (js/store.js): a signed-in member sees their mini avatar and name;
+ * the chip opens a small menu: Your films, Edit your card, Switch member, Sign
+ * out. Links to pages that do not exist yet stay hidden (config.pages). A guest
+ * sees Become a member instead (hidden until the counter page exists, PR06). The
+ * chip follows DiscoStore.onChange (sign in / out, card changes).
+ *
  * Temporary (US6.11, Dídac): an empty <div id="session-bar"> at the right of the
  * header, filled by the page with RecsysSession.renderTopbarSession (js/session.js),
- * and a "My profile" link to profile.html. On mobile both are in the menu sheet.
- * The member chip (PR05/PR06) and Your films (PR09) replace them.
+ * and a "My profile" link to profile.html. While the store is loaded the member
+ * chip replaces the session bar (it stays in the page, hidden, so the page
+ * scripts still find it). Your films (PR09) replaces My profile.
  *
- * Works in the browser as window.DiscoShell (needs js/config.js first, and
- * js/rooms.js + js/theme.js for the theme button). The pure
- * helpers (navItems, logoHref, activeFrom, modelLabel) are also exported for the Node tests.
+ * Works in the browser as window.DiscoShell (needs js/config.js first,
+ * js/rooms.js + js/theme.js for the theme button, and js/member.js +
+ * js/store.js for the member chip). The pure helpers (navItems, logoHref,
+ * activeFrom, modelLabel, memberMenuItems, chipOf) are also exported for the Node tests.
  */
 (function (root) {
   "use strict";
@@ -36,6 +44,9 @@
   const TOAST_MAX = 2;
   const GITHUB_URL = "https://github.com/2026-ADS-B1/team-B1-recsys";
   const NAV_IDS = ["shelf", "catalogue", "films"];
+
+  const Member =
+    typeof module !== "undefined" && module.exports ? require("./member.js") : root.DiscoMember;
 
   /** The active header link from the data-active value of the placeholder (null if none or unknown). */
   function activeFrom(value) {
@@ -54,6 +65,29 @@
       { id: "catalogue", label: "Catalogue", href: "catalogue.html", hidden: false },
       { id: "films", label: "Your films", href: "films.html", hidden: !pages.films },
     ].map((item) => ({ ...item, active: item.id === active }));
+  }
+
+  /**
+   * Items of the member menu, in order. Links to pages that do not exist yet are
+   * hidden (config.pages); Sign out is a button (action "signout").
+   */
+  function memberMenuItems(config) {
+    const pages = (config && config.pages) || {};
+    return [
+      { id: "films", label: "Your films", href: "films.html", hidden: !pages.films },
+      { id: "card", label: "Edit your card", href: "films.html#card", hidden: !pages.films },
+      { id: "switch", label: "Switch member", href: "members.html", hidden: !pages.members },
+      { id: "signout", label: "Sign out", action: "signout", hidden: false },
+    ];
+  }
+
+  /** What the chip shows: { name, avatar } of a member, or null for a guest. */
+  function chipOf(member) {
+    if (!member) return null;
+    return {
+      name: Member.displayNameOf(member) || "Member",
+      avatar: Member.cleanAvatar(member.avatar),
+    };
   }
 
   /** Where the logo goes: the shelf when it exists, the current home page until then. */
@@ -140,9 +174,16 @@
 
     const tools = el("div", "site-header__tools");
 
-    // Session status and Log out (js/session.js fills it on each page).
+    // Session status and Log out (js/session.js fills it on each page). Hidden
+    // while the store is loaded: the member chip replaces it.
     const session = el("div", "site-header__session");
     session.id = "session-bar";
+    session.hidden = Boolean(root.DiscoStore);
+
+    // Member chip (filled by renderChip, also after every change of the member).
+    const chip = el("div", "member-chip");
+    chip.id = "member-chip";
+    chip.hidden = true;
 
     // Theme button (DiscoTheme). Hidden when the page does not load js/theme.js.
     const theme = el("button", "icon-button");
@@ -161,7 +202,7 @@
     join.id = "become-member";
     join.hidden = !(config && config.pages && config.pages.members);
 
-    tools.append(session, theme, join);
+    tools.append(session, chip, theme, join);
 
     // Mobile (< 640 px): the links and tools move into a bottom sheet.
     const menu = el("button", "icon-button site-header__menu");
@@ -176,6 +217,122 @@
 
     inner.append(logo, nav, tools, menu);
     header.appendChild(inner);
+    renderChip(config, currentMember());
+  }
+
+  // ---------- member chip ----------
+
+  let chipConfig = {};
+  let closeOpenMenu = null;
+
+  function currentMember() {
+    return root.DiscoStore ? root.DiscoStore.current() : null;
+  }
+
+  function avatarImg(avatar) {
+    const img = el("img", "member-chip__avatar");
+    img.src = `img/avatars/${avatar}.svg`;
+    img.alt = "";
+    img.width = 30;
+    img.height = 30;
+    return img;
+  }
+
+  async function signOut() {
+    try {
+      if (root.DiscoStore) await root.DiscoStore.signOut();
+    } finally {
+      // The page shows the guest view again.
+      root.location.reload();
+    }
+  }
+
+  // The menu items as links / buttons (header menu and mobile sheet).
+  function menuNodes(config) {
+    return memberMenuItems(config)
+      .filter((item) => !item.hidden)
+      .map((item) => {
+        let node;
+        if (item.action === "signout") {
+          node = el("button", "member-menu__item", item.label);
+          node.type = "button";
+          node.addEventListener("click", signOut);
+        } else {
+          node = el("a", "member-menu__item", item.label);
+          node.href = item.href;
+        }
+        node.dataset.memberItem = item.id;
+        return node;
+      });
+  }
+
+  /** Shows the chip of the member (or Become a member for a guest). */
+  function renderChip(config, member) {
+    chipConfig = config || chipConfig;
+    const box = document.getElementById("member-chip");
+    const join = document.getElementById("become-member");
+    if (closeOpenMenu) closeOpenMenu(false);
+    const chip = chipOf(member);
+    if (join) join.hidden = Boolean(chip) || !(chipConfig.pages && chipConfig.pages.members);
+    if (!box) return;
+    box.textContent = "";
+    box.hidden = !chip;
+    if (!chip) return;
+
+    const button = el("button", "member-chip__button");
+    button.type = "button";
+    button.id = "member-chip-button";
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-controls", "member-menu");
+    button.append(avatarImg(chip.avatar), el("span", "member-chip__name", chip.name));
+
+    const list = el("ul", "member-menu");
+    list.id = "member-menu";
+    list.hidden = true;
+    menuNodes(chipConfig).forEach((node) => {
+      const li = el("li");
+      li.appendChild(node);
+      list.appendChild(li);
+    });
+
+    function onOutside(event) {
+      if (!box.contains(event.target)) close(false);
+    }
+    function onKey(event) {
+      if (event.key === "Escape") close(true);
+    }
+    function close(focusButton) {
+      list.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", onOutside);
+      document.removeEventListener("keydown", onKey);
+      closeOpenMenu = null;
+      if (focusButton) button.focus();
+    }
+    function open() {
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      document.addEventListener("click", onOutside);
+      document.addEventListener("keydown", onKey);
+      closeOpenMenu = close;
+      const first = list.querySelector(".member-menu__item");
+      if (first) first.focus();
+    }
+    button.addEventListener("click", () => (list.hidden ? open() : close(false)));
+
+    box.append(button, list);
+  }
+
+  // The member area of the mobile sheet: who is signed in and the same menu items.
+  function fillSheetMember(box, config) {
+    const chip = chipOf(currentMember());
+    box.textContent = "";
+    box.hidden = !chip;
+    if (!chip) return;
+    const who = el("p", "sheet-member__who");
+    who.append(avatarImg(chip.avatar), el("span", "", chip.name));
+    box.appendChild(who);
+    menuNodes(config).forEach((node) => box.appendChild(node));
   }
 
   // Content of the mobile menu sheet: links, theme button, member area.
@@ -204,9 +361,9 @@
     nav.appendChild(profile);
     box.appendChild(nav);
 
-    // Session status and Log out (temporary, js/session.js). Log out reloads the
-    // page so that the page shows the guest view again.
-    if (root.RecsysSession) {
+    // Session status and Log out (temporary, js/session.js), only without the
+    // store. Log out reloads the page so that the page shows the guest view again.
+    if (root.RecsysSession && !root.DiscoStore) {
       const session = el("div", "site-header__session sheet-menu__session");
       root.RecsysSession.renderTopbarSession(session, {
         apiBase: apiBase(),
@@ -224,13 +381,13 @@
       box.appendChild(theme);
     }
 
-    // Member area: the member chip and its menu come in PR05/PR06 (empty until then).
-    const member = el("div", "sheet-menu__member");
+    // Member area: who is signed in and the member menu (empty for a guest).
+    const member = el("div", "sheet-menu__member sheet-member");
     member.id = "sheet-member";
-    member.hidden = true;
+    fillSheetMember(member, config);
     box.appendChild(member);
 
-    if (config && config.pages && config.pages.members) {
+    if (config && config.pages && config.pages.members && member.hidden) {
       const join = el("a", "button button--primary sheet-menu__join", "Become a member");
       join.href = "members.html";
       box.appendChild(join);
@@ -311,8 +468,17 @@
     if (header) buildHeader(header, config, active);
     if (footer) buildFooter(footer);
     listenToTheme();
+    listenToStore();
 
     ensureToastRegion();
+  }
+
+  // The chip follows the member: sign in / out, card changes (also in another tab).
+  let storeListening = false;
+  function listenToStore() {
+    if (storeListening || !root.DiscoStore) return;
+    storeListening = true;
+    root.DiscoStore.onChange((member) => renderChip(null, member));
   }
 
   // One live region for all toasts, present from the start so screen readers announce them.
@@ -352,6 +518,8 @@
     activeFrom,
     modelLabel,
     toastsToDrop,
+    memberMenuItems,
+    chipOf,
   };
 
   if (typeof module !== "undefined" && module.exports) {

@@ -1,7 +1,7 @@
 """Recommendation service (US6.1). Start it with:  uvicorn api.main:app --reload
 
 It also serves the JavaScript web app (folder web/) at http://127.0.0.1:8000/
-and its movie catalogue at GET /movies (task #142).
+and its movie catalogue at GET /movies and GET /movies/{movie_id} (tasks #142, #198).
 """
 
 from contextlib import asynccontextmanager
@@ -203,6 +203,23 @@ def create_app(
                 status_code=422,
                 detail=f"Genre '{error.args[0]}' doesn't exist. Valid genres: {', '.join(svc.genres)}.",
             )
+
+    @app.get(
+        "/movies/{movie_id}",
+        responses={404: {"description": "The movie is not in the catalogue"}},
+    )
+    def movie_details(request: Request, movie_id: int) -> dict:
+        """Return one movie's details and the signed-in user's saved rating, if any (#198)."""
+        svc: RecommenderService = request.app.state.service
+        try:
+            movie = svc.get_movie(movie_id)
+        except MovieNotFoundError:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+        profile = saved_profile(request)
+        movie["my_rating"] = dict(profile.ratings).get(movie_id) if profile else None
+        return movie
 
     @app.get(
         "/movies/{movie_id}/similar",

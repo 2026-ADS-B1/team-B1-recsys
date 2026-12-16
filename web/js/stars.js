@@ -9,10 +9,12 @@
  *              markRated() called after a rating is saved or removed (the shelf
  *                          restocks when the overlay closes)
  *              onChange(value)  the new rating (or null) after it is saved
+ *              seenButton   true adds "I've seen it" (members only). It saves nothing:
+ *                           it focuses the stars and asks for a rating
  *
  * Member: a half-star slider from 0.5 to 5 (role="slider"). Hover shows the value
  * under the pointer, a click saves it. Keys: ← → ↑ ↓ change it, Home / End, Enter
- * saves. "Remove" deletes the rating. Saving goes through DiscoStore.rate / unrate
+ * saves. "Remove", Delete or Backspace delete the rating. Saving goes through DiscoStore.rate / unrate
  * (PUT / DELETE /me/ratings/{id}); the toast says "Rated ★4 — it leaves your shelf".
  *
  * Browser only: window.DiscoStars (needs js/case-logic.js; js/store.js and
@@ -78,6 +80,16 @@
     note.setAttribute("aria-live", "polite");
 
     row.append(control, value, remove);
+    let seen = null;
+    if (options.seenButton) {
+      seen = el("button", "button button--ghost button--sm stars__seen");
+      seen.type = "button";
+      seen.addEventListener("click", () => {
+        control.focus({ preventScroll: true });
+        note.textContent = current === null ? C.SEEN_HINT : "";
+      });
+      row.appendChild(seen);
+    }
     box.append(label, row, note);
     slot.appendChild(box);
 
@@ -88,8 +100,9 @@
         "aria-valuetext",
         Number.isFinite(pending) ? `${C.starText(pending)}${pending === current ? "" : ", press Enter to save"}` : "Not rated"
       );
-      value.textContent = Number.isFinite(shown) ? `★ ${shown}` : "Not rated";
+      value.textContent = C.valueText(shown);
       remove.hidden = current === null;
+      if (seen) seen.textContent = C.seenText(current);
     }
 
     async function save(next) {
@@ -139,8 +152,12 @@
         return;
       }
       const next = C.stepRating(pending, event.key);
-      if (next === undefined) return;
+      if (next === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
+      if (next === null && current !== null) {
+        save(null); // the same as Remove
+        return;
+      }
       pending = next;
       draw(pending);
     });

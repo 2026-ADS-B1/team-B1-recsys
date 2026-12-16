@@ -28,10 +28,10 @@
         document.documentElement.setAttribute("data-mode", mode);
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.13" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.13" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.13" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.13" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.14" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.14" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.14" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.14" />
   </head>
   <body>
     <header id="site-header" class="site-header"></header>
@@ -56,9 +56,8 @@
             <h2 id="genres-heading" class="filters__title">Favourite genres</h2>
             <button id="save-genres" class="button button--secondary button--sm" type="button">Save genres</button>
           </div>
-          <p class="hint">Choose the genres you like most.</p>
-          <div id="profile-genres" class="genre-chips" role="group" aria-label="Favourite genres"></div>
-          <p id="genres-status" class="hint" hidden></p>
+          <p class="hint">Choose 1 to 5 genres you like most.</p>
+          <div id="profile-genres"></div>
         </section>
 
         <section class="panel profile-section" aria-labelledby="ratings-heading">
@@ -81,18 +80,19 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.13"></script>
-    <script src="js/rooms.js?v=6.10.13"></script>
-    <script src="js/theme.js?v=6.10.13"></script>
-    <script src="js/sheet.js?v=6.10.13"></script>
-    <script src="js/session.js?v=6.10.13"></script>
-    <script src="js/member.js?v=6.10.13"></script>
-    <script src="js/store.js?v=6.10.13"></script>
-    <script src="js/shell.js?v=6.10.13"></script>
-    <script src="js/logic.js?v=6.10.13"></script>
-    <script src="js/poster.js?v=6.10.13"></script>
-    <script src="js/profile.js?v=6.10.13"></script>
-    <script src="profile.js?v=6.10.13"></script>
+    <script src="js/config.js?v=6.10.14"></script>
+    <script src="js/rooms.js?v=6.10.14"></script>
+    <script src="js/theme.js?v=6.10.14"></script>
+    <script src="js/sheet.js?v=6.10.14"></script>
+    <script src="js/session.js?v=6.10.14"></script>
+    <script src="js/member.js?v=6.10.14"></script>
+    <script src="js/store.js?v=6.10.14"></script>
+    <script src="js/shell.js?v=6.10.14"></script>
+    <script src="js/logic.js?v=6.10.14"></script>
+    <script src="js/poster.js?v=6.10.14"></script>
+    <script src="js/profile.js?v=6.10.14"></script>
+    <script src="js/genres-picker.js?v=6.10.14"></script>
+    <script src="profile.js?v=6.10.14"></script>
     <script>
       // Session status in the header (temporary, js/session.js); log out goes back to the start page.
       window.RecsysSession.renderTopbarSession(document.getElementById("session-bar"), {

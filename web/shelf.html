@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Videoclub Disco Loco · Your shelf</title>
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.7" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.7" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.7" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.7" />
+  </head>
+  <body class="has-surprise">
+    <header id="site-header" class="site-header" data-active="shelf"></header>
+
+    <main class="container page shelf-page">
+      <section class="shelf-hero">
+        <h1 id="shelf-subtitle" class="shelf-hero__title">Your shelf</h1>
+        <div class="shelf-tools">
+          <button
+            id="filters-button"
+            class="button button--secondary shelf-tools__filters"
+            type="button"
+            aria-expanded="false"
+            aria-controls="shelf-filters"
+          >
+            Filters
+          </button>
+          <span id="filter-chip" class="filter-chip" hidden>
+            <span id="filter-chip-text"></span>
+            <button id="filter-chip-clear" class="filter-chip__clear" type="button" aria-label="Clear the filter">×</button>
+          </span>
+        </div>
+
+        <div id="shelf-filters" class="panel shelf-filters" hidden>
+          <div class="shelf-filters__moods">
+            <h2 class="shelf-filters__title" id="moods-title">Mood</h2>
+            <div id="mood-pills" class="genre-chips" role="group" aria-labelledby="moods-title"></div>
+          </div>
+          <div class="field shelf-filters__genre">
+            <label for="genre-select">Genre</label>
+            <select id="genre-select">
+              <option value="">All genres</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <p id="stamps-banner" class="stamps-banner" hidden></p>
+      <p id="guest-sign" class="postit shelf-sign" hidden></p>
+
+      <div id="shelf-state" role="status" hidden></div>
+      <div id="shelves" class="shelves"></div>
+    </main>
+
+    <!-- Placeholder for the DVD overlay (PR07 replaces it). -->
+    <dialog id="movie-dialog" class="movie-dialog" aria-labelledby="movie-dialog-title">
+      <div class="movie-dialog__body">
+        <div id="movie-dialog-poster" class="movie-dialog__poster"></div>
+        <div class="movie-dialog__text">
+          <h2 id="movie-dialog-title" class="movie-dialog__title"></h2>
+          <p id="movie-dialog-year" class="movie-dialog__year"></p>
+          <ul id="movie-dialog-genres" class="movie-dialog__genres" aria-label="Genres"></ul>
+          <p id="movie-dialog-because" class="postit movie-dialog__because" hidden></p>
+        </div>
+      </div>
+      <form method="dialog" class="movie-dialog__actions">
+        <button class="button button--primary" type="submit">Close</button>
+      </form>
+    </dialog>
+
+    <button id="surprise-button" class="surprise" type="button" hidden>Surprise me</button>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script src="js/config.js?v=6.10.7"></script>
+    <script src="js/rooms.js?v=6.10.7"></script>
+    <script src="js/theme.js?v=6.10.7"></script>
+    <script src="js/sheet.js?v=6.10.7"></script>
+    <script src="js/session.js?v=6.10.7"></script>
+    <script src="js/member.js?v=6.10.7"></script>
+    <script src="js/store.js?v=6.10.7"></script>
+    <script src="js/shell.js?v=6.10.7"></script>
+    <script src="js/states.js?v=6.10.7"></script>
+    <script src="js/logic.js?v=6.10.7"></script>
+    <script src="js/poster.js?v=6.10.7"></script>
+    <script src="js/shelf-logic.js?v=6.10.7"></script>
+    <script src="js/box.js?v=6.10.7"></script>
+    <script src="js/surprise.js?v=6.10.7"></script>
+    <script src="shelf.js?v=6.10.7"></script>
+  </body>
+</html>

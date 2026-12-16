@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  Dev only: every ready room × mode side by side, to check colours and contrast.
+  Not linked from the site. Open http://127.0.0.1:8000/dev/rooms.html
+-->
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Videoclub Disco Loco · Room preview (dev)</title>
+    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.7" />
+    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.7" />
+    <link rel="stylesheet" href="../styles/base.css?v=6.10.7" />
+    <link rel="stylesheet" href="../styles/components.css?v=6.10.7" />
+    <link rel="stylesheet" href="rooms.css?v=6.10.7" />
+  </head>
+  <body>
+    <main class="preview">
+      <h1>Room preview</h1>
+      <p class="hint">
+        Dev page: every ready room in dark and light. The table under each room gives the
+        contrast of <code>--text</code> and <code>--muted</code> on <code>--bg</code> and
+        <code>--surface</code> (AA needs 4.5:1).
+      </p>
+      <div id="preview-grid" class="preview__grid"></div>
+    </main>
+
+    <template id="room-tile">
+      <section class="tile">
+        <h2 class="tile__name"></h2>
+        <div class="site-header tile__header">
+          <div class="site-header__inner">
+            <span class="site-logo">Videoclub Disco Loco</span>
+            <nav class="site-nav" aria-label="Sample">
+              <a class="site-nav__link" href="#">Your shelf</a>
+              <a class="site-nav__link site-nav__link--active" href="#">Catalogue</a>
+            </nav>
+            <button class="icon-button" type="button" aria-label="Sample icon button">◐</button>
+          </div>
+        </div>
+        <div class="tile__body">
+          <div class="panel">
+            <h3>Staff picks</h3>
+            <p>Body text on the surface. <a href="#">A link</a>.</p>
+            <p class="hint">Muted text on the surface.</p>
+            <p class="tech">Runtime 112 min · Shelf 1 of 211</p>
+            <p class="tile__accent">Accent text</p>
+            <button class="button button--primary" type="button">Primary</button>
+            <button class="button button--secondary" type="button">Secondary</button>
+          </div>
+          <p>Body text on the page.</p>
+          <p class="hint">Muted text on the page.</p>
+          <div class="tile__row">
+            <p class="postit">Ask Carla about this one!</p>
+            <span class="sticker">TOP</span>
+          </div>
+          <div class="tile__shelf" aria-hidden="true"></div>
+          <table class="tile__contrast">
+            <thead>
+              <tr><th></th><th>on --bg</th><th>on --surface</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </template>
+
+    <script src="../js/rooms.js?v=6.10.7"></script>
+    <script src="rooms.js?v=6.10.7"></script>
+  </body>
+</html>

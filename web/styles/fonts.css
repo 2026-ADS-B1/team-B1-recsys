@@ -1,0 +1,37 @@
+/*
+ * Self-hosted fonts (web/fonts/, see web/fonts/README.md). Latin, weight 400.
+ * Nothing is loaded from other domains. The browser only downloads a font
+ * when some text on the page uses it.
+ */
+
+@font-face {
+  font-family: "Shrikhand";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/shrikhand-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Serif Display";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/dm-serif-display-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Covered By Your Grace";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/covered-by-your-grace-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Special Elite";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/special-elite-latin-400-normal.woff2") format("woff2");
+}

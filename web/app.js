@@ -7,11 +7,15 @@
  *   POST /auth/demo|login|signup -> start a session (Bearer token in localStorage)
  *   POST /auth/logout            -> end the session
  *   POST /recommend              -> recommended movies (uses Bearer token when signed in)
+ * The page logic (payload, cards, messages) is in js/logic.js; the session in js/session.js.
+ * Loading, empty and "shop closed" states come from js/states.js (DiscoStates);
+ * the 404 (unknown user) and 422 (bad choice) messages stay in #message.
  */
 (function () {
   "use strict";
 
   const L = window.RecsysLogic;
+  const States = window.DiscoStates;
   const S = window.RecsysSession;
 
   const API_BASE = (new URLSearchParams(window.location.search).get("api") || "").replace(/\/$/, "");
@@ -46,6 +50,7 @@
     mood: document.getElementById("mood"),
     submit: document.getElementById("submit"),
     message: document.getElementById("message"),
+    state: document.getElementById("page-state"),
     results: document.getElementById("results"),
     summary: document.getElementById("summary"),
     model: document.getElementById("model"),
@@ -68,15 +73,16 @@
     });
   }
 
+  // null when the API cannot be reached, so the page can show the closed-shop state.
   async function loadList(path, key) {
     try {
       const response = await fetchWithTimeout(`${API_BASE}${path}`, {});
-      if (!response.ok) return [];
+      if (!response.ok) return null;
       const data = await response.json();
       const list = data[key];
       return Array.isArray(list) ? list : Object.keys(list || {});
     } catch (error) {
-      return [];
+      return null;
     }
   }
 
@@ -148,11 +154,26 @@
   function setLoading(loading) {
     els.submit.disabled = loading;
     els.submit.textContent = loading ? "Finding movies…" : "Get recommendations";
+    if (loading) {
+      els.results.hidden = true;
+      States.loading(els.state);
+    } else if (els.state.querySelector(".state--loading")) {
+      States.clear(els.state);
+    }
+  }
+
+  // The API could not be reached: closed-shop state, Try again repeats the last action.
+  function showClosed(retry) {
+    els.results.hidden = true;
+    clearMessage();
+    States.error(els.state, { onRetry: retry });
   }
 
   // ---------- session & entry modes ----------
 
   function syncSessionUI() {
+    // The header member chip follows the session saved by this page.
+    if (window.DiscoStore) window.DiscoStore.refresh();
     const session = S.getSession();
     S.renderTopbarSession(els.sessionBar, {
       apiBase: API_BASE,
@@ -343,6 +364,7 @@
   async function onSubmit(event) {
     event.preventDefault();
     clearMessage();
+    States.clear(els.state);
     const choices = currentChoices();
     const session = S.getSession();
 
@@ -367,31 +389,44 @@
       if (!response.ok) {
         const detail = await readErrorDetail(response);
         const error = L.errorForStatus(response.status, detail, choices.userId);
+        setLoading(false);
         els.results.hidden = true;
         showMessage("error", error.message);
         return;
       }
 
       const data = await response.json();
+      window.DiscoShell.setModel(data);
       const cards = L.toCards(data);
       els.summary.textContent = L.summaryText(choices);
       els.model.textContent = L.modelText(data);
       els.model.hidden = !els.model.textContent;
+      setLoading(false);
       if (cards.length === 0) {
         els.results.hidden = true;
-        showMessage("info", "No recommendations found for your choices. Try another genre or mood.");
+        States.empty(els.state, States.messageFor("empty", "shelf"));
         return;
       }
       renderCards(cards);
       els.results.hidden = false;
     } catch (error) {
-      els.results.hidden = true;
-      const problem = L.errorForNetwork(error && error.name === "AbortError");
-      showMessage("error", problem.message);
+      setLoading(false);
+      showClosed(retrySubmit);
     } finally {
       setLoading(false);
     }
   }
+
+  // Try again after a failed request: fill the selectors first if they are still empty.
+  async function retrySubmit() {
+    if (els.genre.options.length === 0 && els.mood.options.length === 0) {
+      const ok = await loadLists();
+      if (!ok) return;
+    }
+    els.form.requestSubmit();
+  }
+
+  // ---------- start ----------
 
   async function init() {
     els.entryRadios.forEach((radio) => radio.addEventListener("change", updateEntryPanels));
@@ -404,18 +439,26 @@
     syncSessionUI();
     updateEntryPanels();
     updateFilterFields();
+    await loadLists();
+  }
 
+  // Genres, moods and demo users. If the API is closed, Try again asks again.
+  async function loadLists() {
+    States.loading(els.state);
     const [genres, moods, demoUsers] = await Promise.all([
       loadList("/genres", "genres"),
       loadList("/moods", "moods"),
       loadList("/auth/demo-users", "demo_users"),
     ]);
-    fillSelect(els.genre, genres.slice().sort());
-    fillSelect(els.mood, moods.slice().sort());
     renderDemoUsers(demoUsers);
-    if (genres.length === 0 && moods.length === 0) {
-      showMessage("error", L.errorForNetwork(false).message);
+    if (genres === null && moods === null) {
+      showClosed(loadLists);
+      return false;
     }
+    States.clear(els.state);
+    fillSelect(els.genre, (genres || []).slice().sort());
+    fillSelect(els.mood, (moods || []).slice().sort());
+    return true;
   }
 
   init();

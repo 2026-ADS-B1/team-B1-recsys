@@ -10,6 +10,7 @@
  *   street3d     3D street on the entry page (PR13; index.html has the empty
  *                <div id="street3d" hidden> for it).
  *   music        lo-fi music and the header speaker.
+ *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
  *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
  *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06, on),
  *                films (PR09, on), onboarding (PR11).
@@ -27,6 +28,7 @@
     street3d: false,
     music: false,
     themedRooms: false,
+    catalogueShelfView: false,
     pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: false }),
   });
 

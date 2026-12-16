@@ -327,19 +327,24 @@
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
 
+/* A small paper label, like the "Seen" one, in the room's sticker colour.
+   --s is its size; the text follows it. */
 .sticker {
+  --s: 46px;
   display: inline-grid;
   place-items: center;
   align-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
+  width: var(--s);
+  height: var(--s);
   background: var(--sticker);
   color: var(--sticker-text);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   font-family: var(--font-tech);
-  font-size: 0.8rem;
-  line-height: 1;
-  transform: rotate(12deg);
+  font-size: calc(var(--s) * 0.36);
+  line-height: 1.05;
+  transform: rotate(8deg);
 }
 
 /* ---------- toast (DiscoShell.toast) ---------- */
@@ -1035,30 +1040,6 @@ html.sheet-open {
   }
 }
 
-/* ---------- catalogue: filters ---------- */
-
-.filters {
-  margin-bottom: 20px;
-}
-
-.filters__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.filters__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.filters__title {
-  margin: 0;
-  font-size: 1.3rem;
-}
-
 .search input {
   width: 100%;
 }
@@ -1101,42 +1082,12 @@ html.sheet-open {
   gap: 10px;
 }
 
-.movie {
-  display: grid;
-  grid-template-columns: 56px 1fr auto;
-  gap: 6px 16px;
-  align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px 18px;
-}
-
-.movie:hover {
-  border-color: var(--accent);
-}
-
-.movie__title {
-  margin: 0;
-  font-size: 1.2rem;
-}
-
 .movie__year {
   color: var(--muted);
   font-family: var(--font-tech);
 }
 
-.movie .poster--thumb {
-  grid-row: span 3;
-  align-self: start;
-}
-
-.movie .card__genres {
-  grid-column: 2 / -1;
-}
-
 .movie__rating {
-  grid-column: 2 / -1;
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -1567,21 +1518,29 @@ html.sheet-open {
   font-size: 0.8rem;
 }
 
+/* Never proportional to the case: 30 to 34px on a box, 44 to 52px on the case in
+   the hand. js/dvd.js scales it during the flight so it does not jump. */
 .dvd__sticker {
+  --s: clamp(30px, 24cqw, 34px); /* cqw: the width of the .dvd box */
   position: absolute;
-  top: calc(8px * var(--u));
-  right: calc(8px * var(--u));
-  transform-origin: top right;
-  scale: var(--u);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  top: 6px;
+  right: 6px;
 }
 
-.sticker__mean {
-  font-size: 0.85rem;
+.dvd-obj__front .dvd__sticker {
+  --s: clamp(44px, 4vw, 52px);
+  top: 10px;
+  right: 10px;
+  transform-origin: top right;
+}
+
+/* A generated cover writes its title at the top: keep it clear of the sticker. */
+.dvd__front:has(.dvd__sticker) .poster--cover .poster__title {
+  padding-right: 28px;
 }
 
 .sticker__top {
-  font-size: 0.6rem;
+  font-size: 0.75em;
 }
 
 /* Surprise me: the box the roulette light is on. */
@@ -1634,6 +1593,242 @@ html.sheet-open {
 
 .surprise:hover {
   filter: brightness(1.08);
+}
+
+/* ---------- catalogue: the aisles (catalogue.html, 01_DESIGN.md §10) ---------- */
+/* The sign that hangs over the aisle. */
+.aisle-sign {
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0 18px;
+  padding: 8px 22px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-small);
+  box-shadow: var(--shadow);
+  font-size: clamp(1.6rem, 4vw, 2.3rem);
+}
+
+/* One thin bar: search, director, decade, genre, sort, view. */
+.aisle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.aisle-bar .field {
+  gap: 4px;
+}
+
+.aisle-bar .field input,
+.aisle-bar .field select,
+.genre-drop__button {
+  min-height: 40px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.aisle-bar__search {
+  flex: 1 1 180px;
+}
+
+.aisle-bar__view {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.aisle-bar__view .genre-chip {
+  min-height: 40px;
+}
+
+.aisle-bar__view [aria-disabled="true"] {
+  cursor: not-allowed;
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.aisle-filters-button {
+  display: none;
+}
+
+.genre-drop {
+  position: relative;
+}
+
+.genre-drop__button {
+  padding-left: 14px;
+  padding-right: 14px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  font: inherit;
+  cursor: pointer;
+}
+
+.genre-drop__button::after {
+  content: " ▾";
+}
+
+.genre-drop__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.genre-drop__panel[hidden] {
+  display: none;
+}
+
+.genre-drop__panel p {
+  margin: 0;
+}
+
+.genre-drop__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+  width: 100%;
+}
+
+.genre-drop__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  cursor: pointer;
+}
+
+.genre-drop__option input {
+  accent-color: var(--button-bg);
+  width: 18px;
+  height: 18px;
+}
+
+/* The grid of covers: 5 columns, 4 and 3 on a tablet, 2 on a phone. */
+.aisle-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px 22px;
+}
+
+.catalogue-tile {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+/* The title is under the box, so the box has no title label. */
+.catalogue-tile .dvd .dvd__label {
+  opacity: 0;
+}
+
+.catalogue-tile__info {
+  display: grid;
+  gap: 2px;
+}
+
+.catalogue-tile__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 1.05rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.catalogue-tile .movie__rating {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+@media (max-width: 1023.98px) {
+  .aisle-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767.98px) {
+  .aisle-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639.98px) {
+  .aisle-filters-button {
+    display: inline-block;
+    margin: 0;
+  }
+
+  /* The bar is only seen inside the sheet. */
+  #filters-home .aisle-bar {
+    display: none;
+  }
+
+  .sheet .aisle-bar {
+    flex-direction: column;
+    align-items: stretch;
+    border: 0;
+  }
+
+  .sheet .aisle-bar__search {
+    flex: none;
+  }
+
+  .sheet .genre-drop__button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .sheet .genre-drop__panel {
+    position: static;
+    width: auto;
+    max-height: none;
+    margin-top: 6px;
+  }
+
+  .genre-drop__option,
+  .aisle-bar__view .genre-chip {
+    min-height: 44px;
+  }
+
+  .aisle-bar__view {
+    margin-left: 0;
+  }
+
+  .aisle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 14px;
+  }
+
+  .catalogue-tile .dvd__label {
+    display: none;
+  }
 }
 
 /* ---------- your films (films.html, 01_DESIGN.md §12) ---------- */
@@ -1788,8 +1983,8 @@ html.sheet-open {
 /* Bottom right: the generated cover writes its title at the top. */
 .dvd__front .my-sticker {
   position: absolute;
-  right: calc(8px * var(--u));
-  bottom: calc(8px * var(--u));
+  right: 6px;
+  bottom: 6px;
 }
 
 /* The title label leaves room for the sticker under it. */
@@ -3440,17 +3635,6 @@ html.dvd-open {
   .card__rank {
     top: 14px;
     right: 14px;
-  }
-
-  /* Catalogue rows stay one per line (they are wide), with the rating under the title. */
-  .movie {
-    grid-template-columns: 56px minmax(0, 1fr);
-    padding: 10px 12px;
-  }
-
-  .movie__title {
-    font-size: 1.05rem;
-    overflow-wrap: anywhere;
   }
 
   /* Profile rows (temporary): the rating controls go under the title. */

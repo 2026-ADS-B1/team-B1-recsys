@@ -146,11 +146,7 @@
 
   // ---------- the films ----------
 
-  function ratingSticker(film) {
-    const sticker = el("span", "my-sticker", `${film.my_rating}★`);
-    sticker.setAttribute("aria-hidden", "true");
-    return sticker;
-  }
+  const ratingSticker = (film) => window.DiscoBox.ratingSticker(`${film.my_rating}★`);
 
   function shelfItem(film, index) {
     const box = window.DiscoBox.render(film);

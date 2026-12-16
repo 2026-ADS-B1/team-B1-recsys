@@ -460,6 +460,11 @@
   .member-card--printing {
     animation: none !important;
   }
+
+  .dvd__case,
+  .dvd__label {
+    transition: none !important;
+  }
 }
 
 /* ---------- member chip and menu in the header (js/shell.js) ---------- */
@@ -1367,9 +1372,430 @@ html.sheet-open {
   color: var(--button-text);
 }
 
+/* ---------- your shelf (shelf.html, 01_DESIGN.md §8) ---------- */
+
+.shelf-hero {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 20px;
+}
+
+.shelf-hero__title {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  margin: 0;
+}
+
+.shelf-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Active filter: "Mood: relaxed ×". */
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.filter-chip[hidden] {
+  display: none;
+}
+
+.filter-chip__clear {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.filter-chip__clear:hover {
+  background: var(--accent-soft);
+}
+
+.shelf-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  align-items: start;
+}
+
+.shelf-filters[hidden] {
+  display: none;
+}
+
+.shelf-filters__title {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.mood-pill {
+  text-transform: capitalize;
+}
+
+/* Stamps banner (members with fewer than 10 ratings). */
+.stamps-banner {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-small);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: var(--font-tech);
+}
+
+.stamps-banner a {
+  color: var(--accent-text);
+}
+
+/* Guest sign: a post-it on the shelf. */
+.shelf-sign {
+  margin: 0 0 22px;
+}
+
+.shelf-sign a {
+  color: inherit;
+}
+
+.shelves {
+  display: grid;
+  gap: 36px;
+}
+
+.shelf__title {
+  font-size: 1.5rem;
+  margin: 0 0 14px;
+}
+
+/* The boxes stand in rows; every slot has a piece of plank under it, and the
+   pieces join into one wooden shelf per row (room colours from tokens.css). */
+.shelf__row {
+  --shelf-gap: 26px;
+  list-style: none;
+  margin: 0;
+  padding: 0 calc(var(--shelf-gap) / 2);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  column-gap: var(--shelf-gap);
+  row-gap: 30px;
+}
+
+.shelf__slot {
+  position: relative;
+  padding: 0 4px 18px;
+}
+
+.shelf__slot::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--shelf-gap) / -2);
+  right: calc(var(--shelf-gap) / -2);
+  bottom: 0;
+  height: 14px;
+  background: linear-gradient(to bottom, var(--shelf-top) 0 5px, var(--shelf-front) 5px 11px, var(--shelf-edge) 11px);
+  /* Shadow only below (negative spread), so the pieces join without dark seams. */
+  box-shadow: 0 10px 8px -8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* ---------- DVD box (js/box.js) ---------- */
+
+.dvd {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  perspective: 900px;
+}
+
+.dvd:focus-visible {
+  outline-offset: 6px;
+}
+
+.dvd__case {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+  transform: rotateY(-14deg);
+  transform-origin: center bottom;
+  transition: transform 0.2s ease;
+}
+
+.dvd:hover .dvd__case,
+.dvd:focus-visible .dvd__case {
+  transform: translateY(-6px) rotateY(-6deg);
+}
+
+.dvd__front {
+  position: relative;
+  display: block;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.dvd__front .poster {
+  border-radius: 3px;
+}
+
+/* The spine: a strip on the right edge, turned 90° back into the shelf. */
+.dvd__spine {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 14px;
+  height: 100%;
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  background:
+    linear-gradient(to right, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15) 40%, rgba(0, 0, 0, 0.5)),
+    var(--cover-colour);
+}
+
+/* Title and year: shown on hover / focus (screen readers get the button name). */
+.dvd__label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 2px;
+  padding: 24px 10px 10px;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.88) 45%);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.dvd:hover .dvd__label,
+.dvd:focus-visible .dvd__label,
+.dvd--lit .dvd__label {
+  opacity: 1;
+}
+
+.dvd__title {
+  font-family: var(--font-title);
+  font-size: 0.98rem;
+  line-height: 1.2;
+}
+
+.dvd__year {
+  font-family: var(--font-tech);
+  font-size: 0.8rem;
+}
+
+.dvd__sticker {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.sticker__mean {
+  font-size: 0.85rem;
+}
+
+.sticker__top {
+  font-size: 0.6rem;
+}
+
+/* Surprise me: the box the roulette light is on. */
+.dvd--lit .dvd__case {
+  transform: translateY(-8px) rotateY(0deg);
+}
+
+.dvd--lit .dvd__front {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Surprise me (floating, bottom-right) ----------
+   Pages with the button put class="has-surprise" on <body>. The button has a fixed
+   height and gap, and the page ends with that much empty room (plus a margin) under
+   the footer, so at the bottom of the page it never covers the last box, the shelf
+   wood or the footer text. */
+
+.has-surprise {
+  --surprise-gap: 24px; /* from the right and bottom edges of the window */
+  --surprise-height: 52px;
+}
+
+.has-surprise .site-footer {
+  padding-bottom: calc(var(--surprise-gap) + var(--surprise-height) + 20px);
+}
+
+.surprise {
+  position: fixed;
+  right: var(--surprise-gap);
+  bottom: var(--surprise-gap);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  height: var(--surprise-height);
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-family: var(--font-title);
+  font-size: 1.1rem;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.surprise[hidden] {
+  display: none;
+}
+
+.surprise:hover {
+  filter: brightness(1.08);
+}
+
+/* ---------- movie dialog (placeholder until the DVD overlay, PR07) ---------- */
+
+.movie-dialog {
+  width: min(640px, calc(100% - 32px));
+  padding: var(--space-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.movie-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.movie-dialog__body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.movie-dialog__title {
+  margin: 0 0 4px;
+  font-size: 1.6rem;
+}
+
+.movie-dialog__year {
+  margin: 0 0 12px;
+  font-family: var(--font-tech);
+  color: var(--muted);
+}
+
+.movie-dialog__genres {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.movie-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
 /* ---------- mobile (< 640px, 01_DESIGN.md §14) ---------- */
 
 @media (max-width: 639.98px) {
+  /* Your shelf: 2 columns, no angle, title always under the box. */
+  .shelf__row {
+    --shelf-gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 22px;
+  }
+
+  .dvd {
+    perspective: none;
+  }
+
+  .dvd__case,
+  .dvd:hover .dvd__case,
+  .dvd:focus-visible .dvd__case,
+  .dvd--lit .dvd__case {
+    transform: none;
+  }
+
+  .dvd__spine {
+    display: none;
+  }
+
+  .dvd__label {
+    position: static;
+    padding: 8px 2px 0;
+    background: none;
+    color: var(--text);
+    opacity: 1;
+  }
+
+  .dvd__front {
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .dvd__front .poster {
+    box-shadow: var(--shadow);
+  }
+
+  .dvd__title {
+    overflow-wrap: anywhere;
+  }
+
+  .shelf-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .has-surprise {
+    --surprise-gap: 16px;
+    --surprise-height: 46px; /* tap target of at least 44 px */
+  }
+
+  .surprise {
+    padding: 0 18px;
+    font-size: 1rem;
+  }
+
+  .shelf-tools__filters {
+    width: auto;
+  }
+
+  .filter-chip__clear {
+    width: 44px;
+    height: 44px;
+  }
+
+  .movie-dialog__body {
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .movie-dialog__title {
+    font-size: 1.3rem;
+  }
+
   /* Header: logo + Menu button; the links and tools are in the sheet. */
   .site-header__inner {
     flex-wrap: nowrap;

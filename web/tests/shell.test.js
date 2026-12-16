@@ -59,3 +59,11 @@ test("the active header link comes from data-active on the header, unknown value
   assert.equal(S.activeFrom(undefined), null);
   assert.equal(S.activeFrom("admin"), null);
 });
+
+test("at most 2 toasts: a new toast removes the oldest when 2 are on screen", () => {
+  assert.equal(S.TOAST_MAX, 2);
+  assert.deepEqual(S.toastsToDrop([], 2), []);
+  assert.deepEqual(S.toastsToDrop(["a"], 2), []);
+  assert.deepEqual(S.toastsToDrop(["a", "b"], 2), ["a"]);
+  assert.deepEqual(S.toastsToDrop(["a", "b", "c"], 2), ["a", "b"]);
+});

@@ -11,7 +11,11 @@
  * Also:
  *   DiscoShell.setModel(data)  footer text "Model: <model_name> v<model_version>"
  *                              (pages that get an answer of POST /recommend).
- *   DiscoShell.toast(text)     short message at the bottom centre for 3 seconds.
+ *   DiscoShell.toast(text)     short message at the bottom centre for 3 seconds;
+ *                              at most 2 at a time (the oldest goes first).
+ *
+ * Below 640 px the header shows only the logo and a Menu button, which opens a
+ * bottom sheet (js/sheet.js) with the links, the theme button and the member area.
  *
  * The theme button (sun / moon) switches dark and light with DiscoTheme; it is
  * hidden on pages that do not load js/theme.js.
@@ -24,6 +28,7 @@
   "use strict";
 
   const TOAST_MS = 3000;
+  const TOAST_MAX = 2;
   const GITHUB_URL = "https://github.com/2026-ADS-B1/team-B1-recsys";
   const NAV_IDS = ["shelf", "catalogue", "films"];
 
@@ -51,6 +56,12 @@
     return config && config.pages && config.pages.shelf ? "shelf.html" : "index.html";
   }
 
+  /** The toasts to remove so that a new one fits: the oldest ones, keeping max - 1. */
+  function toastsToDrop(shown, max) {
+    const keep = Math.max(0, max - 1);
+    return shown.slice(0, Math.max(0, shown.length - keep));
+  }
+
   /** Footer text for the model in use, e.g. "Model: recommender v3" ("" if unknown). */
   function modelLabel(data) {
     if (!data || !data.model_name) return "";
@@ -72,6 +83,9 @@
   const MOON_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
     '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+  const MENU_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">' +
+    '<path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -90,7 +104,7 @@
 
   function buildHeader(header, config, active) {
     header.textContent = "";
-    const inner = el("div", "site-header__inner");
+    const inner = el("div", "site-header__inner container");
 
     const logo = el("a", "site-logo", "Videoclub Disco Loco");
     logo.href = logoHref(config);
@@ -115,6 +129,7 @@
     const theme = el("button", "icon-button");
     theme.type = "button";
     theme.id = "theme-button";
+    theme.dataset.themeButton = "icon";
     theme.hidden = !root.DiscoTheme;
     if (root.DiscoTheme) {
       theme.addEventListener("click", () => root.DiscoTheme.toggleMode());
@@ -128,14 +143,83 @@
     join.hidden = !(config && config.pages && config.pages.members);
 
     tools.append(theme, join);
-    inner.append(logo, nav, tools);
+
+    // Mobile (< 640 px): the links and tools move into a bottom sheet.
+    const menu = el("button", "icon-button site-header__menu");
+    menu.type = "button";
+    menu.id = "menu-button";
+    menu.innerHTML = MENU_ICON;
+    menu.setAttribute("aria-label", "Open the menu");
+    menu.setAttribute("aria-haspopup", "dialog");
+    menu.setAttribute("aria-expanded", "false");
+    menu.hidden = !root.DiscoSheet;
+    menu.addEventListener("click", () => openMenu(menu, config, active));
+
+    inner.append(logo, nav, tools, menu);
     header.appendChild(inner);
   }
 
+  // Content of the mobile menu sheet: links, theme button, member area.
+  function buildMenu(config, active) {
+    const box = el("div", "sheet-menu");
+
+    const nav = el("nav", "sheet-menu__nav");
+    nav.setAttribute("aria-label", "Main");
+    navItems(config, active)
+      .filter((item) => !item.hidden)
+      .forEach((item) => {
+        const link = el("a", "sheet-menu__link", item.label);
+        link.href = item.href;
+        if (item.active) {
+          link.classList.add("sheet-menu__link--active");
+          link.setAttribute("aria-current", "page");
+        }
+        nav.appendChild(link);
+      });
+    box.appendChild(nav);
+
+    if (root.DiscoTheme) {
+      const theme = el("button", "button button--secondary sheet-menu__theme");
+      theme.type = "button";
+      theme.dataset.themeButton = "text";
+      theme.addEventListener("click", () => root.DiscoTheme.toggleMode());
+      updateThemeButton(theme, root.DiscoTheme.getMode());
+      box.appendChild(theme);
+    }
+
+    // Member area: the member chip and its menu come in PR05/PR06 (empty until then).
+    const member = el("div", "sheet-menu__member");
+    member.id = "sheet-member";
+    member.hidden = true;
+    box.appendChild(member);
+
+    if (config && config.pages && config.pages.members) {
+      const join = el("a", "button button--primary sheet-menu__join", "Become a member");
+      join.href = "members.html";
+      box.appendChild(join);
+    }
+    return box;
+  }
+
+  function openMenu(button, config, active) {
+    if (!root.DiscoSheet) return;
+    button.setAttribute("aria-expanded", "true");
+    root.DiscoSheet.open(buildMenu(config, active), {
+      label: "Menu",
+      onClose: () => button.setAttribute("aria-expanded", "false"),
+    });
+  }
+
+  // Icon button (header): sun / moon. Text button (menu sheet): the label as text.
   function updateThemeButton(button, mode) {
     if (!button || !root.DiscoTheme) return;
+    const label = root.DiscoTheme.buttonLabel(mode);
+    if (button.dataset.themeButton === "text") {
+      button.textContent = label;
+      return;
+    }
     button.innerHTML = mode === "light" ? MOON_ICON : SUN_ICON;
-    button.setAttribute("aria-label", root.DiscoTheme.buttonLabel(mode));
+    button.setAttribute("aria-label", label);
   }
 
   // Keep the button in step with the mode (button click or system change).
@@ -143,12 +227,15 @@
     if (themeListening) return;
     themeListening = true;
     document.addEventListener("disco:theme", (event) => {
-      updateThemeButton(document.getElementById("theme-button"), event.detail.mode);
+      document
+        .querySelectorAll("[data-theme-button]")
+        .forEach((button) => updateThemeButton(button, event.detail.mode));
     });
   }
 
   function buildFooter(footer) {
     footer.textContent = "";
+    const inner = el("div", "site-footer__inner container");
 
     const tmdb = el("p", "site-footer__tmdb");
     tmdb.append(
@@ -164,7 +251,8 @@
     modelEl.id = "footer-model";
     modelEl.hidden = true;
 
-    footer.append(tmdb, team, modelEl);
+    inner.append(tmdb, team, modelEl);
+    footer.appendChild(inner);
   }
 
   /** Builds the header and the footer into their placeholders. */
@@ -181,11 +269,13 @@
   }
 
   // One live region for all toasts, present from the start so screen readers announce them.
+  // aria-atomic="false": only the new toast is read, not the one still on screen.
   function ensureToastRegion() {
     if (toastRegion) return;
     toastRegion = el("div", "toast-region");
     toastRegion.setAttribute("role", "status");
     toastRegion.setAttribute("aria-live", "polite");
+    toastRegion.setAttribute("aria-atomic", "false");
     document.body.appendChild(toastRegion);
   }
 
@@ -196,16 +286,26 @@
     modelEl.hidden = !modelEl.textContent;
   }
 
-  /** A short message at the bottom centre, gone after 3 seconds. */
+  /** A short message at the bottom centre, gone after 3 seconds. At most 2 on screen. */
   function toast(text) {
     ensureToastRegion();
-    toastRegion.textContent = "";
+    toastsToDrop(Array.from(toastRegion.children), TOAST_MAX).forEach((old) => old.remove());
     const box = el("div", "toast", String(text));
     toastRegion.appendChild(box);
     setTimeout(() => box.remove(), TOAST_MS);
   }
 
-  const helpers = { TOAST_MS, GITHUB_URL, NAV_IDS, navItems, logoHref, activeFrom, modelLabel };
+  const helpers = {
+    TOAST_MS,
+    TOAST_MAX,
+    GITHUB_URL,
+    NAV_IDS,
+    navItems,
+    logoHref,
+    activeFrom,
+    modelLabel,
+    toastsToDrop,
+  };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;

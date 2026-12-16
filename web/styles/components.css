@@ -1965,13 +1965,25 @@ html.dvd-open {
   font-size: 0.8rem;
 }
 
-/* The disc: the poster as a round label with a hole; spins slowly on hover. */
+/* The disc: a printed label (title, year, genre colours) with a hole. It spins on its
+ * own and can be flicked (js/dvd.js moves .dvd-disc__spin); the sheen on top stays
+ * still, so the disc reads as shiny while it turns. */
 .dvd-disc {
+  position: relative;
   display: block;
   width: min(330px, 82%);
   aspect-ratio: 1;
   border-radius: 50%;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dvd-disc:active {
+  cursor: grabbing;
 }
 
 .dvd-disc:focus-visible {
@@ -1988,34 +2000,71 @@ html.dvd-open {
   border-radius: 50%;
   background:
     radial-gradient(circle, transparent 0 34%, rgba(255, 255, 255, 0.35) 34.5% 35.5%, transparent 36%),
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0) 0 2px, rgba(255, 255, 255, 0.05) 2px 3px),
     conic-gradient(from 20deg, #d9d9d9, #a7c7e7, #e8d3f0, #f4e6b3, #c9e8d6, #d9d9d9, #b8b8c8, #d9d9d9);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+  will-change: transform;
 }
 
-.dvd-disc:hover .dvd-disc__spin,
-.dvd-disc:focus-visible .dvd-disc__spin {
-  animation: dvd-spin 6s linear infinite;
-}
-
+/* The printed label: two genre colours, title on top, year and the shop below. */
 .dvd-disc__label {
+  --label-a: #4b5563;
+  --label-b: #4b5563;
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  align-items: end;
   width: 66%;
   height: 66%;
+  padding: 16% 14% 10%;
+  box-sizing: border-box;
   border-radius: 50%;
   overflow: hidden;
-  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25);
+  color: #fff;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.35) 0 20%, transparent 21%),
+    repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.07) 0 6deg, transparent 6deg 12deg),
+    linear-gradient(160deg, var(--label-a) 0 48%, var(--label-b) 52% 100%);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25), inset 0 0 0 4px rgba(255, 255, 255, 0.18);
 }
 
-.dvd-disc__label .poster {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  object-fit: cover;
-  border-radius: 0;
+/* Dark ink bands under the text keep it readable (AA) on any genre colour. */
+.dvd-disc__print-title,
+.dvd-disc__print-year,
+.dvd-disc__print-shop {
+  padding: 0 0.4em;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  line-height: 1.25;
 }
 
-.dvd-disc__label .poster__title {
-  font-size: 0.85rem;
+.dvd-disc__print-title {
+  align-self: start;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-family: var(--font-title);
+  font-size: clamp(0.8rem, 1.6vw, 1.05rem);
+}
+
+.dvd-disc__print-year {
+  margin-top: 4px;
+  font-family: var(--font-tech);
+  font-size: 0.8rem;
+}
+
+.dvd-disc__print-year:empty {
+  display: none;
+}
+
+.dvd-disc__print-shop {
+  margin-top: 4px;
+  font-family: var(--font-logo);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
 }
 
 .dvd-disc__hole {
@@ -2030,18 +2079,286 @@ html.dvd-open {
   box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.55), 0 0 0 6px rgba(0, 0, 0, 0.25);
 }
 
+/* The still light on the disc (does not turn with it; the hole stays clear). */
+.dvd-disc__sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    conic-gradient(
+      from 210deg,
+      transparent 0 6%,
+      rgba(255, 255, 255, 0.5) 11%,
+      transparent 17% 49%,
+      rgba(255, 255, 255, 0.32) 58%,
+      transparent 65%
+    ),
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.35), transparent 38%);
+  mix-blend-mode: screen;
+  -webkit-mask: radial-gradient(circle, transparent 0 7%, #000 7.5%);
+  mask: radial-gradient(circle, transparent 0 7%, #000 7.5%);
+}
+
 .dvd-disc--small {
   width: 72px;
+}
+
+.dvd-disc--small .dvd-disc__label {
+  padding: 0;
+}
+
+.dvd-disc--small .dvd-disc__label > * {
+  display: none; /* too small to read: colours only */
 }
 
 .dvd-disc--small .dvd-disc__hole {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
 }
 
-@keyframes dvd-spin {
-  to {
-    transform: rotate(360deg);
-  }
+/* ---------- step 1: the held box, a closed 3D case (js/dvd.js, CSS 3D) ---------- */
+
+.dvd-hold {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 18px;
+  width: 100%;
+  height: min(580px, calc(100vh - 120px));
+}
+
+.dvd-hold[hidden] {
+  display: none;
+}
+
+/* The button is the hand: it gives the perspective, the case inside turns. */
+.dvd-hold__grab {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  perspective: 1400px;
+  border-radius: 6px;
+}
+
+.dvd-hold__grab:active {
+  cursor: grabbing;
+}
+
+.dvd-hold__grab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 14px;
+}
+
+.dvd-box3d {
+  --h: min(440px, calc(100vh - 240px));
+  --w: calc(var(--h) * 0.7);
+  --d: 26px;
+  --cover-colour: #4b5563;
+  position: relative;
+  display: block;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+  transform: rotateX(3deg) rotateY(-14deg);
+  will-change: transform;
+}
+
+.dvd-box3d__face {
+  position: absolute;
+  display: block;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.dvd-box3d__front,
+.dvd-box3d__back {
+  inset: 0;
+  border-radius: 4px;
+}
+
+.dvd-box3d__front {
+  transform: translateZ(calc(var(--d) / 2));
+  background: var(--cover-colour);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.dvd-box3d__poster,
+.dvd-box3d__poster .poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dvd-box3d__poster .poster {
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+/* The plastic sleeve: a light streak and the hinge line near the spine. */
+.dvd-box3d__sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 6px, rgba(0, 0, 0, 0.4) 6px 7px, rgba(255, 255, 255, 0.2) 7px 8px, transparent 8px),
+    linear-gradient(118deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.05) 30%, transparent 52%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+.dvd-box3d__back {
+  transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  gap: 10px;
+  padding: 26px 22px 18px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), transparent 40%), var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.dvd-box3d__title {
+  font-family: var(--font-title);
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.dvd-box3d__facts,
+.dvd-box3d__genres {
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+}
+
+.dvd-box3d__line {
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+.dvd-box3d__title[hidden],
+.dvd-box3d__facts[hidden],
+.dvd-box3d__line[hidden],
+.dvd-box3d__genres[hidden] {
+  display: none;
+}
+
+.dvd-box3d__strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--stripe);
+  color: var(--stripe-text);
+}
+
+.dvd-box3d__shop {
+  font-family: var(--font-logo);
+  font-size: 1.1rem;
+}
+
+.dvd-box3d__barcode {
+  width: 90px;
+  height: 26px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--stripe-text) 0 2px,
+    transparent 2px 4px,
+    var(--stripe-text) 4px 5px,
+    transparent 5px 8px
+  );
+}
+
+/* Spine (left): the genre colour, the title written down the side. */
+.dvd-box3d__spine {
+  top: 0;
+  left: 0;
+  width: var(--d);
+  height: var(--h);
+  transform: rotateY(-90deg) translateZ(calc(var(--d) / 2));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  box-sizing: border-box;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), rgba(255, 255, 255, 0.08) 45%, rgba(0, 0, 0, 0.3)), var(--cover-colour);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.dvd-box3d__spine-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: calc(var(--h) - 60px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--font-title);
+  font-size: 0.9rem;
+}
+
+.dvd-box3d__spine-year {
+  font-family: var(--font-tech);
+  font-size: 0.7rem;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* Edges: the dark plastic that closes the case. */
+.dvd-box3d__edge {
+  background: linear-gradient(90deg, #18181b, #3f3f46 25%, #18181b 50%, #27272a 75%, #09090b);
+}
+
+.dvd-box3d__edge--right {
+  top: 0;
+  right: 0;
+  width: var(--d);
+  height: var(--h);
+  transform: rotateY(90deg) translateZ(calc(var(--d) / 2));
+}
+
+.dvd-box3d__edge--top,
+.dvd-box3d__edge--bottom {
+  left: 0;
+  width: var(--w);
+  height: var(--d);
+  background: linear-gradient(180deg, #27272a, #18181b);
+}
+
+.dvd-box3d__edge--top {
+  top: 0;
+  transform: rotateX(90deg) translateZ(calc(var(--d) / 2));
+}
+
+.dvd-box3d__edge--bottom {
+  bottom: 0;
+  transform: rotateX(-90deg) translateZ(calc(var(--d) / 2));
+}
+
+.dvd-hold__hint {
+  margin: 0;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.dvd-case[hidden] {
+  display: none;
 }
 
 @keyframes dvd-fade-in {

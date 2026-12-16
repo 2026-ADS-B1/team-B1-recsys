@@ -12,15 +12,26 @@
  *                           (PR08); without it a guest sees "Members only"
  *   DiscoDVD.close()   DiscoDVD.isOpen()
  *
- * Desktop: the page dims, the box flies to the centre (FLIP with transforms) and
- * the case opens: the cover swings to the left, the film details are inside on
- * the left and the disc (poster as the label) on the right. Click the disc: the
- * trailer search on YouTube in a new tab. Bar: Previous · Next · Turn over · Close.
- * Keys: ← → previous / next, Enter turns the case over (when the focus is not on
- * a button or link), Esc closes. Focus stays in the overlay and goes back to the
- * box on close. Reduced motion: no flight, no swing, no spin.
+ * Desktop, two steps:
+ *   1. Grab: the page dims and the box flies to the centre (FLIP with transforms)
+ *      but stays closed, a CSS 3D case (front poster, back cover, spine, edges).
+ *      Drag turns it (Y free, X ±25°) and moves it a little; on release it keeps
+ *      turning with friction and springs back to the centre (js/physics.js, one
+ *      requestAnimationFrame loop that stops when nothing moves or the tab is
+ *      hidden). Keys: ← → turn 30°, ↑ ↓ tilt, Enter opens, Esc closes.
+ *   2. Open: a click without drag (or Enter, or Open) turns the box to its front,
+ *      the case takes its place and the cover swings to the left: film details
+ *      on the left, the disc on the right. The disc spins slowly like a playing
+ *      DVD (printed label, still sheen); drag flicks it, it slows back to the idle
+ *      speed and springs back to its place; a click without drag opens the
+ *      trailer search on YouTube in a new tab. Space stops / starts the spin.
+ *      Bar: Previous · Next · Turn over · Close; keys ← → previous / next, Enter
+ *      turns the case over (when the focus is not on a button or link), Esc closes.
+ * Focus stays in the overlay and goes back to the box on close.
+ * Reduced motion: no grab step, no flight, no swing, no spin, no inertia: the box
+ * opens at once (one click).
  * Below 640 px: a bottom sheet (js/sheet.js) in the order of §9, with a
- * "Watch the trailer" button.
+ * "Watch the trailer" button; the small disc spins and can be flicked.
  *
  * Data: what the list has first, then DiscoStore.movieDetails(id) and
  * DiscoStore.similar(id, 3) in parallel. Each panel that waits says "Rewinding…";
@@ -28,12 +39,14 @@
  * where something is missing.
  *
  * Browser only: window.DiscoDVD (needs js/logic.js, js/poster.js, js/box.js,
- * js/store.js and js/sheet.js). The pure helpers are in js/logic.js.
+ * js/store.js, js/sheet.js and js/physics.js). The pure helpers are in js/logic.js
+ * and js/physics.js (without physics.js everything works, with no motion).
  */
 (function (root) {
   "use strict";
 
   const L = root.RecsysLogic;
+  const P = root.DiscoPhysics;
   const MOBILE = "(max-width: 639.98px)";
   const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -43,6 +56,23 @@
   const CLOSE_MS = 180;
   const SIMILAR_N = 3;
   const WAITING = "Rewinding…";
+
+  // Motion (deg, px, seconds). See js/physics.js.
+  const HOLD_POSE = { rotY: -14, rotX: 3 }; // like the box on the shelf
+  const BOX_FRICTION = 2.4;
+  const BOX_MAX_SPIN = 1080;
+  const TURN_K = 120; // keys and Turn over
+  const FRONT_K = 260; // the quick turn to the front before opening
+  const HOME_K = 90; // the spring back to the centre (a soft bounce)
+  const HOME_C = 2 * Math.sqrt(HOME_K) * 0.75;
+  const SETTLE_MAX_MS = 700;
+  const DISC_IDLE = 45; // a playing DVD, slowly
+  const DISC_BACK_TO_IDLE = 1.1;
+  const DISC_MAX_SPIN = 1440;
+  const DISC_FOLLOW = 0.35;
+  const DISC_REACH = 28;
+  const DISC_REACH_SMALL = 10;
+  const SAMPLE_MS = 100;
 
   let active = null;
 
@@ -88,6 +118,327 @@
     return el("p", "dvd-note", text);
   }
 
+  function clamp(value, max) {
+    return Math.max(-max, Math.min(max, value));
+  }
+
+  function canMove() {
+    return Boolean(P) && !reducedMotion() && typeof root.requestAnimationFrame === "function";
+  }
+
+  // ---------- motion: one requestAnimationFrame loop per moving thing ----------
+
+  const loops = new Set();
+
+  /**
+   * step(dt) moves things and returns true while something still moves. The loop
+   * stops by itself when nothing moves and when the tab is hidden; start() wakes it.
+   */
+  function createLoop(step) {
+    let raf = 0;
+    let last = 0;
+    function frame(now) {
+      raf = 0;
+      if (document.hidden) {
+        last = 0;
+        return;
+      }
+      const dt = P.frameDt(now, last);
+      last = now;
+      if (step(dt)) raf = root.requestAnimationFrame(frame);
+      else last = 0;
+    }
+    const loop = {
+      start() {
+        if (!raf && !document.hidden) raf = root.requestAnimationFrame(frame);
+      },
+      stop() {
+        if (raf) root.cancelAnimationFrame(raf);
+        raf = 0;
+        last = 0;
+      },
+      destroy() {
+        loop.stop();
+        loops.delete(loop);
+      },
+    };
+    loops.add(loop);
+    return loop;
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    loops.forEach((loop) => (document.hidden ? loop.stop() : loop.start()));
+  });
+
+  // After a drag, the browser may still send a click (on the box, the disc link, or
+  // whatever is under the pointer): it is not a click, so it is dropped.
+  function swallowNextClick() {
+    const stop = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("click", stop, true);
+    setTimeout(() => document.removeEventListener("click", stop, true), 0);
+  }
+
+  /**
+   * The held box: drag to turn and move it, inertia, spring back to the centre.
+   * grab is the <button>, shape the 3D case inside it.
+   */
+  function holdBox(grab, shape) {
+    const k = { rotY: HOLD_POSE.rotY, rotX: HOLD_POSE.rotX, vY: 0, vX: 0, x: 0, y: 0, vx: 0, vy: 0 };
+    let targetY = null; // a spring target for the turn (keys, Turn over, front)
+    let targetX = null;
+    let turnK = TURN_K;
+    let drag = null;
+    let waiters = [];
+
+    function render() {
+      shape.style.transform = `translate3d(${k.x.toFixed(2)}px, ${k.y.toFixed(2)}px, 0) rotateX(${k.rotX.toFixed(2)}deg) rotateY(${k.rotY.toFixed(2)}deg)`;
+    }
+
+    function springTo(axis, speed, target, dt) {
+      const s = P.springStep(k[axis], k[speed], target, dt, turnK, 2 * Math.sqrt(turnK));
+      k[axis] = s.position;
+      k[speed] = s.velocity;
+    }
+
+    function step(dt) {
+      if (!drag) {
+        if (targetY !== null) springTo("rotY", "vY", targetY, dt);
+        else {
+          k.rotY += k.vY * dt;
+          k.vY = P.applyFriction(k.vY, dt, BOX_FRICTION);
+        }
+        if (targetX !== null) springTo("rotX", "vX", targetX, dt);
+        else {
+          k.rotX += k.vX * dt;
+          k.vX = P.applyFriction(k.vX, dt, BOX_FRICTION);
+          const tilt = P.clampTilt(k.rotX, P.BOX.maxTilt);
+          if (tilt !== k.rotX) {
+            k.rotX = tilt;
+            k.vX = 0;
+          }
+        }
+        const sx = P.springStep(k.x, k.vx, 0, dt, HOME_K, HOME_C);
+        const sy = P.springStep(k.y, k.vy, 0, dt, HOME_K, HOME_C);
+        k.x = sx.position;
+        k.vx = sx.velocity;
+        k.y = sy.position;
+        k.vy = sy.velocity;
+      }
+      const still =
+        !drag &&
+        P.settled(k.x, k.vx, 0.05) &&
+        P.settled(k.y, k.vy, 0.05) &&
+        (targetY === null ? Math.abs(k.vY) < 1 : P.settled(k.rotY - targetY, k.vY, 0.05)) &&
+        (targetX === null ? Math.abs(k.vX) < 1 : P.settled(k.rotX - targetX, k.vX, 0.05));
+      if (still) {
+        k.x = k.y = k.vx = k.vy = k.vY = k.vX = 0;
+        if (targetY !== null) k.rotY = targetY;
+        if (targetX !== null) k.rotX = targetX;
+        render();
+        const done = waiters;
+        waiters = [];
+        done.forEach((resolve) => resolve());
+        return false;
+      }
+      render();
+      return true;
+    }
+
+    const loop = createLoop(step);
+
+    function onDown(event) {
+      if (event.button !== 0 || drag) return;
+      try {
+        grab.setPointerCapture(event.pointerId);
+      } catch (e) {
+        /* the pointer is gone already */
+      }
+      drag = {
+        id: event.pointerId,
+        gesture: P.startGesture(event.clientX, event.clientY, event.timeStamp),
+        base: { rotY: k.rotY, rotX: k.rotX, x: k.x, y: k.y },
+      };
+      // Catch it: whatever was moving stops under the hand.
+      k.vY = k.vX = k.vx = k.vy = 0;
+      targetY = targetX = null;
+      turnK = TURN_K;
+      loop.start();
+    }
+
+    function onMove(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      P.moveGesture(drag.gesture, event.clientX, event.clientY, event.timeStamp);
+      const pose = P.dragPose(drag.base, event.clientX - drag.gesture.startX, event.clientY - drag.gesture.startY);
+      k.rotY = pose.rotY;
+      k.rotX = pose.rotX;
+      k.x = pose.x;
+      k.y = pose.y;
+    }
+
+    function onUp(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const end = P.endGesture(drag.gesture, event.timeStamp, SAMPLE_MS);
+      drag = null;
+      if (event.type === "pointerup" && !end.click) {
+        const spin = P.releaseSpin(end.velocity);
+        k.vY = clamp(spin.rotY, BOX_MAX_SPIN);
+        k.vX = clamp(spin.rotX, BOX_MAX_SPIN / 4);
+        swallowNextClick(); // a drag never opens the case
+      }
+      loop.start();
+    }
+
+    grab.addEventListener("pointerdown", onDown);
+    grab.addEventListener("pointermove", onMove);
+    grab.addEventListener("pointerup", onUp);
+    grab.addEventListener("pointercancel", onUp);
+    grab.addEventListener("dragstart", (event) => event.preventDefault());
+    render();
+
+    return {
+      /** Arrow keys: {rotY, rotX} degrees more, with a spring. */
+      nudge(by) {
+        if (drag) return;
+        turnK = TURN_K;
+        if (by.rotY) targetY = (targetY === null ? k.rotY : targetY) + by.rotY;
+        if (by.rotX) targetX = P.clampTilt((targetX === null ? k.rotX : targetX) + by.rotX, P.BOX.maxTilt);
+        loop.start();
+      },
+      turnOver() {
+        if (drag) return;
+        turnK = TURN_K;
+        targetY = P.nearestMultiple(targetY === null ? k.rotY : targetY, 180) + 180;
+        loop.start();
+      },
+      /** Turns quickly to the nearest front, at the centre; resolves when it is there. */
+      settleFront() {
+        drag = null;
+        turnK = FRONT_K;
+        targetY = P.nearestMultiple(k.rotY, 360);
+        targetX = 0;
+        return new Promise((resolve) => {
+          const timer = setTimeout(resolve, SETTLE_MAX_MS); // hidden tab: no frames
+          waiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+          loop.start();
+        });
+      },
+      destroy() {
+        loop.destroy();
+        waiters.forEach((resolve) => resolve());
+        waiters = [];
+      },
+    };
+  }
+
+  /**
+   * The disc: spins slowly on its own while ctx.discSpin is on, drag spins it
+   * (angle around its centre) and moves it a little, release keeps the speed and
+   * slows back to the idle speed, and it springs back to its place.
+   */
+  function spinDisc(disc, ctx, small) {
+    const spin = disc.querySelector(".dvd-disc__spin");
+    const reach = small ? DISC_REACH_SMALL : DISC_REACH;
+    const s = { angle: 0, speed: 0, x: 0, y: 0, vx: 0, vy: 0 };
+    let drag = null;
+
+    const idle = () => (ctx.discSpin ? DISC_IDLE : 0);
+
+    function render() {
+      disc.style.transform = s.x || s.y ? `translate(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px)` : "";
+      spin.style.transform = `rotate(${s.angle.toFixed(2)}deg)`;
+    }
+
+    function step(dt) {
+      if (ctx.discHidden) return false; // behind the held box: wait (wake() starts it again)
+      if (!drag) {
+        s.speed = P.approach(s.speed, idle(), dt, DISC_BACK_TO_IDLE);
+        s.angle = (s.angle + s.speed * dt) % 360;
+        const sx = P.springStep(s.x, s.vx, 0, dt, HOME_K, HOME_C);
+        const sy = P.springStep(s.y, s.vy, 0, dt, HOME_K, HOME_C);
+        s.x = sx.position;
+        s.vx = sx.velocity;
+        s.y = sy.position;
+        s.vy = sy.velocity;
+      }
+      const home = !drag && P.settled(s.x, s.vx, 0.05) && P.settled(s.y, s.vy, 0.05);
+      if (home) s.x = s.y = s.vx = s.vy = 0; // back in its place: no transform left
+      const still = home && !idle() && Math.abs(s.speed) < 0.5;
+      if (still) s.speed = 0;
+      render();
+      return !still;
+    }
+
+    const loop = createLoop(step);
+
+    disc.draggable = false;
+    disc.addEventListener("dragstart", (event) => event.preventDefault());
+
+    disc.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || drag) return;
+      try {
+        disc.setPointerCapture(event.pointerId);
+      } catch (e) {
+        /* the pointer is gone already */
+      }
+      const rect = disc.getBoundingClientRect();
+      const point = { x: event.clientX, y: event.clientY };
+      drag = {
+        id: event.pointerId,
+        gesture: P.startGesture(point.x, point.y, event.timeStamp),
+        // The centre of the disc in its place (without the current small move).
+        centre: { x: rect.left + rect.width / 2 - s.x, y: rect.top + rect.height / 2 - s.y },
+        last: point,
+        turned: 0,
+        turns: [{ t: event.timeStamp, x: 0, y: 0 }],
+        base: { x: s.x, y: s.y },
+      };
+      s.speed = 0;
+      s.vx = s.vy = 0;
+      loop.start();
+    });
+
+    disc.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const point = { x: event.clientX, y: event.clientY };
+      P.moveGesture(drag.gesture, point.x, point.y, event.timeStamp);
+      const delta = P.angleBetween(drag.centre, drag.last, point);
+      drag.last = point;
+      drag.turned += delta;
+      s.angle = (s.angle + delta) % 360;
+      drag.turns.push({ t: event.timeStamp, x: drag.turned, y: 0 });
+      if (drag.turns.length > 12) drag.turns.shift();
+      s.x = P.softLimit(drag.base.x + (point.x - drag.gesture.startX) * DISC_FOLLOW, reach);
+      s.y = P.softLimit(drag.base.y + (point.y - drag.gesture.startY) * DISC_FOLLOW, reach);
+    });
+
+    function onUp(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      const end = P.endGesture(drag.gesture, event.timeStamp, SAMPLE_MS);
+      const turns = drag.turns;
+      drag = null;
+      if (event.type === "pointerup" && !end.click) {
+        s.speed = clamp(P.velocityFromSamples(turns, event.timeStamp, SAMPLE_MS).x, DISC_MAX_SPIN);
+        swallowNextClick(); // a flick never opens the trailer
+      }
+      loop.start();
+    }
+    disc.addEventListener("pointerup", onUp);
+    disc.addEventListener("pointercancel", onUp);
+
+    s.speed = idle();
+    loop.start();
+    return {
+      wake: () => loop.start(),
+      destroy: () => loop.destroy(),
+    };
+  }
+
   // ---------- data (kept for the open page: Previous / Next do not ask twice) ----------
 
   const detailsCache = new Map();
@@ -124,7 +475,23 @@
 
   // ---------- parts shared by the case and the sheet ----------
 
-  /** The disc: a link to the trailer search, the poster as a round label with a hole. */
+  /** The printed label of the disc: title, year and the colours of its genres. */
+  function printLabel(label, movie) {
+    const genres = Array.isArray(movie.genres) ? movie.genres : [];
+    label.style.setProperty("--label-a", L.coverFor(movie).colour);
+    label.style.setProperty("--label-b", L.coverFor({ genres: genres.slice(1) }).colour);
+    label.textContent = "";
+    label.append(
+      el("span", "dvd-disc__print-title", movie.title || "Unknown title"),
+      el("span", "dvd-disc__print-year", Number.isInteger(movie.year) ? String(movie.year) : ""),
+      el("span", "dvd-disc__print-shop", "Disco Loco")
+    );
+  }
+
+  /**
+   * The disc: a link to the trailer search. Inside, the part that spins (printed
+   * label, hole) and a sheen that stays still, so the disc reads as shiny.
+   */
   function buildDisc(movie, small) {
     const disc = el("a", `dvd-disc${small ? " dvd-disc--small" : ""}`);
     disc.href = L.trailerUrl(movie.title, movie.year);
@@ -134,10 +501,33 @@
     const spin = el("span", "dvd-disc__spin");
     spin.setAttribute("aria-hidden", "true");
     const label = el("span", "dvd-disc__label");
-    label.appendChild(posterOf(movie));
+    printLabel(label, movie);
     spin.append(label, el("span", "dvd-disc__hole"));
-    disc.appendChild(spin);
+    const sheen = el("span", "dvd-disc__sheen");
+    sheen.setAttribute("aria-hidden", "true");
+    disc.append(spin, sheen);
     return disc;
+  }
+
+  /** Puts a new disc in `slot` and starts its motion (when motion is allowed). */
+  function mountDisc(slot, movie, ctx, small, previous) {
+    if (previous) previous.destroy();
+    const disc = buildDisc(movie, small);
+    slot.textContent = "";
+    slot.appendChild(disc);
+    const motion = canMove() ? spinDisc(disc, ctx, small) : null;
+    return {
+      disc,
+      relabel(next) {
+        printLabel(disc.querySelector(".dvd-disc__label"), next);
+      },
+      wake() {
+        if (motion) motion.wake();
+      },
+      destroy() {
+        if (motion) motion.destroy();
+      },
+    };
   }
 
   /** The stars slot: PR08 fills it; until then a guest sees the dimmed "Members only". */
@@ -308,6 +698,8 @@
       movie: null, // what is shown (list[index] or a similar film)
       options: options || {},
       ratedSomething: false,
+      discSpin: true, // Space stops / starts the disc
+      discHidden: false, // true while the box is held (the disc is not on screen)
       loadId: 0,
       status: { details: "loading", similar: "loading" },
       view: null, // desktop case or mobile sheet
@@ -366,7 +758,73 @@
     await ctx.view.swap(ctx.list[next]);
   }
 
-  // ---------- desktop: the case ----------
+  // ---------- desktop: the held box, then the case ----------
+
+  /** The closed 3D case (front, back cover, spine, edges) inside a <button>. */
+  function buildHold() {
+    const hold = el("div", "dvd-hold");
+    const grab = el("button", "dvd-hold__grab");
+    grab.type = "button";
+    grab.setAttribute("aria-describedby", "dvd-hold-line dvd-hold-hint dvd-hold-keys");
+
+    const shape = el("span", "dvd-box3d");
+    shape.setAttribute("aria-hidden", "true");
+    const face = (name) => el("span", `dvd-box3d__face dvd-box3d__${name}`);
+
+    const front = face("front");
+    const frontPoster = el("span", "dvd-box3d__poster");
+    front.append(frontPoster, el("span", "dvd-box3d__sheen"));
+
+    const back = face("back");
+    const backTitle = el("span", "dvd-box3d__title");
+    const backFacts = el("span", "dvd-box3d__facts");
+    const backLine = el("span", "dvd-box3d__line");
+    backLine.id = "dvd-hold-line";
+    const backGenres = el("span", "dvd-box3d__genres");
+    const strip = el("span", "dvd-box3d__strip");
+    strip.append(el("span", "dvd-box3d__shop", "Disco Loco"), el("span", "dvd-box3d__barcode"));
+    back.append(backTitle, backFacts, backLine, backGenres, strip);
+
+    const spine = face("spine");
+    const spineTitle = el("span", "dvd-box3d__spine-title");
+    const spineYear = el("span", "dvd-box3d__spine-year");
+    spine.append(spineTitle, spineYear);
+
+    shape.append(front, back, spine, face("edge dvd-box3d__edge--right"), face("edge dvd-box3d__edge--top"), face("edge dvd-box3d__edge--bottom"));
+    grab.appendChild(shape);
+
+    const hint = el("p", "dvd-hold__hint", "Drag to turn · click to open");
+    hint.id = "dvd-hold-hint";
+    const keys = el("span", "dvd-hold__keys", "Arrow keys turn the box. Enter opens it.");
+    keys.id = "dvd-hold-keys";
+    keys.hidden = true; // read as the description of the box, not shown
+    hold.append(grab, hint, keys);
+
+    return {
+      hold,
+      grab,
+      shape,
+      front,
+      fill(movie, detailsState) {
+        grab.setAttribute("aria-label", `${fullTitle(movie)}, closed case. Open it`);
+        frontPoster.textContent = "";
+        frontPoster.appendChild(posterOf(movie));
+        shape.style.setProperty("--cover-colour", L.coverFor(movie).colour);
+        spineTitle.textContent = movie.title;
+        spineYear.textContent = Number.isInteger(movie.year) ? String(movie.year) : "";
+        backTitle.textContent = movie.title;
+        const facts = L.factsOf(movie);
+        backFacts.textContent = facts.join(" · ");
+        backFacts.hidden = !facts.length;
+        const line = L.firstSentence(movie.overview);
+        backLine.textContent = line || (detailsState === "loading" ? WAITING : "");
+        backLine.hidden = !backLine.textContent;
+        const genres = (movie.genres || []).join(" · ");
+        backGenres.textContent = genres;
+        backGenres.hidden = !genres;
+      },
+    };
+  }
 
   function buildCase(ctx) {
     const overlay = el("div", "dvd-overlay");
@@ -375,10 +833,22 @@
     overlay.setAttribute("aria-labelledby", "dvd-title");
     overlay.tabIndex = -1;
 
+    // The scrim closes only when the click also started on it (never at the end of a drag).
     const scrim = el("div", "dvd-overlay__scrim");
-    scrim.addEventListener("click", () => close());
+    let scrimArmed = false;
+    scrim.addEventListener("pointerdown", () => (scrimArmed = true));
+    scrim.addEventListener("click", () => {
+      if (scrimArmed) close();
+      scrimArmed = false;
+    });
 
     const stage = el("div", "dvd-overlay__stage");
+
+    // Step 1: the held box.
+    const held = buildHold();
+    held.grab.addEventListener("click", () => openFromHold());
+
+    // Step 2: the open case.
     const box = el("div", "dvd-case");
     const flip = el("div", "dvd-case__flip");
 
@@ -393,7 +863,7 @@
 
     const right = el("div", "dvd-panel dvd-panel--disc");
     const tray = el("div", "dvd-tray");
-    const trayHint = el("p", "dvd-tray__hint", "Click the disc for the trailer");
+    const trayHint = el("p", "dvd-tray__hint");
     trayHint.setAttribute("aria-hidden", "true");
     right.append(tray, trayHint);
 
@@ -434,20 +904,39 @@
     const single = ctx.list.length < 2;
     const prev = button("Previous", () => go(ctx, -1));
     const next = button("Next", () => go(ctx, 1));
-    prev.hidden = single;
-    next.hidden = single;
-    const turn = button("Turn over", () => toggleTurn());
+    const openButton = button("Open", () => openFromHold());
+    const turn = button("Turn over", () => (phase === "held" ? motion && motion.turnOver() : toggleTurn()));
     const closeButton = button("Close", () => close(), "dvd-bar__close");
-    bar.append(prev, next, turn, closeButton);
+    bar.append(prev, next, openButton, turn, closeButton);
 
-    stage.append(box, bar);
+    stage.append(held.hold, box, bar);
     overlay.append(scrim, stage);
+
+    let phase = "open"; // "held" (step 1) or "open" (step 2)
+    let motion = null; // the held box physics
+    let disc = null; // the mounted disc
+
+    function setPhase(to) {
+      phase = to;
+      const isHeld = to === "held";
+      overlay.classList.toggle("dvd-overlay--held", isHeld);
+      held.hold.hidden = !isHeld;
+      box.hidden = isHeld;
+      prev.hidden = single || isHeld;
+      next.hidden = single || isHeld;
+      openButton.hidden = !isHeld;
+      ctx.discHidden = isHeld;
+      if (!isHeld && disc) disc.wake();
+    }
+
+    function setTrayHint() {
+      const base = "Click the disc for the trailer";
+      trayHint.textContent = canMove() ? `${base} · Space ${ctx.discSpin ? "stops" : "spins"} it` : base;
+    }
 
     function setCover(movie) {
       coverFront.textContent = "";
       coverFront.appendChild(posterOf(movie));
-      tray.textContent = "";
-      tray.appendChild(buildDisc(movie, false));
     }
 
     function setBack(movie) {
@@ -488,21 +977,21 @@
       await wait(quick ? QUICK_MS : OPEN_MS);
     }
 
-    /** The flight: the case starts where the box is (cover over the box) and moves to the centre. */
-    async function fly(from) {
-      if (!from || reducedMotion() || document.hidden || typeof box.animate !== "function") return;
-      const front = from.querySelector(".dvd__front") || from;
-      const a = front.getBoundingClientRect();
-      const b = cover.getBoundingClientRect();
-      const c = box.getBoundingClientRect();
-      if (!a.width || !b.width) return;
-      const sx = a.width / b.width;
-      const sy = a.height / b.height;
-      const tx = a.left - c.left - sx * (b.left - c.left);
-      const ty = a.top - c.top - sy * (b.top - c.top);
-      from.style.visibility = "hidden";
+    /**
+     * FLIP: `mover` is animated from a place where its part `target` covers the
+     * rectangle `from` to where it is now.
+     */
+    async function flyFrom(from, mover, target) {
+      if (!from || !from.width || reducedMotion() || document.hidden || typeof mover.animate !== "function") return;
+      const b = target.getBoundingClientRect();
+      const c = mover.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      const sx = from.width / b.width;
+      const sy = from.height / b.height;
+      const tx = from.left - c.left - sx * (b.left - c.left);
+      const ty = from.top - c.top - sy * (b.top - c.top);
       try {
-        await box.animate(
+        await mover.animate(
           [
             { transformOrigin: "0 0", transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})` },
             { transformOrigin: "0 0", transform: "none" },
@@ -510,33 +999,103 @@
           { duration: FLY_MS, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" }
         ).finished;
       } catch (e) {
-        /* cancelled: the case is already in its place */
-      } finally {
-        from.style.visibility = "";
+        /* cancelled: it is already in its place */
       }
+    }
+
+    // Only a real element on the page can be where the box comes from (never body).
+    function isSource(from) {
+      return Boolean(from && from.nodeType === 1 && from !== document.body && from !== document.documentElement);
+    }
+
+    function rectOfBox(from) {
+      if (!isSource(from)) return null;
+      return (from.querySelector(".dvd__front") || from).getBoundingClientRect();
+    }
+
+    // The shelf box stays empty while its film is in the hand.
+    let emptied = null;
+    function emptyShelfBox(from) {
+      if (!isSource(from)) return;
+      emptied = from;
+      from.style.visibility = "hidden";
+    }
+    function refillShelfBox() {
+      if (emptied) emptied.style.visibility = "";
+      emptied = null;
+    }
+
+    /** Step 2: from the held box to the open case (click, Enter or Open). */
+    async function openFromHold() {
+      if (phase !== "held" || ctx.busy || ctx.closed) return;
+      ctx.busy = true;
+      try {
+        if (motion) await motion.settleFront();
+        if (ctx.closed) return;
+        const from = held.front.getBoundingClientRect();
+        if (motion) motion.destroy();
+        motion = null;
+        refillShelfBox();
+        setPhase("open");
+        info.title.focus({ preventScroll: true }); // the box button is gone
+        await flyFrom(from, box, cover);
+        await openCase(false);
+      } finally {
+        ctx.busy = false;
+      }
+    }
+
+    function show(movie, status, similar) {
+      info.update(movie, status);
+      info.updateSimilar(status.similar === "ready" ? "ready" : "loading", similar);
+      held.fill(movie, status.details);
+      setCover(movie);
+      disc = mountDisc(tray, movie, ctx, false, disc);
+      setTrayHint();
+      setBack(movie);
+      fillStars(info.stars, movie, ctx);
     }
 
     return {
       root: overlay,
-      show(movie, status, similar) {
-        info.update(movie, status);
-        info.updateSimilar(status.similar === "ready" ? "ready" : "loading", similar);
-        setCover(movie);
-        setBack(movie);
-        fillStars(info.stars, movie, ctx);
-      },
+      show,
       details(movie, status) {
         info.update(movie, status);
+        held.fill(movie, status.details);
         setBack(movie);
+        if (disc) disc.relabel(movie);
         // A better poster may have come with the details.
         if (movie.poster_url) setCover(movie);
       },
       similar(state, movies) {
         info.updateSimilar(state, movies);
       },
+      /** Step 1 (or straight to the open case with reduced motion). Returns the element to focus. */
       async enter(from) {
-        await fly(from);
-        await openCase(false);
+        if (!canMove()) {
+          setPhase("open");
+          emptyShelfBox(from);
+          await flyFrom(rectOfBox(from), box, cover);
+          refillShelfBox();
+          await openCase(false);
+          return info.title;
+        }
+        setPhase("held");
+        motion = holdBox(held.grab, held.shape);
+        const rect = rectOfBox(from);
+        emptyShelfBox(from);
+        await flyFrom(rect, held.grab, held.front);
+        return phase === "held" ? held.grab : info.title;
+      },
+      phase: () => phase,
+      nudge(by) {
+        if (phase === "held" && motion) motion.nudge(by);
+      },
+      openFromHold,
+      toggleSpin() {
+        ctx.discSpin = !ctx.discSpin;
+        setTrayHint();
+        if (disc) disc.wake();
       },
       async swap(movie) {
         ctx.busy = true;
@@ -552,7 +1111,15 @@
         }
       },
       toggleTurn,
+      destroy() {
+        if (motion) motion.destroy();
+        motion = null;
+        if (disc) disc.destroy();
+        refillShelfBox();
+      },
       async leave() {
+        if (motion) motion.destroy();
+        motion = null;
         if (typeof overlay.animate === "function" && !reducedMotion() && !document.hidden) {
           try {
             await overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CLOSE_MS }).finished;
@@ -586,12 +1153,16 @@
     content.append(top, info.facts, info.genres, info.synopsis, info.postit, info.stars, trailer, info.similar);
 
     let sheet = null;
+    let disc = null;
 
-    function setMedia(movie) {
+    function setPoster(movie) {
       poster.textContent = "";
       poster.appendChild(posterOf(movie));
-      discBox.textContent = "";
-      discBox.appendChild(buildDisc(movie, true));
+    }
+
+    function setMedia(movie) {
+      setPoster(movie);
+      disc = mountDisc(discBox, movie, ctx, true, disc);
       trailer.href = L.trailerUrl(movie.title, movie.year);
       trailer.setAttribute("aria-label", `Watch the trailer of ${fullTitle(movie)} on YouTube (opens a new tab)`);
       if (sheet) {
@@ -610,7 +1181,8 @@
       },
       details(movie, status) {
         info.update(movie, status);
-        if (movie.poster_url) setMedia(movie);
+        if (disc) disc.relabel(movie);
+        if (movie.poster_url) setPoster(movie);
       },
       similar(state, movies) {
         info.updateSimilar(state, movies);
@@ -631,6 +1203,10 @@
         }
       },
       toggleTurn() {},
+      phase: () => "open",
+      destroy() {
+        if (disc) disc.destroy();
+      },
       async leave() {
         if (root.DiscoSheet.isOpen()) root.DiscoSheet.close();
       },
@@ -653,14 +1229,36 @@
       return;
     }
     if (isTyping(event.target)) return;
+    const onControl = Boolean(event.target.closest("a, button"));
+
+    // Step 1, the held box: arrows turn and tilt it, Enter opens it.
+    if (ctx.view.phase() === "held") {
+      const nudge = P ? P.keyNudge(event.key) : null;
+      if (nudge) {
+        event.preventDefault();
+        ctx.view.nudge(nudge);
+      } else if (event.key === "Enter" && !onControl) {
+        // (On the box itself Enter is its own click.)
+        event.preventDefault();
+        ctx.view.openFromHold();
+      }
+      return;
+    }
+
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       go(ctx, event.key === "ArrowLeft" ? -1 : 1);
       return;
     }
-    if (event.key === "Enter" && !event.target.closest("a, button")) {
+    if (event.key === "Enter" && !onControl) {
       event.preventDefault();
       ctx.view.toggleTurn();
+      return;
+    }
+    // Space stops / starts the disc (a focused button still uses Space for itself).
+    if (event.key === " " && (!onControl || event.target.closest(".dvd-disc"))) {
+      event.preventDefault();
+      ctx.view.toggleSpin();
     }
   }
 
@@ -676,6 +1274,7 @@
     if (ctx.closed) return;
     ctx.closed = true;
     if (active === ctx) active = null;
+    if (ctx.view && typeof ctx.view.destroy === "function") ctx.view.destroy();
     document.removeEventListener("keydown", onKey, true);
     document.documentElement.classList.remove("dvd-open");
     if (!ctx.mobile) {
@@ -743,14 +1342,16 @@
     ctx.view.root.focus({ preventScroll: true });
 
     const from = returnTarget(ctx);
+    let start = null;
     ctx.busy = true;
     try {
-      await ctx.view.enter(from);
+      start = await ctx.view.enter(from);
     } finally {
       ctx.busy = false;
     }
-    if (!ctx.closed && document.activeElement === ctx.view.root) {
-      ctx.view.root.querySelector("#dvd-title").focus({ preventScroll: true });
+    // Focus the held box (step 1) or the title (open case), unless the user moved it.
+    if (!ctx.closed && start && document.activeElement === ctx.view.root) {
+      start.focus({ preventScroll: true });
     }
   }
 

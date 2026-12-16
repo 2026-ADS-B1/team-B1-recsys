@@ -4,10 +4,29 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Videoclub Disco Loco · Recommendations</title>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.1" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.1" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.1" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.1" />
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room") || localStorage.getItem("disco.room");
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.2" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.2" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.2" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.2" />
   </head>
   <body>
     <header id="site-header" class="site-header"></header>
@@ -67,10 +86,12 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.1"></script>
-    <script src="js/shell.js?v=6.10.1"></script>
-    <script src="js/logic.js?v=6.10.1"></script>
-    <script src="js/poster.js?v=6.10.1"></script>
-    <script src="app.js?v=6.10.1"></script>
+    <script src="js/config.js?v=6.10.2"></script>
+    <script src="js/rooms.js?v=6.10.2"></script>
+    <script src="js/theme.js?v=6.10.2"></script>
+    <script src="js/shell.js?v=6.10.2"></script>
+    <script src="js/logic.js?v=6.10.2"></script>
+    <script src="js/poster.js?v=6.10.2"></script>
+    <script src="app.js?v=6.10.2"></script>
   </body>
 </html>

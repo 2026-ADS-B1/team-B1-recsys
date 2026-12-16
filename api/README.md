@@ -184,6 +184,7 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | PUT | `/me/ratings/{movie_id}` | Save or replace the signed-in user's rating (0.5 to 5.0 in 0.5 steps) |
 | DELETE | `/me/ratings/{movie_id}` | Remove the signed-in user's rating for a movie |
 | PUT | `/me/genres` | Save the signed-in user's favourite genres |
+| GET | `/onboarding/movies` | Popular movies of the chosen genres not yet rated by the user |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -353,6 +354,14 @@ token, they answer `401` asking the guest to create an account or sign in.
 
 Ratings and favourite genres are stored in SQLite (`DATABASE_URL`, defaulting to `var/recsys.db`;
 see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
+
+### Onboarding (`/onboarding/movies`, US6.12 / #191)
+
+- `GET /onboarding/movies?n=12&exclude=1,2,3`: returns `{movies: [...]}` (same format as `GET /movies`)
+  ordered most-rated first, filtered to the signed-in user's `favourite_genres` (or `genre` query
+  parameter), excluding movies already rated by the user and any IDs in `exclude`.
+- Progress (`n_ratings` / `onboarding_target`) is returned by `GET /me`; `onboarding_target` is
+  configured in `params.yaml` under `serving.onboarding_target` (default `10`, overridable via `ONBOARDING_TARGET`).
 
 ## Tests
 

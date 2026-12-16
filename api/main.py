@@ -59,18 +59,25 @@ def create_app(
     (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
     the signed-in user's saved ratings from `profile_store`.
     """
-    store = profile_store if profile_store is not None else ProfileStore()
-    resolve_account = (
-        account_provider
-        if account_provider is not None
-        else make_account_provider(store)
-    )
+    def _get_store(request: Request) -> ProfileStore:
+        store = getattr(request.app.state, "profile_store", None)
+        if store is None:
+            store = profile_store if profile_store is not None else ProfileStore()
+            request.app.state.profile_store = store
+        return store
+
+    def _resolve_account(request: Request) -> Account | None:
+        if account_provider is not None:
+            return account_provider(request)
+        return make_account_provider(_get_store(request))(request)
+
     if saved_profile is None:
 
         def _default_saved_profile(request: Request) -> SavedProfile | None:
-            account = resolve_account(request)
+            account = _resolve_account(request)
             if account is None:
                 return None
+            store = _get_store(request)
             return SavedProfile(
                 ratings=store.get_ratings(account.id),
                 movielens_user_id=account.movielens_user_id,
@@ -80,6 +87,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        store = profile_store if profile_store is not None else ProfileStore()
+        app.state.profile_store = store
         app.state.db_engine = store.engine
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
@@ -284,8 +293,9 @@ def create_app(
             422: {"description": "Invalid username, display name, or password"},
         },
     )
-    def signup(req: SignupRequest) -> AuthResponse:
+    def signup(request: Request, req: SignupRequest) -> AuthResponse:
         """Create a new user account and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
         if store.get_user_by_username(req.username) is not None:
             raise HTTPException(
                 status_code=409,
@@ -313,8 +323,9 @@ def create_app(
         response_model=AuthResponse,
         responses={401: {"description": "Invalid username or password"}},
     )
-    def login(req: LoginRequest) -> AuthResponse:
+    def login(request: Request, req: LoginRequest) -> AuthResponse:
         """Verify credentials and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
         found = store.get_user_by_username(req.username)
         if found is None:
             raise HTTPException(
@@ -336,7 +347,7 @@ def create_app(
         """Invalidate the current Bearer session token (US6.11 / #187)."""
         token = bearer_token(request)
         if token is not None:
-            store.delete_session(token)
+            _get_store(request).delete_session(token)
         return Response(status_code=204)
 
     # The web app, at the same address as the API (no CORS needed). Mounted last so

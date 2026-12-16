@@ -165,6 +165,43 @@ def test_command_fails_clearly_for_an_unknown_version(registry, three_versions, 
     assert aliases(registry) == {"champion": three_versions[0]}
 
 
+# ------------------------------------------- the new champion goes to the shared bucket (#44)
+def test_promotion_and_rollback_publish_the_new_champion(registry, three_versions, monkeypatch, published):
+    import src.registry.promote as promote
+
+    v1, v2, _ = three_versions
+    monkeypatch.setattr(promote, "connect", lambda *a, **k: registry.client)
+    assert main(["--challenger", v2]) == 0 and published == []
+    assert main(["--dry-run"]) == 0 and published == []
+    assert main([]) == 0 and published == [v2]
+    assert main(["--version", v1]) == 0 and published == [v2, v1]
+    assert main(["--version", v1]) == 0 and published == [v2, v1, v1]   # retry
+    assert main(["--version", v2, "--no-publish"]) == 0 and published == [v2, v1, v1]
+
+
+def test_failed_publish_says_how_to_retry(registry, three_versions, monkeypatch, capsys):
+    import src.registry.promote as promote
+
+    _, v2, _ = three_versions
+    monkeypatch.setattr(promote, "connect", lambda *a, **k: registry.client)
+
+    def fail(version, params_path="params.yaml"):
+        raise RuntimeError("no network")
+
+    monkeypatch.setattr(promote, "publish_online", fail)
+    assert main(["--version", v2]) == 1
+    err = capsys.readouterr().err
+    assert "NOT published: no network" in err and f"--version {v2}" in err
+    assert aliases(registry)["champion"] == v2
+
+
+def test_a_local_registry_is_never_copied_to_the_team_bucket(registry, monkeypatch, real_publish):
+    monkeypatch.delenv("BUCKET_ENDPOINT_URL")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", registry.uri)
+    with pytest.raises(RuntimeError, match="is not the team's"):
+        real_publish("1")
+
+
 # ------------------------------------------------------------------ dry run and audit
 def test_dry_run_changes_nothing(registry, three_versions):
     v1, v2, _ = three_versions

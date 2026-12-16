@@ -211,6 +211,7 @@ a.button {
 @media (max-width: 639.98px) {
   :root {
     --page-gutter: 16px;
+    --space-panel: 16px;
   }
 
   .button--primary {

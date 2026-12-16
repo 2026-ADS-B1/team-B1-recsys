@@ -20,6 +20,11 @@
  * The theme button (sun / moon) switches dark and light with DiscoTheme; it is
  * hidden on pages that do not load js/theme.js.
  *
+ * Temporary (US6.11, Dídac): an empty <div id="session-bar"> at the right of the
+ * header, filled by the page with RecsysSession.renderTopbarSession (js/session.js),
+ * and a "My profile" link to profile.html. On mobile both are in the menu sheet.
+ * The member chip (PR05/PR06) and Your films (PR09) replace them.
+ *
  * Works in the browser as window.DiscoShell (needs js/config.js first, and
  * js/rooms.js + js/theme.js for the theme button). The pure
  * helpers (navItems, logoHref, activeFrom, modelLabel) are also exported for the Node tests.
@@ -123,7 +128,21 @@
       nav.appendChild(link);
     });
 
+    // Temporary link to Dídac's profile page, until Your films (PR09) replaces it.
+    const profile = el("a", "site-nav__link", "My profile");
+    profile.href = "profile.html";
+    profile.dataset.nav = "profile";
+    if (isProfilePage()) {
+      profile.classList.add("site-nav__link--active");
+      profile.setAttribute("aria-current", "page");
+    }
+    nav.appendChild(profile);
+
     const tools = el("div", "site-header__tools");
+
+    // Session status and Log out (js/session.js fills it on each page).
+    const session = el("div", "site-header__session");
+    session.id = "session-bar";
 
     // Theme button (DiscoTheme). Hidden when the page does not load js/theme.js.
     const theme = el("button", "icon-button");
@@ -142,7 +161,7 @@
     join.id = "become-member";
     join.hidden = !(config && config.pages && config.pages.members);
 
-    tools.append(theme, join);
+    tools.append(session, theme, join);
 
     // Mobile (< 640 px): the links and tools move into a bottom sheet.
     const menu = el("button", "icon-button site-header__menu");
@@ -176,7 +195,25 @@
         }
         nav.appendChild(link);
       });
+    const profile = el("a", "sheet-menu__link", "My profile");
+    profile.href = "profile.html";
+    if (isProfilePage()) {
+      profile.classList.add("sheet-menu__link--active");
+      profile.setAttribute("aria-current", "page");
+    }
+    nav.appendChild(profile);
     box.appendChild(nav);
+
+    // Session status and Log out (temporary, js/session.js). Log out reloads the
+    // page so that the page shows the guest view again.
+    if (root.RecsysSession) {
+      const session = el("div", "site-header__session sheet-menu__session");
+      root.RecsysSession.renderTopbarSession(session, {
+        apiBase: apiBase(),
+        onLogout: () => root.location.reload(),
+      });
+      box.appendChild(session);
+    }
 
     if (root.DiscoTheme) {
       const theme = el("button", "button button--secondary sheet-menu__theme");
@@ -199,6 +236,16 @@
       box.appendChild(join);
     }
     return box;
+  }
+
+  function isProfilePage() {
+    return /\/profile\.html$/.test(root.location ? root.location.pathname : "");
+  }
+
+  // Same API address as the pages (?api=… for a remote API, empty = same origin).
+  function apiBase() {
+    const search = root.location ? root.location.search : "";
+    return (new URLSearchParams(search).get("api") || "").replace(/\/$/, "");
   }
 
   function openMenu(button, config, active) {
@@ -312,15 +359,16 @@
   } else {
     root.DiscoShell = { ...helpers, mount, setModel, toast };
 
-    // Build the header and the footer now (the script is loaded after the placeholders).
+    // Build the header and the footer now (the script is loaded after the placeholders),
+    // so that the page scripts after it already find #session-bar.
     const start = () => {
       const header = document.getElementById("site-header");
       mount({ active: activeFrom(header && header.dataset.active) });
     };
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", start, { once: true });
-    } else {
+    if (document.getElementById("site-header") || document.readyState !== "loading") {
       start();
+    } else {
+      document.addEventListener("DOMContentLoaded", start, { once: true });
     }
   }
 })(typeof window !== "undefined" ? window : globalThis);

@@ -15,34 +15,41 @@ The page only talks to the recommendation API:
 |---|---|
 | `GET /genres` | Genre selector |
 | `GET /moods` | Mood selector |
+| `GET /auth/demo-users` | Demo user cards on the start page |
+| `POST /auth/demo`, `/auth/login`, `/auth/signup`, `/auth/logout` | Demo sign-in, account login/sign-up, and log out |
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
+| `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres` | My profile page: read, change, and remove ratings and edit favourite genres |
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `index.html` | Recommendations page: user ID or guest, genre or mood, results as cards |
+| `index.html` | Start & recommendations page: guest, demo users, log in or sign up, genre or mood, results as cards |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
-| `app.js` | Recommendations page behaviour: reads the form, calls the API, shows cards and messages |
+| `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres |
+| `app.js` | Start & recommendations page behaviour: entry modes (guest, demo, log in, sign up), calls the API, shows cards, messages and states |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
+| `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings and genres |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
-| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, mobile layout |
+| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, the temporary sign-in / demo / profile screens, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
 | `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header (with the theme button and, on mobile, the Menu button), footer and toasts |
+| `js/shell.js` | `DiscoShell`: shared header (theme button, session slot `#session-bar`, temporary "My profile" link and, on mobile, the Menu button), footer and toasts |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
+| `js/session.js` | `RecsysSession`: session persistence (`localStorage`), auth validation, header session & log out, tested with Node |
+| `js/profile.js` | `RecsysProfile`: My profile page logic without HTML, tested with Node |
 | `img/avatars/*.svg` | The 13 member avatars (used from PR05 on) |
 | `demo/team_seed.json` | Demo team members for the counter page (used from PR06 on) |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js` and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js` and the room colours |
 
 ## Open the page
 
@@ -57,6 +64,17 @@ open http://127.0.0.1:8000/ in the browser.
 
 The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
 `GET /movies` are done in the API (task #142, see `api/README.md`).
+
+### Start page & sessions (US6.11 / #189)
+
+The start page (`index.html`) offers four ways to enter:
+
+1. **Guest**: continue with no account and pick a genre or mood for popular recommendations.
+2. **Demo users**: one button per seeded MovieLens demo user (from `GET /auth/demo-users`) showing their name and what they like; clicking signs in with no password.
+3. **Log in**: sign in with username and password (`POST /auth/login`); wrong credentials show a clear inline message.
+4. **Sign up**: create an account with optional display name, username (3–20 letters, numbers or `_`), and password (at least 8 characters); taken usernames show a clear inline message.
+
+The signed session (`{token, user}` in `localStorage`) is kept when moving between `index.html`, `catalogue.html` and `profile.html`, shown at the right of the shared header (`#session-bar`, in the Menu sheet on mobile), and cleared on **Log out** (`POST /auth/logout`).
 
 ### Personal or popular
 
@@ -229,7 +247,7 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.3`: **change the `?v=` in every page when you
+them with a version, e.g. `app.js?v=6.10.4`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). For testing, `?store=api` in the address

@@ -23,7 +23,11 @@
  *   starText(value)             "4.5 stars", "1 star", "Not rated"
  *   ratingStats(movie)          { mean, count, countText, bars | null, summary }
  *   RATING_VALUES               0.5, 1, … 5
- *   stepRating(value, key)      arrow keys / Home / End on the stars, or undefined
+ *   stepRating(value, key)      arrow keys / Home / End on the stars; null for Delete /
+ *                               Backspace (clear); undefined when the key does nothing
+ *   valueText(value)            "4.5★" next to the stars, or "Not rated"
+ *   seenText(value)             the "I've seen it" button: "Seen ★4" when rated
+ *   SEEN_HINT                   the line it shows for a film with no rating
  *   ratingFromPointer(i, f)     star i (0-4), f = where in the star (0-1) -> 0.5 … 5
  *   starFill(value, i)          "full" | "half" | "empty" for star i
  *   ratedToast(value)           "Rated ★4 — it leaves your shelf"
@@ -49,6 +53,7 @@
   const RATING_MAX = 5;
   const RATING_STEP = 0.5;
   const RATING_VALUES = Array.from({ length: 10 }, (_, i) => (i + 1) / 2);
+  const SEEN_HINT = "How was it? Rate it so we stop suggesting it.";
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -167,7 +172,7 @@
     return { mean, count, countText: countText(count), bars, summary };
   }
 
-  /** The rating after a key on the stars, or undefined when the key does nothing. */
+  /** The rating after a key on the stars: null clears it, undefined = the key does nothing. */
   function stepRating(value, key) {
     const now = Number.isFinite(value) ? value : 0;
     switch (key) {
@@ -181,6 +186,9 @@
         return RATING_MIN;
       case "End":
         return RATING_MAX;
+      case "Delete":
+      case "Backspace":
+        return null;
       default:
         return undefined;
     }
@@ -199,6 +207,16 @@
     if (value >= index + 1) return "full";
     if (value >= index + 0.5) return "half";
     return "empty";
+  }
+
+  /** The short value next to the stars. */
+  function valueText(value) {
+    return Number.isFinite(value) ? `${String(value)}★` : "Not rated";
+  }
+
+  /** A rating is how the API knows a film was seen. */
+  function seenText(value) {
+    return Number.isFinite(value) ? `Seen ★${String(value)}` : "I've seen it";
   }
 
   /** The toast after rating. */
@@ -317,6 +335,9 @@
     ratingFromPointer,
     starFill,
     ratedToast,
+    valueText,
+    seenText,
+    SEEN_HINT,
   };
 
   if (typeof module !== "undefined" && module.exports) {

@@ -7,13 +7,15 @@
  *   GET /me/ratings             -> saved ratings with movie details
  *   PUT /me/ratings/{movie_id}  -> change a rating (0.5 to 5.0)
  *   DELETE /me/ratings/{movie_id} -> remove a rating
- *   PUT /me/genres              -> save favourite genres
+ *   DiscoStore.setGenres        -> save favourite genres (PUT /me/genres), picked
+ *                                  with js/genres-picker.js
  */
 (function () {
   "use strict";
 
   const L = window.RecsysLogic;
   const P = window.RecsysProfile;
+  const Picker = window.DiscoGenresPicker;
 
   const API_BASE = (new URLSearchParams(window.location.search).get("api") || "").replace(/\/$/, "");
 
@@ -25,7 +27,6 @@
     loading: document.getElementById("profile-loading"),
     genresBox: document.getElementById("profile-genres"),
     saveGenres: document.getElementById("save-genres"),
-    genresStatus: document.getElementById("genres-status"),
     ratingsSummary: document.getElementById("ratings-summary"),
     ratingsEmpty: document.getElementById("ratings-empty"),
     ratingsList: document.getElementById("ratings-list"),
@@ -69,21 +70,24 @@
   }
 
   function renderGenres() {
-    els.genresBox.innerHTML = "";
-    state.allGenres.forEach((genre) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      const active = state.selectedGenres.includes(genre);
-      btn.className = active ? "genre-chip genre-chip--active" : "genre-chip";
-      btn.textContent = genre;
-      btn.setAttribute("aria-pressed", String(active));
-      btn.addEventListener("click", () => {
-        state.selectedGenres = P.toggleGenre(state.selectedGenres, genre);
-        els.genresStatus.hidden = true;
-        renderGenres();
-      });
-      els.genresBox.appendChild(btn);
-    });
+    els.genresBox.textContent = "";
+    els.genresBox.appendChild(
+      Picker.render({
+        genres: state.allGenres,
+        selected: state.selectedGenres,
+        onChange: (selected) => {
+          state.selectedGenres = selected;
+          syncSaveButton();
+        },
+      })
+    );
+    syncSaveButton();
+  }
+
+  // The API list can be empty (a new member): nothing to save until 1 to 5 are picked.
+  function syncSaveButton() {
+    const n = state.selectedGenres.length;
+    els.saveGenres.disabled = n < 1 || n > 5;
   }
 
   function renderRatings() {
@@ -211,40 +215,22 @@
 
   async function onSaveGenres() {
     clearMessage();
-    els.genresStatus.hidden = true;
-    const session = currentSession();
-    if (!session) {
+    if (!currentSession()) {
       showGuestState();
       return;
     }
     els.saveGenres.disabled = true;
     try {
-      const response = await fetchWithTimeout(`${API_BASE}/me/genres`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...P.authHeaders(session),
-        },
-        body: JSON.stringify({ genres: state.selectedGenres }),
-      });
-      if (response.status === 401) {
+      state.selectedGenres = await window.DiscoStore.setGenres(state.selectedGenres);
+      renderGenres();
+      window.DiscoShell.toast("Favourite genres saved");
+    } catch (error) {
+      if (error && error.status === 401) {
         showGuestState();
         return;
       }
-      if (!response.ok) {
-        const detail = await readErrorDetail(response);
-        showMessage("error", P.profileErrorMessage(response.status, detail));
-        return;
-      }
-      const data = await response.json();
-      state.selectedGenres = Array.isArray(data.favourite_genres) ? data.favourite_genres : [];
-      renderGenres();
-      els.genresStatus.textContent = "Favourite genres saved.";
-      els.genresStatus.hidden = false;
-    } catch (error) {
-      showMessage("error", L.errorForNetwork(error && error.name === "AbortError").message);
-    } finally {
-      els.saveGenres.disabled = false;
+      showMessage("error", P.profileErrorMessage(error && error.status, error && error.detail));
+      syncSaveButton();
     }
   }
 

@@ -7,10 +7,11 @@
  *   store        "api" (Dídac's accounts API, the default) or "mock" (plan B and
  *                Node tests: accounts in this browser). ?store=mock or ?store=api in
  *                the page address switches it.
- *   street3d     3D street on the entry page (PR later).
+ *   street3d     3D street on the entry page (PR13; index.html has the empty
+ *                <div id="street3d" hidden> for it).
  *   music        lo-fi music and the header speaker.
  *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
- *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06),
+ *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06, on),
  *                films (PR09), onboarding (PR11).
  *
  * Works in the browser as window.DiscoConfig (the flags plus the helpers below)
@@ -26,7 +27,7 @@
     street3d: false,
     music: false,
     themedRooms: false,
-    pages: Object.freeze({ shelf: true, films: false, members: false, onboarding: false }),
+    pages: Object.freeze({ shelf: true, films: false, members: true, onboarding: false }),
   });
 
   /** The store asked for in the address (?store=api), or null if none or not valid. */

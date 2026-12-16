@@ -1,0 +1,61 @@
+// Tests of the header and footer helpers (js/shell.js). Run with:  node --test web/tests/*.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("../js/shell.js");
+const C = require("../js/config.js");
+
+test("the header links are Your shelf, Catalogue and Your films, in that order", () => {
+  const items = S.navItems(C.build(""), null);
+  assert.deepEqual(
+    items.map((i) => [i.label, i.href]),
+    [
+      ["Your shelf", "shelf.html"],
+      ["Catalogue", "catalogue.html"],
+      ["Your films", "films.html"],
+    ]
+  );
+});
+
+test("links to pages that do not exist yet are hidden", () => {
+  const hidden = S.navItems(C.build(""), null).map((i) => [i.id, i.hidden]);
+  assert.deepEqual(hidden, [
+    ["shelf", true],
+    ["catalogue", false],
+    ["films", true],
+  ]);
+
+  const config = C.build("");
+  config.pages.shelf = true;
+  assert.equal(S.navItems(config, null)[0].hidden, false);
+});
+
+test("only the link of the current page is active", () => {
+  const items = S.navItems(C.build(""), "catalogue");
+  assert.deepEqual(
+    items.filter((i) => i.active).map((i) => i.id),
+    ["catalogue"]
+  );
+  assert.equal(S.navItems(C.build(""), null).some((i) => i.active), false);
+});
+
+test("the logo goes to the home page until the shelf exists", () => {
+  const config = C.build("");
+  assert.equal(S.logoHref(config), "index.html");
+  config.pages.shelf = true;
+  assert.equal(S.logoHref(config), "shelf.html");
+});
+
+test("the footer says which model is in use, with its version when there is one", () => {
+  assert.equal(S.modelLabel({ model_name: "recommender", model_version: "3" }), "Model: recommender v3");
+  assert.equal(S.modelLabel({ model_name: "popularity" }), "Model: popularity");
+  assert.equal(S.modelLabel({}), "");
+  assert.equal(S.modelLabel(null), "");
+});
+
+test("the active header link comes from data-active on the header, unknown values give none", () => {
+  assert.equal(S.activeFrom("catalogue"), "catalogue");
+  assert.equal(S.activeFrom(" Films "), "films");
+  assert.equal(S.activeFrom(""), null);
+  assert.equal(S.activeFrom(undefined), null);
+  assert.equal(S.activeFrom("admin"), null);
+});

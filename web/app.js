@@ -193,6 +193,7 @@
       }
 
       const data = await response.json();
+      window.DiscoShell.setModel(data);
       const cards = L.toCards(data);
       els.summary.textContent = L.summaryText(choices);
       els.model.textContent = L.modelText(data);

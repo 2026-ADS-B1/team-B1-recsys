@@ -30,10 +30,6 @@
  * also in the mobile Menu sheet). The chip follows DiscoStore.onChange (sign in /
  * out, card changes).
  *
- * Temporary (US6.11, Dídac): a "My profile" link to profile.html, until Your
- * films (PR09) replaces it. (His session bar in the header is gone since PR06:
- * the member chip and the counter replace it.)
- *
  * Works in the browser as window.DiscoShell (needs js/config.js first,
  * js/rooms.js + js/theme.js for the theme button, and js/member.js +
  * js/store.js for the member chip). The pure helpers (navItems, logoHref,
@@ -79,7 +75,7 @@
     const pages = (config && config.pages) || {};
     return [
       { id: "films", label: "Your films", href: "films.html", hidden: !pages.films },
-      { id: "card", label: "Edit your card", href: "films.html#card", hidden: !pages.films },
+      { id: "card", label: "Edit your card", href: "films.html#edit-card", hidden: !pages.films },
       { id: "switch", label: "Switch member", href: "members.html", hidden: !pages.members },
       { id: "signout", label: "Sign out", action: "signout", hidden: false },
     ];
@@ -192,16 +188,6 @@
       }
       nav.appendChild(link);
     });
-
-    // Temporary link to Dídac's profile page, until Your films (PR09) replaces it.
-    const profile = el("a", "site-nav__link", "My profile");
-    profile.href = "profile.html";
-    profile.dataset.nav = "profile";
-    if (isProfilePage()) {
-      profile.classList.add("site-nav__link--active");
-      profile.setAttribute("aria-current", "page");
-    }
-    nav.appendChild(profile);
 
     const tools = el("div", "site-header__tools");
 
@@ -386,13 +372,6 @@
         }
         nav.appendChild(link);
       });
-    const profile = el("a", "sheet-menu__link", "My profile");
-    profile.href = "profile.html";
-    if (isProfilePage()) {
-      profile.classList.add("sheet-menu__link--active");
-      profile.setAttribute("aria-current", "page");
-    }
-    nav.appendChild(profile);
     box.appendChild(nav);
 
     if (root.DiscoTheme) {
@@ -422,10 +401,6 @@
         });
     }
     return box;
-  }
-
-  function isProfilePage() {
-    return /\/profile\.html$/.test(root.location ? root.location.pathname : "");
   }
 
   function openMenu(button, config, active) {

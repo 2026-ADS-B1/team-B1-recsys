@@ -14,6 +14,8 @@
  *     (poster, plastic sheen, title label, TOP sticker). js/dvd.js uses the same parts
  *     for the case in the hand, so the box that lands is the box on the shelf.
  *
+ *   DiscoBox.ratingSticker(text)  the mustard "your rating" sticker (Your films, catalogue)
+ *
  * The page adds the click handler. Works in the browser as window.DiscoBox
  * (needs js/logic.js and js/poster.js first).
  */
@@ -82,5 +84,12 @@
     return button;
   }
 
-  root.DiscoBox = { render, nameOf, frontParts };
+  /** The mustard sticker of a member's own rating ("4.5★", "Seen ★4.5"). */
+  function ratingSticker(text) {
+    const sticker = el("span", "my-sticker", text);
+    sticker.setAttribute("aria-hidden", "true");
+    return sticker;
+  }
+
+  root.DiscoBox = { render, nameOf, frontParts, ratingSticker };
 })(window);

@@ -10,9 +10,10 @@
  *   street3d     3D street on the entry page (PR13; index.html has the empty
  *                <div id="street3d" hidden> for it).
  *   music        lo-fi music and the header speaker.
+ *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
  *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
  *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06, on),
- *                films (PR09), onboarding (PR11).
+ *                films (PR09, on), onboarding (PR11).
  *
  * Works in the browser as window.DiscoConfig (the flags plus the helpers below)
  * and in Node with require() for the tests.
@@ -27,7 +28,8 @@
     street3d: false,
     music: false,
     themedRooms: false,
-    pages: Object.freeze({ shelf: true, films: false, members: true, onboarding: false }),
+    catalogueShelfView: false,
+    pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: false }),
   });
 
   /** The store asked for in the address (?store=api), or null if none or not valid. */

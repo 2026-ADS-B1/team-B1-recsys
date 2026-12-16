@@ -239,10 +239,6 @@ def publish_online(version: str, params_path: str | Path = "params.yaml") -> Dic
     from src.tracking.config import load_settings as load_tracking_settings
     from src.serving.build_artifacts import build_serving_artifacts
 
-    # Without this file the build only warns, and the online app would lose its posters.
-    details = Path(load_serving_settings(params_path).movie_details_path)
-    if not details.exists():
-        raise FileNotFoundError(f"{details} is missing. Run `dvc pull` first.")
     settings = bucket.load_settings(params_path)
     # A model of another registry (a local test one) must never replace the team's files.
     with open(params_path, encoding="utf-8") as f:
@@ -253,6 +249,10 @@ def publish_online(version: str, params_path: str | Path = "params.yaml") -> Dic
             f"The registry in use ({uri}) is not the team's ({team_uri}), so its model "
             "is not copied to the team bucket. Unset MLFLOW_TRACKING_URI."
         )
+    # Without this file the build only warns, and the online app would lose its posters.
+    details = Path(load_serving_settings(params_path).movie_details_path)
+    if not details.exists():
+        raise FileNotFoundError(f"{details} is missing. Run `dvc pull` first.")
     manifest = build_serving_artifacts(output_dir=settings.artifacts_dir, config_path=params_path)
     if str(manifest["model_version"]) != str(version):
         raise RuntimeError(

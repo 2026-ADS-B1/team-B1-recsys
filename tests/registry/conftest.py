@@ -29,6 +29,32 @@ BASE_TAGS = {
 }
 
 
+# Kept before the fixture below replaces it.
+from src.registry import promote  # noqa: E402
+
+_REAL_PUBLISH = promote.publish_online
+
+
+@pytest.fixture(autouse=True)
+def published(tmp_path, monkeypatch):
+    """No test builds or uploads real files: keeps the versions the command would publish.
+
+    The bucket is also pointed to a temporary folder, so nothing can reach the team's one.
+    """
+    monkeypatch.setenv("BUCKET_ENDPOINT_URL", f"file://{(tmp_path / 'bucket').as_posix()}")
+    calls = []
+    monkeypatch.setattr(
+        promote, "publish_online",
+        lambda version, params_path="params.yaml": calls.append(version) or {"model_version": version},
+    )
+    return calls
+
+
+@pytest.fixture
+def real_publish():
+    return _REAL_PUBLISH
+
+
 @pytest.fixture
 def registry(tmp_path, monkeypatch):
     for var in ("MLFLOW_TRACKING_URI", "MLFLOW_TRACKING_USERNAME", "MLFLOW_TRACKING_PASSWORD"):

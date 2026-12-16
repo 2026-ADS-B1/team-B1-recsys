@@ -23,15 +23,15 @@
         document.documentElement.setAttribute("data-mode", mode);
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.2" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.3" />
   </head>
   <body>
     <header id="site-header" class="site-header"></header>
 
-    <main class="container">
+    <main class="container page">
       <section class="hero">
         <h1>What should I watch tonight?</h1>
         <p>Tell us who you are and what you feel like, and we'll pick a few movies for you.</p>
@@ -73,6 +73,7 @@
       </form>
 
       <div id="message" class="message" role="status" hidden></div>
+      <div id="page-state" role="status" hidden></div>
 
       <section id="results" class="results" hidden>
         <div class="results__header">
@@ -86,12 +87,14 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.2"></script>
-    <script src="js/rooms.js?v=6.10.2"></script>
-    <script src="js/theme.js?v=6.10.2"></script>
-    <script src="js/shell.js?v=6.10.2"></script>
-    <script src="js/logic.js?v=6.10.2"></script>
-    <script src="js/poster.js?v=6.10.2"></script>
-    <script src="app.js?v=6.10.2"></script>
+    <script src="js/config.js?v=6.10.3"></script>
+    <script src="js/rooms.js?v=6.10.3"></script>
+    <script src="js/theme.js?v=6.10.3"></script>
+    <script src="js/sheet.js?v=6.10.3"></script>
+    <script src="js/shell.js?v=6.10.3"></script>
+    <script src="js/states.js?v=6.10.3"></script>
+    <script src="js/logic.js?v=6.10.3"></script>
+    <script src="js/poster.js?v=6.10.3"></script>
+    <script src="app.js?v=6.10.3"></script>
   </body>
 </html>

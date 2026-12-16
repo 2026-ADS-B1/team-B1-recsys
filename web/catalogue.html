@@ -23,15 +23,15 @@
         document.documentElement.setAttribute("data-mode", mode);
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.2" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.2" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.3" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.3" />
   </head>
   <body>
     <header id="site-header" class="site-header" data-active="catalogue"></header>
 
-    <main class="container">
+    <main class="container page">
       <section class="hero">
         <h1>Movie catalogue</h1>
         <p>All the movies we can recommend.</p>
@@ -87,7 +87,7 @@
         <div id="genre-chips" class="genre-chips" role="group" aria-label="Genres"></div>
       </section>
 
-      <div id="catalogue-message" class="message" role="status" hidden></div>
+      <div id="catalogue-state" role="status" hidden></div>
 
       <section id="catalogue" class="results" hidden>
         <div class="results__header">
@@ -100,18 +100,18 @@
           <button id="next-page" class="button button--secondary" type="button">Next →</button>
         </nav>
       </section>
-
-      <p id="catalogue-loading" class="hint">Loading movies…</p>
     </main>
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.2"></script>
-    <script src="js/rooms.js?v=6.10.2"></script>
-    <script src="js/theme.js?v=6.10.2"></script>
-    <script src="js/shell.js?v=6.10.2"></script>
-    <script src="js/logic.js?v=6.10.2"></script>
-    <script src="js/poster.js?v=6.10.2"></script>
-    <script src="catalogue.js?v=6.10.2"></script>
+    <script src="js/config.js?v=6.10.3"></script>
+    <script src="js/rooms.js?v=6.10.3"></script>
+    <script src="js/theme.js?v=6.10.3"></script>
+    <script src="js/sheet.js?v=6.10.3"></script>
+    <script src="js/shell.js?v=6.10.3"></script>
+    <script src="js/states.js?v=6.10.3"></script>
+    <script src="js/logic.js?v=6.10.3"></script>
+    <script src="js/poster.js?v=6.10.3"></script>
+    <script src="catalogue.js?v=6.10.3"></script>
   </body>
 </html>

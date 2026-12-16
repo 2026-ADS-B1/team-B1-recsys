@@ -1,6 +1,7 @@
 /*
  * Videoclub Disco Loco – components: header, footer, panels, chips, badges,
- * post-it, TOP sticker, toast, posters, recommendation cards and catalogue rows.
+ * post-it, TOP sticker, toast, states (loading / empty / error), bottom sheet,
+ * posters, recommendation cards, catalogue rows, and the mobile layout (< 640px).
  * Colours only come from tokens.css.
  */
 
@@ -16,9 +17,9 @@
 }
 
 .site-header__inner {
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 10px 20px;
+  /* width and side padding come from .container */
+  padding-top: 10px;
+  padding-bottom: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -64,6 +65,11 @@
   border-radius: var(--radius-small) var(--radius-small) 0 0;
 }
 
+/* Menu button: only below 640px (see the mobile block). */
+.site-header .site-header__menu {
+  display: none;
+}
+
 .site-header__tools {
   display: flex;
   align-items: center;
@@ -104,7 +110,7 @@
   color: var(--muted);
   font-size: 0.85rem;
   text-align: center;
-  padding: 20px;
+  padding: 20px 0;
 }
 
 .site-footer p {
@@ -315,13 +321,24 @@
 
 /* ---------- toast (DiscoShell.toast) ---------- */
 
-.toast {
+/* The live region holds up to 2 toasts, stacked at the bottom centre. */
+.toast-region {
   position: fixed;
   left: 50%;
   bottom: 24px;
-  z-index: 50;
+  z-index: 60;
   transform: translateX(-50%);
-  max-width: calc(100% - 32px);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 100%;
   padding: 12px 20px;
   border-radius: var(--radius);
   border: 1px solid var(--accent);
@@ -334,12 +351,216 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
+}
+
+/* ---------- states: loading, empty, error (js/states.js) ---------- */
+
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 28px 20px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.state__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.state--loading .state__title {
+  font-family: var(--font-tech);
+  font-size: 1.05rem;
+  color: var(--muted);
+}
+
+.state__hint {
+  margin: 0;
+  color: var(--muted);
+  max-width: 46ch;
+}
+
+.state--error {
+  border-top: 4px solid var(--sticker);
+}
+
+.state__retry {
+  justify-self: center;
+  margin-top: 6px;
+}
+
+/* VHS cassette: a black shell with a label strip and a window with two reels. */
+.vhs {
+  position: relative;
+  width: 132px;
+  height: 78px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #1c1c1c;
+  border: 2px solid #3a3a3a;
+  box-shadow: var(--shadow);
+}
+
+.vhs__label {
+  display: block;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--stripe);
+}
+
+.vhs__window {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 10px;
+  height: 34px;
+  border-radius: 4px;
+  background: #4b3a2c;
+  border: 1px solid #000;
+}
+
+.vhs__reel {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  /* white hub with three spokes, so the turn is visible */
+  background:
+    radial-gradient(circle, #1c1c1c 0 3px, transparent 3.5px),
+    repeating-conic-gradient(#efe5d3 0 20deg, #8a8a8a 20deg 120deg);
+  border: 2px solid #efe5d3;
+  /* rewinding: both reels turn backwards */
+  animation: vhs-rewind 0.9s linear infinite;
+}
+
+@keyframes vhs-rewind {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vhs__reel,
+  .toast,
+  .sheet {
+    animation: none !important;
+  }
+}
+
+/* ---------- bottom sheet (js/sheet.js) ---------- */
+
+html.sheet-open {
+  overflow: hidden;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow);
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  animation: sheet-up 0.22s ease-out both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.sheet__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.sheet__handle {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.sheet__close {
+  width: 44px;
+  height: 44px;
+  font-size: 1.5rem;
+}
+
+.sheet__body {
+  padding-top: 12px;
+}
+
+/* Mobile menu (content of the sheet opened by the header Menu button). */
+.sheet-menu {
+  display: grid;
+  gap: 12px;
+}
+
+.sheet-menu__nav {
+  display: grid;
+}
+
+.sheet-menu__link {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-title);
+  font-size: 1.2rem;
+  text-decoration: none;
+}
+
+.sheet-menu__link--active {
+  color: var(--accent-text);
+}
+
+.sheet-menu__theme {
+  margin-top: 0;
+}
+
+.sheet-menu__join {
+  text-align: center;
 }
 
 /* ---------- posters (task #196) ---------- */
@@ -639,8 +860,108 @@
   font-family: var(--font-tech);
 }
 
-@media (max-width: 600px) {
+/* ---------- results while a new page loads (catalogue) ---------- */
+
+.results--busy {
+  opacity: 0.5;
+}
+
+/* ---------- mobile (< 640px, 01_DESIGN.md §14) ---------- */
+
+@media (max-width: 639.98px) {
+  /* Header: logo + Menu button; the links and tools are in the sheet. */
+  .site-header__inner {
+    flex-wrap: nowrap;
+  }
+
+  .site-logo {
+    font-size: 1.25rem;
+  }
+
+  .site-nav,
+  .site-header__tools {
+    display: none;
+  }
+
+  .site-header__menu:not([hidden]) {
+    display: inline-grid;
+    flex: none;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
   .panel {
     padding: 16px;
+  }
+
+  /* Recommendation cards: 2 columns. */
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    padding: 8px 8px 10px;
+  }
+
+  .card__title {
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .card__rank {
+    top: 14px;
+    right: 14px;
+  }
+
+  /* Catalogue rows stay one per line (they are wide), with the rating under the title. */
+  .movie {
+    grid-template-columns: 56px minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .movie__title {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+
+  /* Tap targets of at least 44 px. */
+  .genre-chip,
+  .segmented span,
+  .toggle {
+    min-height: 44px;
+  }
+
+  .genre-chip {
+    padding: 6px 14px;
+  }
+
+  .segmented span {
+    display: flex;
+    align-items: center;
+  }
+
+  .field {
+    max-width: 100%;
+  }
+
+  .postit {
+    font-size: 1.1rem;
+  }
+
+  .pager {
+    gap: 10px;
+  }
+
+  .pager .button--secondary {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .state {
+    padding: 22px 14px;
   }
 }

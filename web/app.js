@@ -5,11 +5,14 @@
  *   GET /genres, GET /moods  -> lists for the selectors
  *   POST /recommend          -> the recommended movies
  * The page logic (payload, cards, messages) is in js/logic.js.
+ * Loading, empty and "shop closed" states come from js/states.js (DiscoStates);
+ * the 404 (unknown user) and 422 (bad choice) messages stay in #message.
  */
 (function () {
   "use strict";
 
   const L = window.RecsysLogic;
+  const States = window.DiscoStates;
 
   // Same address as the API (the API serves this page). Can be changed with ?api=http://host:port
   const API_BASE = (new URLSearchParams(window.location.search).get("api") || "").replace(/\/$/, "");
@@ -27,6 +30,7 @@
     mood: document.getElementById("mood"),
     submit: document.getElementById("submit"),
     message: document.getElementById("message"),
+    state: document.getElementById("page-state"),
     results: document.getElementById("results"),
     summary: document.getElementById("summary"),
     model: document.getElementById("model"),
@@ -51,16 +55,17 @@
     });
   }
 
+  // null when the API cannot be reached, so the page can show the closed-shop state.
   async function loadList(path, key) {
     try {
       const response = await fetchWithTimeout(`${API_BASE}${path}`, {});
-      if (!response.ok) return [];
+      if (!response.ok) return null;
       const data = await response.json();
       const list = data[key];
       // /moods answers {mood: [genres]}, /genres answers [genre]
       return Array.isArray(list) ? list : Object.keys(list || {});
     } catch (error) {
-      return [];
+      return null;
     }
   }
 
@@ -146,6 +151,19 @@
   function setLoading(loading) {
     els.submit.disabled = loading;
     els.submit.textContent = loading ? "Finding movies…" : "Get recommendations";
+    if (loading) {
+      els.results.hidden = true;
+      States.loading(els.state);
+    } else if (els.state.querySelector(".state--loading")) {
+      States.clear(els.state);
+    }
+  }
+
+  // The API could not be reached: closed-shop state, Try again repeats the last action.
+  function showClosed(retry) {
+    els.results.hidden = true;
+    clearMessage();
+    States.error(els.state, { onRetry: retry });
   }
 
   // ---------- form behaviour ----------
@@ -164,6 +182,7 @@
   async function onSubmit(event) {
     event.preventDefault();
     clearMessage();
+    States.clear(els.state);
     const choices = currentChoices();
 
     if (!choices.isGuest && !L.isValidUserId(choices.userId)) {
@@ -187,6 +206,7 @@
           detail = "";
         }
         const error = L.errorForStatus(response.status, detail, choices.userId);
+        setLoading(false);
         els.results.hidden = true;
         showMessage(error.kind === "unknown_user" ? "warning" : "error", error.message, error.kind === "unknown_user");
         return;
@@ -198,20 +218,29 @@
       els.summary.textContent = L.summaryText(choices);
       els.model.textContent = L.modelText(data);
       els.model.hidden = !els.model.textContent;
+      setLoading(false);
       if (cards.length === 0) {
         els.results.hidden = true;
-        showMessage("info", "No recommendations found for your choices. Try another genre or mood.");
+        States.empty(els.state, States.messageFor("empty", "shelf"));
         return;
       }
       renderCards(cards);
       els.results.hidden = false;
     } catch (error) {
-      els.results.hidden = true;
-      const problem = L.errorForNetwork(error && error.name === "AbortError");
-      showMessage("error", problem.message);
+      setLoading(false);
+      showClosed(retrySubmit);
     } finally {
       setLoading(false);
     }
+  }
+
+  // Try again after a failed request: fill the selectors first if they are still empty.
+  async function retrySubmit() {
+    if (els.genre.options.length === 0 && els.mood.options.length === 0) {
+      const ok = await loadLists();
+      if (!ok) return;
+    }
+    els.form.requestSubmit();
   }
 
   // ---------- start ----------
@@ -222,13 +251,21 @@
     els.form.addEventListener("submit", onSubmit);
     updateUserIdField();
     updateFilterFields();
+    await loadLists();
+  }
 
+  // Genres and moods for the selectors. If the API is closed, Try again asks again.
+  async function loadLists() {
+    States.loading(els.state);
     const [genres, moods] = await Promise.all([loadList("/genres", "genres"), loadList("/moods", "moods")]);
-    fillSelect(els.genre, genres.slice().sort());
-    fillSelect(els.mood, moods.slice().sort());
-    if (genres.length === 0 && moods.length === 0) {
-      showMessage("error", L.errorForNetwork(false).message);
+    if (genres === null && moods === null) {
+      showClosed(loadLists);
+      return false;
     }
+    States.clear(els.state);
+    fillSelect(els.genre, (genres || []).slice().sort());
+    fillSelect(els.mood, (moods || []).slice().sort());
+    return true;
   }
 
   init();

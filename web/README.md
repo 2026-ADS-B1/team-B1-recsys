@@ -29,18 +29,20 @@ The page only talks to the recommendation API:
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
-| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toast, posters, cards, catalogue rows |
+| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
 | `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header (with the theme button), footer and toasts |
+| `js/shell.js` | `DiscoShell`: shared header (with the theme button and, on mobile, the Menu button), footer and toasts |
+| `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
+| `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `img/avatars/*.svg` | The 13 member avatars (used from PR05 on) |
 | `demo/team_seed.json` | Demo team members for the counter page (used from PR06 on) |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js` and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js` and the room colours |
 
 ## Open the page
 
@@ -94,8 +96,47 @@ movies there are in total. If the API cannot be reached it shows a friendly mess
 
 - **Unknown user ID** (404): explains it and offers a "Continue as guest" button.
 - **Wrong genre or mood** (422): shows what the API says.
-- **Service not available**: says how to start it (`uvicorn api.main:app`).
-- **Service too slow** (more than 5 seconds): asks to try again in a few moments.
+- **Loading**: a VHS tape rewinding and `Rewinding…`.
+- **Nothing found**: `This shelf is empty` / `Try another mood or genre` (recommendations), or
+  `This aisle is empty` and what was searched (catalogue).
+- **API stopped or too slow** (more than 5 seconds): `Be kind, rewind. The shop is closed for
+  a moment.` and a **Try again** button, which asks again (and loads the genres and moods if
+  they are still missing).
+
+### States (`js/states.js`)
+
+The loading, empty and error states look the same on every page. Each page has one empty
+container with `role="status"` (so screen readers announce the change), and the page script
+fills it:
+
+```js
+DiscoStates.loading(el);                         // VHS + "Rewinding…" (or your own text)
+DiscoStates.empty(el, { title, hint });          // defaults: "This shelf is empty" / "Try another mood or genre"
+DiscoStates.error(el, { onRetry: loadAgain });   // "Be kind, rewind. …" + Try again
+DiscoStates.clear(el);                           // empty and hidden again
+```
+
+`DiscoStates.messageFor(kind, context)` gives the copy of the design (`01_DESIGN.md` §13) for
+`"loading" | "empty" | "error"` in `"shelf" | "aisle" | "entry"` (the entry loading text is
+`Opening the store…`). The VHS reels are CSS only and stop with *Reduce motion*.
+
+### Mobile and the bottom sheet (`js/sheet.js`)
+
+Below **640 px** the header shows only the logo and a **Menu** button. The button opens a
+bottom sheet with the links, the theme button and the member area (an empty
+`#sheet-member` slot, filled when the member menu exists). Recommendation cards go in
+2 columns, buttons and chips are at least 44 px high, and nothing scrolls sideways at 360 px.
+
+The sheet is a reusable component (the DVD overlay will use it on mobile):
+
+```js
+const sheet = DiscoSheet.open(contentEl, { label: "Menu", onClose });
+sheet.close(); // or DiscoSheet.close()
+```
+
+It is a `role="dialog"` with `aria-modal`, focus stays inside (Tab / Shift+Tab go round),
+Esc, the × button or a click on the dimmed page close it, and focus goes back to the button
+that opened it.
 
 ## Look: rooms, modes and fonts
 
@@ -176,11 +217,19 @@ Links to pages that do not exist yet (*Your shelf*, *Your films*, *Become a memb
 hidden until their flag in `js/config.js` (`pages.shelf`, `pages.films`, `pages.members`)
 is turned on. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the recommendations page, the model in use (`Model: <name> v<version>`).
-`DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds.
+`DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds. At most 2 toasts
+are on screen (a third one removes the oldest); they are announced politely
+(`role="status"`, `aria-live="polite"`) and do not slide in with *Reduce motion*.
+
+**Same page width everywhere.** The header, the main content and the footer all use
+`.container` (max width `--page-width`, side padding `--page-gutter`, both in `tokens.css`),
+so the logo, the links and the content start at the same place on every page. The main
+content is `<main class="container page">`. `scrollbar-gutter: stable` keeps the same room
+for the scrollbar on short and long pages, so nothing moves sideways between pages.
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.2`: **change the `?v=` in every page when you
+them with a version, e.g. `app.js?v=6.10.3`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). For testing, `?store=api` in the address

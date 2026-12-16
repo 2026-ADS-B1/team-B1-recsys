@@ -16,6 +16,8 @@ html [hidden] {
 }
 
 html {
+  /* Same space for the scrollbar on short and long pages, so nothing moves sideways. */
+  scrollbar-gutter: stable;
   font-family: var(--font-body);
   background: var(--bg);
   color: var(--text);
@@ -79,12 +81,22 @@ a:hover {
 
 /* ---------- layout ---------- */
 
+/* One page width for everything: header, main content and footer use .container,
+   so the logo, the nav and the content start at the same place on every page. */
 .container {
   width: 100%;
   max-width: var(--page-width);
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
+}
+
+/* The main content of a page: <main class="container page">. */
+.page {
   flex: 1;
+  padding-top: 24px;
+  padding-bottom: 48px;
 }
 
 .hint {
@@ -196,8 +208,18 @@ a.button {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 639.98px) {
+  :root {
+    --page-gutter: 16px;
+  }
+
   .button--primary {
     width: 100%;
+  }
+
+  /* Tap targets of at least 44 px. */
+  .button,
+  .button--link {
+    min-height: 44px;
   }
 }

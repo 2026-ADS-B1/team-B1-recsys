@@ -179,6 +179,9 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
 | GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
+| POST | `/auth/signup` | Create a new account (returns user + signed Bearer token) |
+| POST | `/auth/login` | Sign in with username and password (returns user + signed Bearer token) |
+| POST | `/auth/logout` | Sign out and revoke the current Bearer token |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -333,6 +336,22 @@ restart the service (genre names must be written as in `GET /genres`).
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |
 | `scary` | Horror |
 | `thoughtful` | Drama, Documentary, War |
+
+### Accounts and sessions (`/auth`, US6.11 / #187)
+
+Passwords are stored only as salted `hashlib.scrypt` hashes, and sessions use HMAC-SHA256
+signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in production).
+
+- `POST /auth/signup` with `{username, password, display_name?, card_style?, avatar?}`:
+  - `username`: 3–20 characters (`A-Z`, `a-z`, `0-9`, `_`).
+  - `password`: at least 8 characters.
+  - `display_name`: optional, up to 20 characters (defaults to `username`).
+  - Returns `201` `{user: {id, username, display_name, card_style, avatar}, token}`.
+  - Errors: `409` username already taken; `422` invalid username, display name, or short password.
+- `POST /auth/login` with `{username, password}`:
+  - Returns `200` `{user, token}`, or `401` on wrong username/password.
+- `POST /auth/logout` with `Authorization: Bearer <token>`:
+  - Revokes the session token and returns `204`.
 
 ## Tests
 

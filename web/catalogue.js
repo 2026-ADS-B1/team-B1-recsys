@@ -5,21 +5,23 @@
  *   GET /genres  -> genres for the filter
  *   GET /movies?search=&genre=&director=&decade=&order=&page=&page_size=  -> one page of the catalogue
  * The page logic (address, paging, rows, messages) is in js/logic.js.
+ * Loading, empty ("This aisle is empty") and "shop closed" states come from
+ * js/states.js (DiscoStates).
  */
 (function () {
   "use strict";
 
   const L = window.RecsysLogic;
+  const States = window.DiscoStates;
 
   // Same address as the API (the API serves this page). Can be changed with ?api=http://host:port
   const API_BASE = (new URLSearchParams(window.location.search).get("api") || "").replace(/\/$/, "");
 
   const els = {
-    message: document.getElementById("catalogue-message"),
+    state: document.getElementById("catalogue-state"),
     section: document.getElementById("catalogue"),
     summary: document.getElementById("catalogue-summary"),
     list: document.getElementById("movie-list"),
-    loading: document.getElementById("catalogue-loading"),
     chips: document.getElementById("genre-chips"),
     clearGenres: document.getElementById("clear-genres"),
     previous: document.getElementById("previous-page"),
@@ -44,10 +46,17 @@
     return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
   }
 
-  function showMessage(kind, text) {
-    els.message.className = `message message--${kind}`;
-    els.message.textContent = text;
-    els.message.hidden = false;
+  // The API could not be reached: closed-shop state; Try again loads the genres
+  // (if they are still missing) and the page again.
+  function showClosed() {
+    els.section.hidden = true;
+    els.section.classList.remove("results--busy");
+    States.error(els.state, {
+      onRetry: () => {
+        if (els.chips.children.length === 0) loadGenres();
+        loadPage();
+      },
+    });
   }
 
   // ---------- genre filter ----------
@@ -145,15 +154,16 @@
 
   async function loadPage() {
     const request = ++lastRequest;
-    els.loading.hidden = false;
-    els.message.hidden = true;
+    // The old list stays (dimmed) under the rewinding tape until the new one arrives.
+    States.loading(els.state);
+    els.section.classList.add("results--busy");
+    els.section.setAttribute("aria-busy", "true");
     try {
       const url = L.catalogueUrl(state);
       const response = await fetchWithTimeout(`${API_BASE}${url}`);
       if (request !== lastRequest) return; // the user typed again meanwhile
       if (!response.ok) {
-        els.section.hidden = true;
-        showMessage("error", L.catalogueError(false));
+        showClosed();
         return;
       }
       const data = await response.json();
@@ -161,19 +171,26 @@
       const rows = L.toMovieRows(data);
       if (rows.length === 0) {
         els.section.hidden = true;
-        showMessage("info", L.noMoviesMessage(state));
+        // "This aisle is empty" + what was searched ("No movies found for …").
+        States.empty(els.state, {
+          title: States.messageFor("empty", "aisle").title,
+          hint: L.noMoviesMessage(state),
+        });
         return;
       }
+      States.clear(els.state);
       els.summary.textContent = L.catalogueSummary(data, rows.length);
       renderRows(rows);
       renderPager(L.pageInfo(data));
       els.section.hidden = false;
     } catch (error) {
       if (request !== lastRequest) return;
-      els.section.hidden = true;
-      showMessage("error", L.catalogueError(error && error.name === "AbortError"));
+      showClosed();
     } finally {
-      if (request === lastRequest) els.loading.hidden = true;
+      if (request === lastRequest) {
+        els.section.classList.remove("results--busy");
+        els.section.removeAttribute("aria-busy");
+      }
     }
   }
 

@@ -40,6 +40,9 @@ serving:
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
   min_ratings: 50
 
+  # Number of ratings asked during onboarding (US6.12 / #191).
+  onboarding_target: 10
+
   # Moods a user can choose in POST /recommend, and the genres linked to each one.
   # A movie matches a mood if it has at least one of its genres.
   # Genre names must be written exactly as in MovieLens (see GET /genres).

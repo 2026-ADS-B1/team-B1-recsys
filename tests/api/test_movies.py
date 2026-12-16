@@ -187,3 +187,43 @@ def test_catalogue_works_without_the_details_file(ratings, movies, tmp_path):
     svc = RecommenderService(ratings, movies, min_ratings=3, movie_details=details)
     first = get_movies(svc).json()["movies"][0]
     assert first["poster_url"] is None and first["director"] is None
+
+
+def test_movie_details_include_every_catalogue_field_and_null_rating(service_with_details):
+    with TestClient(create_app(service_with_details, web_dir=None)) as client:
+        response = client.get("/movies/1")
+        catalogue = client.get("/movies", params={"page_size": 100}).json()
+
+    assert response.status_code == 200
+    expected = next(movie for movie in catalogue["movies"] if movie["movie_id"] == 1)
+    assert response.json() == {**expected, "rating_histogram": response.json()["rating_histogram"], "my_rating": None}
+    assert response.json()["poster_url"] == "https://image.tmdb.org/t/p/w342/1.jpg"
+    assert response.json()["director"] == "Christopher Nolan"
+    assert response.json()["runtime_min"] == 148
+
+
+def test_movie_details_include_signed_in_users_saved_rating(service_with_details):
+    from api.saved_ratings import SavedProfile
+
+    def saved_profile(request):
+        if request.headers.get("Authorization") == "Bearer member":
+            return SavedProfile(ratings=[(1, 4.5)])
+        return None
+
+    with TestClient(
+        create_app(service_with_details, web_dir=None, saved_profile=saved_profile)
+    ) as client:
+        response = client.get(
+            "/movies/1", headers={"Authorization": "Bearer member"}
+        )
+
+    assert response.status_code == 200
+    assert response.json()["my_rating"] == 4.5
+
+
+def test_movie_details_return_404_for_unknown_movie(service):
+    with TestClient(create_app(service, web_dir=None)) as client:
+        response = client.get("/movies/999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Movie 999 is not in the catalogue."

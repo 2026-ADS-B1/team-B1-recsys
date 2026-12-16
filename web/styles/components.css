@@ -483,8 +483,19 @@
   }
 
   .dvd__case,
-  .dvd__label {
+  .dvd__label,
+  .dvd-case__flip,
+  .dvd-case__cover,
+  .dvd-case__inside,
+  .dvd-case__back,
+  .dvd-panel--info {
     transition: none !important;
+  }
+
+  .dvd-disc__spin,
+  .dvd-overlay__scrim,
+  .dvd-bar {
+    animation: none !important;
   }
 }
 
@@ -1585,52 +1596,511 @@ html.sheet-open {
   filter: brightness(1.08);
 }
 
-/* ---------- movie dialog (placeholder until the DVD overlay, PR07) ---------- */
+/* ---------- DVD overlay (js/dvd.js, 01_DESIGN.md §9) ----------
+ * The case is two panels: the film details on the left, the disc on the right.
+ * Closed, the front cover (the poster) lies on the disc; it swings open to the left.
+ * Turn over flips the whole case to show the back cover. */
 
-.movie-dialog {
-  width: min(640px, calc(100% - 32px));
-  padding: var(--space-panel);
+html.dvd-open {
+  overflow: hidden;
+}
+
+.dvd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  outline: none;
+}
+
+.dvd-overlay__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  animation: dvd-fade-in 0.25s ease both;
+}
+
+.dvd-overlay__stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(940px, calc(100vw - 48px));
+}
+
+.dvd-case {
+  --dvd-swing: 650ms;
+  position: relative;
+  width: 100%;
+  height: min(580px, calc(100vh - 120px));
+  perspective: 2200px;
+}
+
+.dvd-case--quick {
+  --dvd-swing: 320ms;
+}
+
+.dvd-case__flip {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease;
+}
+
+.dvd-case--turned .dvd-case__flip {
+  transform: rotateY(180deg);
+}
+
+.dvd-case__inside {
+  position: relative;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  perspective: 1800px;
+  backface-visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+
+.dvd-case--turned .dvd-case__inside {
+  visibility: hidden;
+}
+
+/* Panels: the plastic inside of the case. */
+.dvd-panel {
+  min-height: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
   box-shadow: var(--shadow);
 }
 
-.movie-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.6);
+.dvd-panel--info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 24px 24px 20px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px 0 0 10px;
+  opacity: 0;
+  transition: opacity calc(var(--dvd-swing) * 0.5) ease calc(var(--dvd-swing) * 0.4);
 }
 
-.movie-dialog__body {
+.dvd-case--open .dvd-panel--info {
+  opacity: 1;
+}
+
+.dvd-panel--disc {
+  position: relative;
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: 20px;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.06), transparent 60%),
+    var(--bg);
+  border-radius: 0 10px 10px 0;
+  box-shadow: var(--shadow), inset 0 0 30px rgba(0, 0, 0, 0.35);
 }
 
-.movie-dialog__title {
-  margin: 0 0 4px;
-  font-size: 1.6rem;
+.dvd-tray {
+  display: grid;
+  place-items: center;
+  width: 100%;
 }
 
-.movie-dialog__year {
-  margin: 0 0 12px;
-  font-family: var(--font-tech);
+.dvd-tray__hint {
+  margin: 0;
   color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
 }
 
-.movie-dialog__genres {
+/* The front cover: the poster, over the disc panel, hinged on its left edge. */
+.dvd-case__cover {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform var(--dvd-swing) cubic-bezier(0.4, 0.1, 0.25, 1);
+}
+
+.dvd-case--open .dvd-case__cover {
+  transform: rotateY(-180deg);
+}
+
+.dvd-case__cover-front,
+.dvd-case__cover-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  border-radius: 0 10px 10px 0;
+  box-shadow: var(--shadow);
+}
+
+.dvd-case__cover-front .poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+.dvd-case__cover-back {
+  transform: rotateY(180deg);
+  border-radius: 10px 0 0 10px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.25), transparent 30%), var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* Back cover (Turn over). */
+.dvd-case__back {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 10px;
+  padding: 36px 40px 28px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  transform: rotateY(180deg);
+  backface-visibility: hidden;
+  visibility: hidden;
+  transition: visibility 0s linear 0.3s;
+}
+
+.dvd-case--turned .dvd-case__back {
+  visibility: visible;
+}
+
+.dvd-back__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 2.1rem;
+  line-height: 1.15;
+}
+
+.dvd-back__year {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.dvd-back__line {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.dvd-back__strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--stripe);
+  color: var(--stripe-text);
+}
+
+.dvd-back__shop {
+  font-family: var(--font-logo);
+  font-size: 1.4rem;
+}
+
+.dvd-back__barcode {
+  width: 140px;
+  height: 36px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      var(--stripe-text) 0 2px,
+      transparent 2px 4px,
+      var(--stripe-text) 4px 5px,
+      transparent 5px 8px,
+      var(--stripe-text) 8px 11px,
+      transparent 11px 12px
+    ),
+    #fff;
+  border: 4px solid #fff;
+}
+
+/* Film details (left panel and mobile sheet). */
+.dvd-info__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dvd-info__title {
+  margin: 0;
+  font-size: 1.9rem;
+  line-height: 1.15;
+}
+
+.dvd-info__title:focus {
+  outline: none;
+}
+
+.dvd-info__title:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.dvd-info__sticker {
+  flex: none;
+}
+
+.dvd-info__facts {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.dvd-info__genres {
   list-style: none;
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.movie-dialog__actions {
+.dvd-info__synopsis {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+
+.dvd-info__text {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.dvd-info__text--clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+.dvd-info__postit {
+  margin: 4px 0 4px 4px;
+}
+
+.dvd-wait {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.dvd-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-style: italic;
+}
+
+/* Stars slot (PR08 fills it). Guests: dimmed stars and "Members only". */
+.dvd-stars--guest {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.dvd-stars__icons {
+  color: var(--muted);
+  font-size: 1.4rem;
+  letter-spacing: 2px;
+  opacity: 0.5;
+}
+
+.dvd-stars__text {
+  margin: 0;
+  font-family: var(--font-tech);
+}
+
+.dvd-stars__join {
+  color: var(--accent-text);
+}
+
+/* If you like this: 3 small boxes. */
+.dvd-similar {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.dvd-similar__title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dvd-similar__row {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 6px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 96px));
+  gap: 18px;
+}
+
+.dvd-similar .dvd__title {
+  font-size: 0.8rem;
+}
+
+/* The disc: the poster as a round label with a hole; spins slowly on hover. */
+.dvd-disc {
+  display: block;
+  width: min(330px, 82%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dvd-disc:focus-visible {
+  outline-offset: 6px;
+  border-radius: 50%;
+}
+
+.dvd-disc__spin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 34%, rgba(255, 255, 255, 0.35) 34.5% 35.5%, transparent 36%),
+    conic-gradient(from 20deg, #d9d9d9, #a7c7e7, #e8d3f0, #f4e6b3, #c9e8d6, #d9d9d9, #b8b8c8, #d9d9d9);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.dvd-disc:hover .dvd-disc__spin,
+.dvd-disc:focus-visible .dvd-disc__spin {
+  animation: dvd-spin 6s linear infinite;
+}
+
+.dvd-disc__label {
+  width: 66%;
+  height: 66%;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25);
+}
+
+.dvd-disc__label .poster {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  border-radius: 0;
+}
+
+.dvd-disc__label .poster__title {
+  font-size: 0.85rem;
+}
+
+.dvd-disc__hole {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12%;
+  height: 12%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--bg);
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.55), 0 0 0 6px rgba(0, 0, 0, 0.25);
+}
+
+.dvd-disc--small {
+  width: 72px;
+}
+
+.dvd-disc--small .dvd-disc__hole {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+@keyframes dvd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dvd-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The bar: Previous · Next · Turn over · Close. */
+.dvd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  animation: dvd-fade-in 0.3s ease 0.3s both;
+}
+
+.dvd-bar__button {
+  margin-top: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+
+.dvd-bar__close {
+  border-color: var(--accent);
+}
+
+/* Mobile: the bottom sheet (§9 order). */
+.dvd-sheet {
+  display: grid;
+  gap: 14px;
+}
+
+.dvd-sheet__top {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.dvd-sheet__heading {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.dvd-sheet__trailer {
+  justify-self: stretch;
+  text-align: center;
+}
+
+.dvd-sheet .dvd-similar__row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 /* ---------- entry: the 2D shop sign (index.html, 01_DESIGN.md §7) ---------- */
@@ -2144,15 +2614,6 @@ html.sheet-open {
   .filter-chip__clear {
     width: 44px;
     height: 44px;
-  }
-
-  .movie-dialog__body {
-    grid-template-columns: 110px minmax(0, 1fr);
-    gap: 14px;
-  }
-
-  .movie-dialog__title {
-    font-size: 1.3rem;
   }
 
   /* Header: logo + Menu button; the links and tools are in the sheet. */

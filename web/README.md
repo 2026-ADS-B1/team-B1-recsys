@@ -36,7 +36,7 @@ PR09 replaces it.
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
 | `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres |
-| `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, placeholder movie dialog (`openMovie`), `refreshShelf` |
+| `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
@@ -55,10 +55,11 @@ PR09 replaces it.
 | `js/card.js` | `DiscoCard`: the member card (`render`, `print`) |
 | `js/counter.js` | `DiscoCounter`: counter helpers without HTML (`validateApplication`, `fieldErrorsFrom`, `fanLayout`, `avatarLabel`, `welcomeText`, `carryParams`), tested with Node |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
-| `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
-| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`), tested with Node |
+| `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
+| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`), tested with Node |
 | `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
 | `js/box.js` | `DiscoBox`: the DVD box (poster front, angled case with a spine, title on hover / focus, TOP sticker) |
+| `js/dvd.js` | `DiscoDVD`: the DVD overlay, the movie page (the box flies and opens, details, disc for the trailer, similar films, back cover; bottom sheet on mobile) |
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession` (Dídac): session persistence (`localStorage` `recsys.session`), used by the store; tested with Node |
@@ -67,7 +68,7 @@ PR09 replaces it.
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js` and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, the DVD overlay helpers (`tests/dvd.test.js`) and the room colours |
 
 ## Open the page
 
@@ -236,9 +237,9 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 - **DVD boxes** (`js/box.js`): real buttons named "Title (Year)"; title and year show on
   hover / focus. The **TOP sticker** shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
   `POST /recommend` does not send those fields yet, so no sticker on the shelf for now.
-- **Opening a film:** `openMovie(movie, list, index)` opens a simple dialog (poster, title,
-  year, genres and the post-it `Because you liked …` when the answer has `because`). The
-  DVD overlay replaces it in PR07, in that one function.
+- **Opening a film:** `openMovie(movie, list, index)` opens the DVD overlay (below) on the
+  films of both shelves, so Previous / Next go through the whole page. When it closes after
+  a rating (`onClose({ratedSomething})`, PR08) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
 - **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
@@ -253,6 +254,45 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 
 To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for a member,
 `await DiscoStore.signOut()` then reload for a guest.
+
+
+### DVD overlay, the movie page (`js/dvd.js`, US6.15 #199)
+
+`DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
+The shelf uses it now; the catalogue and Your films will call it the same way.
+
+- **Desktop:** the page dims, the box flies to the centre (FLIP with transforms) and the case
+  opens: the cover (the poster) swings to the left.
+  - **Left panel:** title, year · runtime (`1 h 52 min`) · director, the TOP sticker
+    (same rule as the boxes), genre chips, the synopsis in 4 lines with **More**, the
+    post-it `Staff pick · because you liked <title>` (only when the recommendation has
+    `because`), the stars slot `<div data-slot="stars">` and **If you like this** (3
+    similar boxes).
+  - **Right panel:** the disc, with the poster as a round label and a hole. It spins
+    slowly on hover. A click opens the YouTube search `<title> <year> trailer` in a new tab.
+  - **Back cover:** title, year, the first sentence of the synopsis, and the Disco Loco
+    strip with a barcode.
+- **Bar:** Previous · Next (through the list, going round at the ends) · Turn over · Close.
+- **Keys:** ← / → previous / next. Enter turns the case over when the focus is not on a
+  button or link. Esc closes. Tab stays inside the overlay. On close the focus goes back
+  to the box (`boxFor(index)`).
+- **Similar films:** clicking one shows it in the same case. Previous / Next still go
+  through the original list.
+- **Stars:** PR08 fills the slot (`renderStars(slot, movie, {markRated})`; `markRated()`
+  makes `onClose` say `ratedSomething: true`). Until then a guest sees dimmed stars,
+  `Members only` and a link to Become a member; for a member the slot stays empty.
+- **Mobile (< 640 px):** a bottom sheet (`DiscoSheet`), in this order: poster + title
+  (+ a small disc), year/runtime/director + synopsis, post-it, stars, **Watch the
+  trailer**, similar films.
+- **Reduced motion:** no flight, no swing, no spin. Everything appears at once.
+- **Data:** the overlay shows what the list already has at once. It then asks
+  `DiscoStore.movieDetails(id, {title})` (`GET /movies/{id}`; if that answers 404/405,
+  `GET /movies?search=<title>` and the same `movie_id`) and `DiscoStore.similar(id, 3)`
+  (`GET /movies/{id}/similar?n=3`) in parallel. Each panel that waits shows
+  `Rewinding…`. Missing fields are hidden (never "null"). If a request fails, the known
+  data stays and a small note shows only where something is missing (`Some details are
+  not available right now.`, `Similar films are not available right now.`). Answers are
+  kept while the page is open, so Previous / Next do not ask twice.
 
 ### Personal or popular
 
@@ -323,7 +363,7 @@ bottom sheet with the links, the theme button and the member area (`#sheet-membe
 signed in and the member menu; Become a member for a guest, once the counter exists). Recommendation cards go in
 2 columns, buttons and chips are at least 44 px high, and nothing scrolls sideways at 360 px.
 
-The sheet is a reusable component (the DVD overlay will use it on mobile):
+The sheet is a reusable component (the DVD overlay uses it on mobile):
 
 ```js
 const sheet = DiscoSheet.open(contentEl, { label: "Menu", onClose });

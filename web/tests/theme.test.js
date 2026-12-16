@@ -67,12 +67,19 @@ test("?room= in the address wins over the member's room, for testing", () => {
 // ---------- the inline script in each page ----------
 
 const WEB = path.join(__dirname, "..");
-const pages = fs.readdirSync(WEB).filter((name) => name.endsWith(".html"));
+// profile.html only redirects to films.html: it has no colours and no CSS.
+const pages = fs.readdirSync(WEB).filter((name) => name.endsWith(".html") && name !== "profile.html");
 
 function inlineRooms(html) {
   const match = html.match(/var rooms = (\[[^\]]*\]);/);
   return match ? JSON.parse(match[1]) : null;
 }
+
+test("profile.html redirects to Your films and keeps ?store= and #edit-card", () => {
+  const html = fs.readFileSync(path.join(WEB, "profile.html"), "utf8");
+  assert.ok(html.includes('location.replace("films.html" + location.search + location.hash)'));
+  assert.ok(!html.includes('rel="stylesheet"'));
+});
 
 test("every page sets the room and mode in <head>, before the stylesheets", () => {
   assert.ok(pages.length >= 2);

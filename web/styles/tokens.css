@@ -213,7 +213,7 @@
   --muted: #a88b87;
   --logo: #e0474f;
   --accent: #e0474f;
-  --stripe: #e0474f;
+  --stripe: #d04249; /* AA: white on #e0474f is 4.1:1; this is 4.6:1 */
   --stripe-text: #fff;
   --sticker: #e0474f;
   --sticker-text: #fff;
@@ -273,7 +273,7 @@
   --muted: #a3a08f;
   --logo: #bcc39c;
   --accent: #83946e;
-  --stripe: #83946e;
+  --stripe: #6b7a59; /* AA: white on #83946e is 3.3:1; this is 4.6:1 */
   --stripe-text: #fff;
   --sticker: #c8322b;
   --sticker-text: #fff;
@@ -333,7 +333,7 @@
   --muted: #a49cb3;
   --logo: #c3b2e0;
   --accent: #8c77b8;
-  --stripe: #8c77b8;
+  --stripe: #7a65a6; /* AA: white on #8c77b8 is 3.9:1; this is 5.0:1 */
   --stripe-text: #fff;
   --sticker: #c8322b;
   --sticker-text: #fff;

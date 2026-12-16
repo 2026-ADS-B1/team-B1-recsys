@@ -19,6 +19,7 @@ test("the header links are Your shelf, Catalogue and Your films, in that order",
 test("links to pages that do not exist yet are hidden", () => {
   const config = C.build("");
   config.pages.shelf = false;
+  config.pages.films = false;
   const hidden = S.navItems(config, null).map((i) => [i.id, i.hidden]);
   assert.deepEqual(hidden, [
     ["shelf", true],
@@ -99,8 +100,13 @@ test("member menu links to pages that do not exist yet are hidden, Sign out neve
 
 test("Switch member goes to the counter, which is open by default since PR06", () => {
   const shown = S.memberMenuItems(C.build("")).filter((i) => !i.hidden);
-  assert.deepEqual(shown.map((i) => i.id), ["switch", "signout"]);
-  assert.equal(shown[0].href, "members.html");
+  assert.deepEqual(shown.map((i) => i.id), ["films", "card", "switch", "signout"]);
+  assert.equal(shown[2].href, "members.html");
+});
+
+test("Your films is open since PR09, and Edit your card opens its dialog there", () => {
+  assert.equal(S.navItems(C.build(""), "films")[2].hidden, false);
+  assert.equal(S.memberMenuItems(C.build(""))[1].href, "films.html#edit-card");
 });
 
 test("a guest sees Sign in and Become a member, both at the counter", () => {

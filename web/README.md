@@ -19,13 +19,13 @@ The page only talks to the recommendation API:
 | `POST /auth/demo`, `/auth/login`, `/auth/signup`, `/auth/logout` | Counter: demo sign-in, sign in, become a member; Sign out (through `js/store.js`) |
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
-| `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres` | My profile page: read, change, and remove ratings and edit favourite genres |
-| `PUT /me/card`, `GET /onboarding/movies`, `GET /movies/{id}`, `GET /movies/{id}/similar` | Through `js/store.js` only (member card, onboarding, movie details, similar films) |
+| `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres`, `PUT /me/card` | Your films and the DVD case: the card, the ratings and the favourite genres (through `js/store.js`) |
+| `GET /onboarding/movies`, `GET /movies/{id}`, `GET /movies/{id}/similar` | Through `js/store.js` only (onboarding, movie details, similar films) |
 
 From PR04 on, all account and rating calls go through **`js/store.js`** (see "The store"
 below). Since PR06 the counter (`members.html`) replaces the temporary sign-in panel of
-US6.11 in `index.html`; the temporary `profile.html` still calls the API itself until
-PR09 replaces it.
+US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the temporary
+`profile.html`.
 
 ## Files
 
@@ -35,21 +35,23 @@ PR09 replaces it.
 | `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
-| `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres (picked with `js/genres-picker.js`) |
+| `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
+| `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
-| `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings; saves genres through the store |
+| `films.js` | Your films behaviour, all member data through `js/store.js` |
+| `profile.js` | Page script of the old My profile page; no page loads it any more |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf` and `members` are on, `films`, `onboarding` off), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf`, `members` and `films` are on, `onboarding` off), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, temporary "My profile" link and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
+| `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
 | `js/member.js` | `DiscoMember`: member helpers without HTML (`tasteOf`, `formatSince`, `displayNameOf`, the 13 avatars, sign-up / card / rating checks), tested with Node |
 | `js/store.js` | `DiscoStore`: the only door to members and ratings (real API by default, mock for tests and plan B), tested with Node |
 | `js/card.js` | `DiscoCard`: the member card (`render`, `print`) |
@@ -67,13 +69,15 @@ PR09 replaces it.
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `js/session.js` | `RecsysSession` (Dídac): session persistence (`localStorage` `recsys.session`), used by the store; tested with Node |
-| `js/profile.js` | `RecsysProfile`: My profile page logic without HTML, tested with Node |
+| `js/profile.js` | `RecsysProfile`: helpers of the old My profile page; Your films uses its `profileErrorMessage`, tested with Node |
+| `js/stats.js` | `DiscoStats`: Your films without HTML (the four stats, filters, sorts, at most 6 detail requests at a time), tested with Node |
+| `js/avatar-picker.js` | `DiscoAvatarPicker`: the avatar and room choices, shared by the counter and Edit your card |
 | `img/avatars/*.svg` | The 13 member avatars (member card, header chip) |
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
 | `dev/controls.html` | Dev only, not linked: the stars (member and guest) and the genres picker, with a fake store |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, `js/genres-picker.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/stats.js`, `js/surprise.js`, `js/counter.js`, `js/genres-picker.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
 
 ## Open the page
 
@@ -132,9 +136,8 @@ sheet); a member's *Switch member* goes to the counter.
 The counter replaces the temporary sign-in panel of `index.html` (Guest / Demo users /
 Log in / Sign up) and its `app.js`. Your `js/session.js` stays: the store keeps the token
 with it (`recsys.session`). The header no longer has the hidden `#session-bar`; the
-member chip and the counter replace it (`renderTopbarSession` stays in `session.js` but
-no page calls it except `profile.html`, where it finds no bar and does nothing, until
-PR09).
+member chip and the counter replace it (`renderTopbarSession` stays in `session.js`, but
+no page calls it since PR09).
 
 | Page action | Store method | Endpoint |
 |---|---|---|
@@ -218,8 +221,8 @@ DiscoCard.print(card); // Promise: slides out of a slot (~2 s), fields typed one
 (`card_style`, through `DiscoTheme.setMember`); a guest gets the saved room or Walnut.
 
 **Header member chip.** Mini avatar + name; its menu has *Your films*, *Edit your card*,
-*Switch member* (→ the counter, `members.html`) and *Sign out* (*Your films* and *Edit your
-card* stay hidden until `pages.films`). A guest sees **Sign in** and **Become a member**
+*Switch member* (→ the counter, `members.html`) and *Sign out*. *Edit your card* goes to
+`films.html#edit-card`. A guest sees **Sign in** and **Become a member**
 (both at the counter). Esc or a click outside closes the menu.
 
 **Card preview (dev).** http://127.0.0.1:8000/dev/cards.html shows the six demo cards in
@@ -261,10 +264,47 @@ To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for
 `await DiscoStore.signOut()` then reload for a guest.
 
 
+### Your films (`films.html`, US6.10 #250)
+
+The member's shelf at home (`01_DESIGN.md` §12). A guest is sent to the counter.
+
+- **Card:** the big member card with **Taste** from the ratings of 4★ or more.
+- **Four stats:** films rated and average; rating spread (0.5 to 5); tougher or kinder than
+  the shop (your rating − `mean_rating`, under 0.1 is "You agree with the shop"); hours of
+  cinema (`runtime_min`).
+- **Films:** *Shelf* (DVD boxes) or *Grid* (rows), each with a mustard sticker with your
+  rating. Filters **All / Favourites (4★+) / Genre**, sort **Recent / Your rating / Title**.
+  "Recent" is the order of `GET /me/ratings` (newest first).
+- **Re-rate or remove a rating:** open the film (DVD case, `js/stars.js`); the page reads the
+  ratings again when the case closes.
+- **Edit your card** (also from the header menu, `films.html#edit-card`): name, room with a
+  live card preview, avatar. The username cannot be changed. The card, the header chip and
+  the room change at once.
+- **Edit favourite genres:** the genre cards, 1 to 5.
+
+#### For Dídac (#190)
+
+`profile.html` now only redirects to `films.html`. Everything it did is on the new page:
+ratings (list, change, remove), favourite genres, the guest and error states. This page
+calls only the store:
+
+| Store method | Endpoint |
+|---|---|
+| `me()` | `GET /me` |
+| `ratings()` | `GET /me/ratings` |
+| `movieDetails(id)` | `GET /movies/{id}` (one per rated film, 6 at a time, cached for the page) |
+| `similar(id, 3)` (DVD case) | `GET /movies/{id}/similar` |
+| `rate` / `unrate` (DVD case) | `PUT` / `DELETE /me/ratings/{id}` |
+| `updateCard` | `PUT /me/card` (only the changed fields) |
+| `setGenres` | `PUT /me/genres` |
+
+Plus `GET /genres` for the genre cards. The session stays in your `js/session.js`.
+No API change is needed.
+
 ### DVD case, the movie page (`js/dvd.js`, US6.15 #199)
 
 `DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
-The shelf uses it now; the catalogue and Your films will call it the same way.
+The shelf and Your films use it; the catalogue will call it the same way.
 
 **One 3D object from start to end** (CSS 3D on real DOM, so the text stays real and
 accessible; no Three.js). It is never replaced by a pop-up panel, and it uses the screen:
@@ -438,8 +478,8 @@ that opened it.
   asks `How was it? Rate it so we stop suggesting it.`, because a rating is how the API
   knows a film was seen. For a rated film it reads `Seen ★4`.
 - When the case closes after any rating change, the shelf says `Your shelf has been restocked` once.
-- **Favourite genres** (`js/genres-picker.js`): 1 to 5 cards, used on the profile page and
-  saved with `DiscoStore.setGenres` (`PUT /me/genres`). Your films and the onboarding reuse it:
+- **Favourite genres** (`js/genres-picker.js`): 1 to 5 cards, used on Your films and
+  saved with `DiscoStore.setGenres` (`PUT /me/genres`). The onboarding will reuse it:
 
 ```js
 slot.appendChild(DiscoGenresPicker.render({ genres, selected, min: 1, max: 5, onChange }));
@@ -521,7 +561,7 @@ Grace. Technical data (year, rank, score, pages): Special Elite. Body text: the 
 and `<footer id="site-footer">` placeholders and loads `js/shell.js` after them; the script
 builds both by itself, so they never depend on the page script. `data-active` (`shelf`,
 `catalogue`, `films`, or nothing) marks the link of the current page.
-Links to pages that do not exist yet (*Your films*, onboarding) stay hidden until their
+Links to pages that do not exist yet (onboarding) stay hidden until their
 flag in `js/config.js` (`pages.films`, `pages.onboarding`) is turned on. `pages.members`
 is on since PR06 (Sign in, Become a member, Switch member). `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the shelf, the model in use (`Model: <name> v<version>`).

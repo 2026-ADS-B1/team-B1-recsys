@@ -1,0 +1,102 @@
+// Tests of the header and footer helpers (js/shell.js). Run with:  node --test web/tests/*.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const S = require("../js/shell.js");
+const C = require("../js/config.js");
+
+test("the header links are Your shelf, Catalogue and Your films, in that order", () => {
+  const items = S.navItems(C.build(""), null);
+  assert.deepEqual(
+    items.map((i) => [i.label, i.href]),
+    [
+      ["Your shelf", "shelf.html"],
+      ["Catalogue", "catalogue.html"],
+      ["Your films", "films.html"],
+    ]
+  );
+});
+
+test("links to pages that do not exist yet are hidden", () => {
+  const config = C.build("");
+  config.pages.shelf = false;
+  const hidden = S.navItems(config, null).map((i) => [i.id, i.hidden]);
+  assert.deepEqual(hidden, [
+    ["shelf", true],
+    ["catalogue", false],
+    ["films", true],
+  ]);
+
+  config.pages.shelf = true;
+  assert.equal(S.navItems(config, null)[0].hidden, false);
+});
+
+test("the Your shelf link is on by default (the shelf exists since PR05)", () => {
+  assert.equal(S.navItems(C.build(""), null)[0].hidden, false);
+});
+
+test("only the link of the current page is active", () => {
+  const items = S.navItems(C.build(""), "catalogue");
+  assert.deepEqual(
+    items.filter((i) => i.active).map((i) => i.id),
+    ["catalogue"]
+  );
+  assert.equal(S.navItems(C.build(""), null).some((i) => i.active), false);
+});
+
+test("the logo goes to the home page until the shelf exists", () => {
+  const config = C.build("");
+  config.pages.shelf = false;
+  assert.equal(S.logoHref(config), "index.html");
+  config.pages.shelf = true;
+  assert.equal(S.logoHref(config), "shelf.html");
+  assert.equal(S.logoHref(C.build("")), "shelf.html");
+});
+
+test("the footer says which model is in use, with its version when there is one", () => {
+  assert.equal(S.modelLabel({ model_name: "recommender", model_version: "3" }), "Model: recommender v3");
+  assert.equal(S.modelLabel({ model_name: "popularity" }), "Model: popularity");
+  assert.equal(S.modelLabel({}), "");
+  assert.equal(S.modelLabel(null), "");
+});
+
+test("the active header link comes from data-active on the header, unknown values give none", () => {
+  assert.equal(S.activeFrom("catalogue"), "catalogue");
+  assert.equal(S.activeFrom(" Films "), "films");
+  assert.equal(S.activeFrom(""), null);
+  assert.equal(S.activeFrom(undefined), null);
+  assert.equal(S.activeFrom("admin"), null);
+});
+
+test("at most 2 toasts: a new toast removes the oldest when 2 are on screen", () => {
+  assert.equal(S.TOAST_MAX, 2);
+  assert.deepEqual(S.toastsToDrop([], 2), []);
+  assert.deepEqual(S.toastsToDrop(["a"], 2), []);
+  assert.deepEqual(S.toastsToDrop(["a", "b"], 2), ["a"]);
+  assert.deepEqual(S.toastsToDrop(["a", "b", "c"], 2), ["a", "b"]);
+});
+
+test("the member menu has Your films, Edit your card, Switch member and Sign out", () => {
+  const config = C.build("");
+  config.pages = { shelf: true, films: true, members: true };
+  assert.deepEqual(
+    S.memberMenuItems(config).map((i) => [i.label, i.hidden]),
+    [
+      ["Your films", false],
+      ["Edit your card", false],
+      ["Switch member", false],
+      ["Sign out", false],
+    ]
+  );
+  assert.equal(S.memberMenuItems(config)[3].action, "signout");
+});
+
+test("member menu links to pages that do not exist yet are hidden, Sign out never is", () => {
+  const hidden = S.memberMenuItems(C.build("")).filter((i) => !i.hidden).map((i) => i.id);
+  assert.deepEqual(hidden, ["signout"]);
+});
+
+test("the member chip shows the display name or the username, and a known avatar", () => {
+  assert.deepEqual(S.chipOf({ display_name: "Carla", username: "carla", avatar: "tulip" }), { name: "Carla", avatar: "tulip" });
+  assert.deepEqual(S.chipOf({ display_name: "", username: "lola_01", avatar: "dragon" }), { name: "lola_01", avatar: "popcorn" });
+  assert.equal(S.chipOf(null), null);
+});

@@ -263,10 +263,6 @@ class RecommenderService:
             movie_details=details,
         )
 
-    def get_movie(self, movie_id: int) -> dict | None:
-        """Return catalogue metadata for `movie_id`, or None if it does not exist."""
-        return self._movie_by_id.get(movie_id)
-
     def canonical_genre(self, genre: str) -> str:
         """'drama' or ' Drama ' -> 'Drama'. Raises UnknownGenreError if it doesn't exist."""
         canonical = self._genre_lookup.get(genre.strip().lower())

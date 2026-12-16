@@ -3,7 +3,7 @@
  *
  * Small functions that turn the user's choices into a request and the API
  * answer into what the page shows. They are kept apart from the page code
- * (app.js) so they can be tested with `node --test web/tests/*.test.js`.
+ * so they can be tested with `node --test web/tests/*.test.js`.
  *
  * Works in the browser (as window.RecsysLogic) and in Node (module.exports).
  */
@@ -257,6 +257,45 @@
     };
   }
 
+  // ---------- catalogue as aisles (01_DESIGN.md §10) ----------
+
+  /** The aisle sign: "The whole shop", "Aisle · Sci-Fi" or "Aisle · Sci-Fi +2". */
+  function aisleTitle(genres) {
+    const list = Array.isArray(genres) ? genres : [];
+    if (!list.length) return "The whole shop";
+    return `Aisle · ${genreButtonText(list)}`;
+  }
+
+  /** Text of the genre dropdown button: "Genre", "Sci-Fi" or "Sci-Fi +2". */
+  function genreButtonText(genres) {
+    const list = Array.isArray(genres) ? genres : [];
+    if (!list.length) return "Genre";
+    return list.length === 1 ? list[0] : `${list[0]} +${list.length - 1}`;
+  }
+
+  /** The pages text of the catalogue: "Shelf 1 of 211" (the same counting as pageInfo). */
+  function shelfText(page, total, pageSize) {
+    const info = pageInfo({ page, total, page_size: pageSize });
+    return `Shelf ${info.page.toLocaleString("en-US")} of ${info.totalPages.toLocaleString("en-US")}`;
+  }
+
+  // ---------- "already seen" stickers ----------
+
+  /** movie_id -> rating, from the answer of DiscoStore.ratings(). */
+  function ratingsById(ratings) {
+    const map = new Map();
+    (Array.isArray(ratings) ? ratings : []).forEach((r) => {
+      if (r && Number.isFinite(r.rating)) map.set(Number(r.movie_id), r.rating);
+    });
+    return map;
+  }
+
+  /** "Seen ★4.5" for a film the member rated, else "" (no sticker; guests have no ratings). */
+  function seenSticker(ratings, movieId) {
+    const rating = ratings ? ratings.get(Number(movieId)) : undefined;
+    return Number.isFinite(rating) ? `Seen ★${rating}` : "";
+  }
+
   /**
    * What each catalogue row shows, in the order received from the API
    * (the API orders the movies by number of ratings, most rated first).
@@ -309,7 +348,136 @@
     return "🔌 The movie catalogue is not available right now. Please make sure the API is running (uvicorn api.main:app) and try again.";
   }
 
+  // ---------- TOP sticker (01_DESIGN.md §8) ----------
+
+  /** The TOP sticker needs a mean of at least 4.2 from at least 50 ratings. */
+  const TOP_MIN_MEAN = 4.2;
+  const TOP_MIN_RATINGS = 50;
+
+  /**
+   * True when a movie gets the TOP sticker: mean_rating >= 4.2 and n_ratings >= 50.
+   * Movies without these fields (POST /recommend does not send them yet) get none.
+   */
+  function hasTopSticker(movie) {
+    if (!movie) return false;
+    const mean = movie.mean_rating;
+    const count = movie.n_ratings;
+    return (
+      typeof mean === "number" && Number.isFinite(mean) && mean >= TOP_MIN_MEAN &&
+      typeof count === "number" && Number.isFinite(count) && count >= TOP_MIN_RATINGS
+    );
+  }
+
+  /** The mean on the sticker with one decimal, e.g. "4.4" ("" when there is none). */
+  function stickerText(movie) {
+    const mean = movie && movie.mean_rating;
+    return typeof mean === "number" && Number.isFinite(mean) ? mean.toFixed(1) : "";
+  }
+
+  // ---------- DVD overlay (01_DESIGN.md §9) ----------
+
+  /** "1 h 52 min", "45 min", "2 h"; null when the runtime is unknown. */
+  function formatRuntime(min) {
+    const total = typeof min === "number" && Number.isFinite(min) ? Math.round(min) : NaN;
+    if (!(total > 0)) return null;
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
+    if (!hours) return `${minutes} min`;
+    return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
+  }
+
+  /** YouTube search for the trailer: "<title> <year> trailer", URL-encoded. */
+  function trailerUrl(title, year) {
+    const words = [cleanTitle(title) || "movie"];
+    if (Number.isInteger(year)) words.push(String(year));
+    words.push("trailer");
+    return `https://www.youtube.com/results?search_query=${encodeURIComponent(words.join(" "))}`;
+  }
+
+  /**
+   * The first sentence of a text (up to the first . ! or ? followed by a space or
+   * the end). Very long sentences are cut at a word with "…". "" for no text.
+   */
+  function firstSentence(text, maxLength = 180) {
+    const clean = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    const match = /^.+?[.!?](?=\s|$)/.exec(clean);
+    const sentence = match ? match[0] : clean;
+    if (sentence.length <= maxLength) return sentence;
+    const cut = sentence.slice(0, maxLength);
+    const space = cut.lastIndexOf(" ");
+    return `${(space > maxLength / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, "")}…`;
+  }
+
+  /** The index step places away in the list, going round at both ends (-1 for an empty list). */
+  function neighbourIndex(list, index, step) {
+    const count = Array.isArray(list) ? list.length : 0;
+    if (!count) return -1;
+    const from = Number.isInteger(index) && index >= 0 && index < count ? index : 0;
+    const by = Number.isInteger(step) ? step : 0;
+    return (((from + by) % count) + count) % count;
+  }
+
+  /** The movie with this id in an answer of GET /movies (the details fallback), or null. */
+  function pickDetails(searchResult, movieId) {
+    const id = Number(movieId);
+    const movies = searchResult && Array.isArray(searchResult.movies) ? searchResult.movies : [];
+    return movies.find((m) => m && Number(m.movie_id) === id) || null;
+  }
+
+  function isMissing(value) {
+    return value == null || value === "" || (Array.isArray(value) && value.length === 0);
+  }
+
+  /**
+   * What the overlay knows of a film: the list's data, with the gaps filled by
+   * the details (GET /movies/{id}). A known value is never replaced by an empty
+   * one; the title loses its "(Year)" and only http(s) posters are kept.
+   */
+  function mergeDetails(known, details) {
+    const out = Object.assign({}, known || {});
+    Object.entries(details || {}).forEach(([key, value]) => {
+      if (isMissing(value) || !isMissing(out[key])) return;
+      out[key] = value;
+    });
+    out.title = cleanTitle(out.title) || "Unknown title";
+    if (!Number.isInteger(out.year)) out.year = parseYear((details && details.title) || (known && known.title));
+    out.poster_url = posterUrlOf(out.poster_url);
+    return out;
+  }
+
+  /** The facts line of the overlay: year, runtime, director (only what is known). */
+  function factsOf(movie) {
+    const m = movie || {};
+    const facts = [];
+    if (Number.isInteger(m.year)) facts.push(String(m.year));
+    const runtime = formatRuntime(m.runtime_min);
+    if (runtime) facts.push(runtime);
+    if (typeof m.director === "string" && m.director.trim()) facts.push(m.director.trim());
+    return facts;
+  }
+
+  /** A film of GET /movies/{id}/similar (or any movie row) as a DVD box movie. */
+  function toBoxMovie(raw) {
+    const r = raw || {};
+    return {
+      movie_id: r.movie_id,
+      title: cleanTitle(r.title) || "Unknown title",
+      year: Number.isInteger(r.year) ? r.year : parseYear(r.title),
+      genres: Array.isArray(r.genres) ? r.genres.slice() : [],
+      poster_url: posterUrlOf(r.poster_url),
+      mean_rating: typeof r.mean_rating === "number" ? r.mean_rating : null,
+      n_ratings: typeof r.n_ratings === "number" ? r.n_ratings : null,
+      because: null,
+    };
+  }
+
   const api = {
+    aisleTitle,
+    genreButtonText,
+    shelfText,
+    ratingsById,
+    seenSticker,
     TIMEOUT_MS,
     parseYear,
     cleanTitle,
@@ -339,6 +507,18 @@
     ratingsCountText,
     catalogueSummary,
     catalogueError,
+    TOP_MIN_MEAN,
+    TOP_MIN_RATINGS,
+    hasTopSticker,
+    stickerText,
+    formatRuntime,
+    trailerUrl,
+    firstSentence,
+    neighbourIndex,
+    pickDetails,
+    mergeDetails,
+    factsOf,
+    toBoxMovie,
   };
 
   if (typeof module !== "undefined" && module.exports) {

@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from api.auth import create_signed_token
 from api.main import create_app
 from api.profile_store import ProfileStore
 
@@ -14,8 +15,8 @@ def store(tmp_path):
 @pytest.fixture
 def user_headers(store):
     alice = store.create_user("alice")
-    store.create_session(alice.id, "token-alice")
-    return {"Authorization": "Bearer token-alice"}
+    token = store.create_session(alice.id, create_signed_token(alice.id))
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture

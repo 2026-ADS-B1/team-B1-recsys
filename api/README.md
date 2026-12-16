@@ -178,12 +178,19 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | GET | `/moods` | Lists the moods you can ask for and their genres |
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
+| GET | `/movies/{movie_id}` | One movie's details, how many ratings of each value it got, and the signed-in user's rating (for the movie page) |
 | GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
+| POST | `/auth/signup` | Create a new account (returns user + signed Bearer token) |
+| POST | `/auth/login` | Sign in with username and password (returns user + signed Bearer token) |
+| POST | `/auth/logout` | Sign out and revoke the current Bearer token |
+| GET | `/auth/demo-users` | List the demo members (the team) with their cards |
+| POST | `/auth/demo` | Sign in as a demo user without a password |
 | GET | `/me` | Signed-in user profile, favourite genres, and rating progress |
 | GET | `/me/ratings` | All ratings saved by the signed-in user |
 | PUT | `/me/ratings/{movie_id}` | Save or replace the signed-in user's rating (0.5 to 5.0 in 0.5 steps) |
 | DELETE | `/me/ratings/{movie_id}` | Remove the signed-in user's rating for a movie |
 | PUT | `/me/genres` | Save the signed-in user's favourite genres |
+| PUT | `/me/card` | Change the member card (display name, room, avatar) |
 | GET | `/onboarding/movies` | Popular movies of the chosen genres not yet rated by the user |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
@@ -227,6 +234,38 @@ Answer:
 `poster_url`, `director`, `overview` and `runtime_min` come from TMDB (`serving.movie_details_path`,
 downloaded with `dvc pull`, see the main README) and are `null` when unknown. If the file is missing the
 service still starts, without them. A page after the last one has an empty `movies` list.
+
+### GET /movies/{movie_id}
+
+One movie of the catalogue for the movie page (#198, US6.15 #199): the same fields as a row
+of `GET /movies`, plus `rating_histogram` and `my_rating`. 404 if the movie is not in the
+catalogue.
+
+```json
+{
+  "movie_id": 1,
+  "title": "Toy Story (1995)",
+  "year": 1995,
+  "genres": ["Adventure", "Animation", "Children", "Comedy", "Fantasy"],
+  "n_ratings": 68469,
+  "mean_rating": 3.9,
+  "poster_url": "https://image.tmdb.org/t/p/w342/...jpg",
+  "director": "John Lasseter",
+  "overview": "...",
+  "runtime_min": 81,
+  "rating_histogram": {"0.5": 410, "1.0": 1060, "1.5": 380, "2.0": 2900, "2.5": 1900,
+                       "3.0": 12000, "3.5": 9000, "4.0": 20000, "4.5": 8000, "5.0": 12819},
+  "my_rating": 4.5
+}
+```
+
+- `rating_histogram`: how many ratings of each value (0.5 to 5.0) the movie got. It is
+  computed once at start-up from the full ratings. **It is `null` when the service runs
+  from the precomputed files** (`artifacts/serving`, online and whenever
+  `manifest.json` is there), because those files keep only the averages; the web app
+  then shows only the average and the count. A movie with no ratings gets every value at 0.
+- `my_rating`: the signed-in user's saved rating (needs `Authorization: Bearer <token>`),
+  or `null`.
 
 ### GET /movies/{movie_id}/similar
 
@@ -340,20 +379,61 @@ restart the service (genre names must be written as in `GET /genres`).
 | `scary` | Horror |
 | `thoughtful` | Drama, Documentary, War |
 
+### Accounts and sessions (`/auth`, US6.11 / #187)
+
+Passwords are stored only as salted `hashlib.scrypt` hashes, and sessions use HMAC-SHA256
+signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in production).
+
+- `POST /auth/signup` with `{username, password, display_name?, card_style?, avatar?}`:
+  - `username`: 3–20 characters (`A-Z`, `a-z`, `0-9`, `_`).
+  - `password`: at least 8 characters.
+  - `display_name`: optional, up to 20 characters (defaults to `username`).
+  - `card_style` (the room of the member card): one of `walnut, ebony, cherry, linen, lavender,
+    coquette, noir, haunted, punk, cottage, retro-platformer, retro-maze` (default `walnut`).
+  - `avatar`: one of `clapperboard, popcorn, vhs, 3d-glasses, cat, fox, owl, frog, mushroom,
+    moon, sunflower, tulip, rain-cloud` (default `clapperboard`).
+  - Every new member gets the next member number (`member_no`, e.g. `"0007"`) and `since` (the month, `"2026-12"`).
+  - Returns `201` `{user: {id, username, display_name, card_style, avatar, member_no, since}, token}`.
+  - Errors: `409` username already taken; `422` invalid username, display name, short password,
+    unknown card style or unknown avatar.
+- `POST /auth/login` with `{username, password}`:
+  - Returns `200` `{user, token}`, or `401` on wrong username/password.
+- `POST /auth/logout` with `Authorization: Bearer <token>`:
+  - Revokes the session token and returns `204`. For a demo member it also puts their card,
+    favourite genres and ratings back as the seed says (see below).
+
+### Demo members (`python -m api.seed`, US6.11 / #188)
+
+The demo members shown on the web app's counter are the **6 team members** of
+`web/demo/team_seed.json` (the same file the web app reads): `rebeca`, `carla`, `didac`,
+`kairi`, `tiziano`, `jose`, each with their member card (room, avatar, member number, since)
+and their rated movies (saved as ratings of the app). They have no password.
+
+- The service **seeds them at startup** (idempotent). You can also run it by hand:
+  `python -m api.seed` (options `--database-url`, `--seed`; `DEMO_SEED_PATH` changes the file).
+  Demo members that are not in the file any more are removed.
+- **Demo sessions reset on log out:** a visitor can rate, change genres and change the card
+  during the session, and `POST /auth/logout` puts that member back as the seed says.
+- To change a demo member for good, edit `web/demo/team_seed.json` and restart the service.
+- `GET /auth/demo-users`: returns `{demo_users: [{demo_id, name, tagline, card_style, avatar, member_no, since}]}`
+  in member-number order.
+- `POST /auth/demo` with `{"demo_id": "carla"}`: returns `200` `{user, token}` (`404` if not found).
+
 ### Profile, ratings and favourite genres (`/me`, US6.6 / #40)
 
 All `/me` endpoints require a signed-in user (`Authorization: Bearer <token>`). Without a valid
 token, they answer `401` asking the guest to create an account or sign in.
 
-- `GET /me`: returns `{id, username, display_name, card_style, avatar, favourite_genres, n_ratings, onboarding_target}`.
+- `GET /me`: returns `{id, username, display_name, card_style, avatar, favourite_genres, n_ratings, onboarding_target, member_no, since}`.
+- `PUT /me/card` with any of `{display_name, card_style, avatar}`: changes the member card (only the fields sent; the username never changes) and returns the same as `GET /me` (`422` for an unknown room or avatar, or a name over 20 characters).
 - `GET /me/ratings`: returns `{ratings: [{movie_id, rating, title, year, genres, poster_url}]}`.
 - `PUT /me/ratings/{movie_id}` with `{"rating": 4.5}`: saves or replaces the rating for that movie
   (one per user and movie; `0.5` to `5.0` in `0.5` steps, otherwise `422`; `404` if the movie is not in the catalogue).
 - `DELETE /me/ratings/{movie_id}`: removes the rating and answers `204`.
 - `PUT /me/genres` with `{"genres": ["Comedy", "Drama"]}`: saves the user's favourite genres (`422` if a genre doesn't exist).
 
-Ratings and favourite genres are stored in SQLite (`DATABASE_URL`, defaulting to `var/recsys.db`;
-see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
+Ratings and favourite genres are stored in the database of `api/db.py` (`DATABASE_URL`, defaulting to
+SQLite in `data/recsys.db`; see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
 
 ### Onboarding (`/onboarding/movies`, US6.12 / #191)
 

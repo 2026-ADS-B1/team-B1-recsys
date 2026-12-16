@@ -102,6 +102,7 @@ class RecommenderService:
             for row in ranked.itertuples(index=False)
         ]
         catalogue = _build_catalogue(movies_df, ratings_df, movie_details)
+        histograms = _rating_histograms(ratings_df)
         rated: dict[int, frozenset[int]] = {
             int(user): frozenset(movies)
             for user, movies in ratings_df.groupby("user_id")["movie_id"]
@@ -117,6 +118,7 @@ class RecommenderService:
             min_ratings=min_ratings,
             item_matrix=getattr(model, "item_matrix", None),
             history=_RatingsHistory(ratings_df),
+            rating_histograms=histograms,
         )
 
     def _init_state(
@@ -133,6 +135,7 @@ class RecommenderService:
         item_matrix: ItemMatrix | None = None,
         liked_threshold: float | None = None,
         history=None,
+        rating_histograms: dict[int, list[int]] | None = None,
     ) -> None:
         self.model_info = model_info
         self.source = source
@@ -185,6 +188,9 @@ class RecommenderService:
         self._title_by_id = {m["movie_id"]: m["title"] for m in catalogue}
         # Movie details for the similar movies of the movie page (US2.3, AC5)
         self._movie_by_id = {m["movie_id"]: m for m in catalogue}
+        # How many ratings of each value (0.5 to 5.0) every movie got, for the movie page
+        # (US6.15 #199). None when the service has no full ratings (precomputed files only).
+        self._rating_histograms = rating_histograms
 
     @classmethod
     def from_artifacts(
@@ -257,10 +263,6 @@ class RecommenderService:
             movie_details=details,
         )
 
-    def get_movie(self, movie_id: int) -> dict | None:
-        """Return catalogue metadata for `movie_id`, or None if it does not exist."""
-        return self._movie_by_id.get(movie_id)
-
     def canonical_genre(self, genre: str) -> str:
         """'drama' or ' Drama ' -> 'Drama'. Raises UnknownGenreError if it doesn't exist."""
         canonical = self._genre_lookup.get(genre.strip().lower())
@@ -314,6 +316,24 @@ class RecommenderService:
             "page_size": page_size,
             "movies": movies[start : start + page_size],
         }
+
+    def get_movie(self, movie_id: int) -> dict:
+        """Return one movie from the catalogue or raise MovieNotFoundError."""
+        movie = self._movie_by_id.get(movie_id)
+        if movie is None:
+            raise MovieNotFoundError(movie_id)
+        return dict(movie)
+
+    def rating_histogram(self, movie_id: int) -> dict[str, int] | None:
+        """How many ratings of each value ("0.5" to "5.0") the movie got.
+
+        None when the service was built without the full ratings (precomputed files only).
+        A movie without ratings gets every value at 0.
+        """
+        if self._rating_histograms is None:
+            return None
+        counts = self._rating_histograms.get(movie_id) or [0] * len(RATING_VALUES)
+        return {f"{value:.1f}": int(count) for value, count in zip(RATING_VALUES, counts)}
 
     def onboarding_movies(
         self,
@@ -542,6 +562,29 @@ def _sort(movies: list[dict], order: str, min_ratings: int) -> list[dict]:
     if order == "oldest":
         return sorted(movies, key=lambda m: (m["year"] is None, m["year"] or 0))
     return movies  # most_rated: the catalogue is already in this order
+
+
+RATING_VALUES = tuple(step / 2 for step in range(1, 11))  # 0.5, 1.0, ... 5.0
+
+
+def _rating_histograms(ratings_df: pd.DataFrame) -> dict[int, list[int]]:
+    """For every movie, how many ratings of each value 0.5 ... 5.0 (10 counts).
+
+    One vectorised pass (32M ratings in a few seconds). Values off the half-star grid
+    are left out.
+    """
+    if ratings_df.empty:
+        return {}
+    steps = np.rint(ratings_df["rating"].to_numpy(dtype=float) * 2).astype(np.int64)
+    on_grid = (steps >= 1) & (steps <= 10)
+    movie_ids = ratings_df["movie_id"].to_numpy(dtype=np.int64)[on_grid]
+    keys = movie_ids * 16 + steps[on_grid]
+    counts = pd.Series(keys).value_counts(sort=False)
+    histograms: dict[int, list[int]] = {}
+    for key, count in zip(counts.index.to_numpy(), counts.to_numpy()):
+        movie_id, step = divmod(int(key), 16)
+        histograms.setdefault(movie_id, [0] * len(RATING_VALUES))[step - 1] = int(count)
+    return histograms
 
 
 def _or_none(value):

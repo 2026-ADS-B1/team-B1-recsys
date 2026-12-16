@@ -4,7 +4,7 @@
 #   docker compose up --build        -> http://localhost:8000
 #
 # Python 3.12: the version the champion model was saved with (Release task #206).
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -27,7 +27,7 @@ COPY web/ web/
 # /app/artifacts the precomputed files of the model in use (downloaded from the bucket online).
 RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p /app/var /app/data /app/artifacts \
-    && chown -R appuser /app/var /app/artifacts
+    && chown -R appuser /app/var /app/data /app/artifacts
 USER appuser
 
 # Render (and other hosts) give the port in $PORT; 8000 on local.

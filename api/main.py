@@ -1,7 +1,7 @@
 """Recommendation service (US6.1). Start it with:  uvicorn api.main:app --reload
 
 It also serves the JavaScript web app (folder web/) at http://127.0.0.1:8000/
-and its movie catalogue at GET /movies (task #142).
+and its movie catalogue at GET /movies and GET /movies/{movie_id} (tasks #142, #198).
 """
 
 from contextlib import asynccontextmanager
@@ -10,28 +10,40 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import IntegrityError
 
+from api.auth import create_signed_token, hash_password, verify_password
 from api.config import onboarding_target_from_params
 from api.profile_store import (
     Account,
     AccountProvider,
     ProfileStore,
+    bearer_token,
     make_account_provider,
 )
 from api.schemas import (
     EXAMPLE_RESPONSE,
     REQUEST_EXAMPLES,
+    AuthResponse,
+    AuthUserOut,
+    CardUpdateRequest,
+    DemoLoginRequest,
+    DemoUserOut,
+    DemoUsersResponse,
     FavouriteGenresResponse,
     GenresIn,
+    LoginRequest,
     ProfileOut,
     RatingValueIn,
     RecommendRequest,
     RecommendResponse,
     SavedRatingOut,
     SavedRatingsResponse,
+    SignupRequest,
     SimilarMoviesResponse,
 )
 from api.saved_ratings import SavedProfile, SavedProfileProvider
+from api.seed import reset_demo_user, seed_demo_users, seed_path
 from src.serving.bucket import ensure_local_files
 from api.service import (
     MovieNotFoundError,
@@ -51,6 +63,7 @@ def create_app(
     saved_profile: SavedProfileProvider | None = None,
     profile_store: ProfileStore | None = None,
     account_provider: AccountProvider | None = None,
+    seed_demo: bool | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own small service; normally the data is loaded at startup.
 
@@ -58,19 +71,28 @@ def create_app(
     saved_profile gives the ratings saved in the app by whoever sent the request
     (api/saved_ratings.py): the database of US6.11 plugs in here. By default it reads
     the signed-in user's saved ratings from `profile_store`.
+    seed_demo: create/reset the demo members from the seed file at startup. Default: only
+    when the app makes its own store (the real service), not when a test passes one.
     """
-    store = profile_store if profile_store is not None else ProfileStore()
-    resolve_account = (
-        account_provider
-        if account_provider is not None
-        else make_account_provider(store)
-    )
+    def _get_store(request: Request) -> ProfileStore:
+        store = getattr(request.app.state, "profile_store", None)
+        if store is None:
+            store = profile_store if profile_store is not None else ProfileStore()
+            request.app.state.profile_store = store
+        return store
+
+    def _resolve_account(request: Request) -> Account | None:
+        if account_provider is not None:
+            return account_provider(request)
+        return make_account_provider(_get_store(request))(request)
+
     if saved_profile is None:
 
         def _default_saved_profile(request: Request) -> SavedProfile | None:
-            account = resolve_account(request)
+            account = _resolve_account(request)
             if account is None:
                 return None
+            store = _get_store(request)
             return SavedProfile(
                 ratings=store.get_ratings(account.id),
                 movielens_user_id=account.movielens_user_id,
@@ -78,17 +100,14 @@ def create_app(
 
         saved_profile = _default_saved_profile
 
-    def require_account(request: Request) -> Account:
-        account = resolve_account(request)
-        if account is None:
-            raise HTTPException(
-                status_code=401,
-                detail="Create an account or sign in to save your ratings and favourite genres.",
-            )
-        return account
-
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        store = profile_store if profile_store is not None else ProfileStore()
+        app.state.profile_store = store
+        app.state.db_engine = store.engine
+        if (profile_store is None if seed_demo is None else seed_demo) and seed_path().is_file():
+            # The demo members of the counter (the team), as web/demo/team_seed.json says.
+            seed_demo_users(store)
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
             # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
@@ -96,7 +115,10 @@ def create_app(
         app.state.service = (
             service if service is not None else RecommenderService.from_env()
         )
-        yield
+        try:
+            yield
+        finally:
+            app.state.db_engine.dispose()
 
     app = FastAPI(
         title="Movie recommender API",
@@ -248,6 +270,26 @@ def create_app(
             )
 
     @app.get(
+        "/movies/{movie_id}",
+        responses={404: {"description": "The movie is not in the catalogue"}},
+    )
+    def movie_details(request: Request, movie_id: int) -> dict:
+        """Return one movie's details, how many ratings of each value it got
+        (`rating_histogram`, null when the service has no full ratings) and the
+        signed-in user's saved rating, if any (#198, #199)."""
+        svc: RecommenderService = request.app.state.service
+        try:
+            movie = svc.get_movie(movie_id)
+        except MovieNotFoundError:
+            raise HTTPException(
+                status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
+            )
+        movie["rating_histogram"] = svc.rating_histogram(movie_id)
+        profile = saved_profile(request)
+        movie["my_rating"] = dict(profile.ratings).get(movie_id) if profile else None
+        return movie
+
+    @app.get(
         "/movies/{movie_id}/similar",
         response_model=SimilarMoviesResponse,
         responses={404: {"description": "The movie is not in the catalogue"}},
@@ -271,10 +313,144 @@ def create_app(
                 status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
             )
 
+    def _auth_user_out(account: Account) -> AuthUserOut:
+        return AuthUserOut(
+            id=account.id,
+            username=account.username,
+            display_name=account.display_name or account.username,
+            card_style=account.card_style,
+            avatar=account.avatar,
+            member_no=account.member_no,
+            since=account.since,
+        )
+
+    @app.post(
+        "/auth/signup",
+        status_code=201,
+        response_model=AuthResponse,
+        responses={
+            409: {"description": "Username is already taken"},
+            422: {"description": "Invalid username, display name, or password"},
+        },
+    )
+    def signup(request: Request, req: SignupRequest) -> AuthResponse:
+        """Create a new user account and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
+        if store.get_user_by_username(req.username) is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Username '{req.username}' is already taken.",
+            )
+        try:
+            account = store.create_user(
+                req.username,
+                password_hash=hash_password(req.password),
+                display_name=req.display_name,
+                card_style=req.card_style or "walnut",
+                avatar=req.avatar or "clapperboard",
+            )
+        except IntegrityError:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Username '{req.username}' is already taken.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
+
+    @app.post(
+        "/auth/login",
+        response_model=AuthResponse,
+        responses={401: {"description": "Invalid username or password"}},
+    )
+    def login(request: Request, req: LoginRequest) -> AuthResponse:
+        """Verify credentials and return a signed session token (US6.11 / #187)."""
+        store = _get_store(request)
+        found = store.get_user_by_username(req.username)
+        if found is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username or password.",
+            )
+        account, password_hash = found
+        if not verify_password(req.password, password_hash):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid username or password.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
+
+    @app.post("/auth/logout", status_code=204)
+    def logout(request: Request) -> Response:
+        """Invalidate the current Bearer session token (US6.11 / #187)."""
+        token = bearer_token(request)
+        if token is not None:
+            store = _get_store(request)
+            account = store.account_for_token(token)
+            store.delete_session(token)
+            if account is not None and account.is_demo:
+                # A demo member goes back to the seed, so the next visitor finds them unchanged.
+                reset_demo_user(store, account.username)
+        return Response(status_code=204)
+
+    @app.get("/auth/demo-users", response_model=DemoUsersResponse)
+    def list_demo_users(request: Request) -> DemoUsersResponse:
+        """List the seeded passwordless demo users (US6.11 / #188)."""
+        demos = _get_store(request).list_demo_users()
+        return DemoUsersResponse(
+            demo_users=[
+                DemoUserOut(
+                    demo_id=account.username,
+                    name=account.display_name or account.username,
+                    tagline=account.tagline or "",
+                    card_style=account.card_style,
+                    avatar=account.avatar,
+                    member_no=account.member_no,
+                    since=account.since,
+                )
+                for account in demos
+            ]
+        )
+
+    @app.post(
+        "/auth/demo",
+        response_model=AuthResponse,
+        responses={404: {"description": "Demo user not found"}},
+    )
+    def demo_login(request: Request, req: DemoLoginRequest) -> AuthResponse:
+        """Sign in as a seeded demo user without a password (US6.11 / #188)."""
+        store = _get_store(request)
+        account = store.get_demo_user(req.demo_id)
+        if account is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Demo user '{req.demo_id}' not found.",
+            )
+        token = create_signed_token(account.id)
+        store.create_session(account.id, token)
+        return AuthResponse(user=_auth_user_out(account), token=token)
+
+    def require_account(request: Request) -> Account:
+        account = _resolve_account(request)
+        if account is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Create an account or sign in to save your ratings and favourite genres.",
+            )
+        return account
+
+    def _movie_or_none(svc: RecommenderService, movie_id: int) -> dict | None:
+        try:
+            return svc.get_movie(movie_id)
+        except MovieNotFoundError:
+            return None
+
     def _rating_out(
         svc: RecommenderService, movie_id: int, rating: float
     ) -> SavedRatingOut:
-        movie = svc.get_movie(movie_id)
+        movie = _movie_or_none(svc, movie_id)
         if movie is None:
             return SavedRatingOut(
                 movie_id=movie_id,
@@ -298,7 +474,10 @@ def create_app(
         response_model=ProfileOut,
         responses={401: {"description": "Guest: create an account or sign in"}},
     )
-    def get_me(account: Annotated[Account, Depends(require_account)]) -> ProfileOut:
+    def get_me(
+        request: Request,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> ProfileOut:
         """Profile, favourite genres, and rating progress of the signed-in user."""
         return ProfileOut(
             id=account.id,
@@ -306,10 +485,34 @@ def create_app(
             display_name=account.display_name or account.username,
             card_style=account.card_style,
             avatar=account.avatar,
-            favourite_genres=store.get_genres(account.id),
-            n_ratings=store.count_ratings(account.id),
+            favourite_genres=_get_store(request).get_genres(account.id),
+            n_ratings=_get_store(request).count_ratings(account.id),
             onboarding_target=onboarding_target_from_params(),
+            member_no=account.member_no,
+            since=account.since,
         )
+
+    @app.put(
+        "/me/card",
+        response_model=ProfileOut,
+        responses={
+            401: {"description": "Guest: create an account or sign in"},
+            422: {"description": "Unknown card style or avatar, or a display name over 20 characters"},
+        },
+    )
+    def put_my_card(
+        request: Request,
+        body: CardUpdateRequest,
+        account: Annotated[Account, Depends(require_account)],
+    ) -> ProfileOut:
+        """Change the member card: display name, room (card_style) and avatar. Send only what changes."""
+        changes = body.model_dump(exclude_unset=True)
+        if changes.get("card_style") is None:
+            changes.pop("card_style", None)
+        if changes.get("avatar") is None:
+            changes.pop("avatar", None)
+        _get_store(request).update_card(account.id, **changes)
+        return get_me(request, _get_store(request).get_account(account.id))
 
     @app.get(
         "/me/ratings",
@@ -322,7 +525,7 @@ def create_app(
     ) -> SavedRatingsResponse:
         """All movies rated by the signed-in user."""
         svc: RecommenderService = request.app.state.service
-        saved = store.get_ratings(account.id)
+        saved = _get_store(request).get_ratings(account.id)
         return SavedRatingsResponse(
             ratings=[_rating_out(svc, movie_id, rating) for movie_id, rating in saved]
         )
@@ -344,11 +547,11 @@ def create_app(
     ) -> SavedRatingOut:
         """Save or replace the signed-in user's rating for a movie."""
         svc: RecommenderService = request.app.state.service
-        if svc.get_movie(movie_id) is None:
+        if _movie_or_none(svc, movie_id) is None:
             raise HTTPException(
                 status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
             )
-        store.upsert_rating(account.id, movie_id, body.rating)
+        _get_store(request).upsert_rating(account.id, movie_id, body.rating)
         return _rating_out(svc, movie_id, body.rating)
 
     @app.delete(
@@ -357,11 +560,12 @@ def create_app(
         responses={401: {"description": "Guest: create an account or sign in"}},
     )
     def delete_my_rating(
+        request: Request,
         movie_id: int,
         account: Annotated[Account, Depends(require_account)],
     ) -> Response:
         """Remove the signed-in user's rating for a movie."""
-        store.delete_rating(account.id, movie_id)
+        _get_store(request).delete_rating(account.id, movie_id)
         return Response(status_code=204)
 
     @app.put(
@@ -392,7 +596,7 @@ def create_app(
             if genre not in seen:
                 seen.add(genre)
                 canonical.append(genre)
-        saved = store.set_genres(account.id, canonical)
+        saved = _get_store(request).set_genres(account.id, canonical)
         return FavouriteGenresResponse(favourite_genres=saved)
 
     @app.get(
@@ -430,14 +634,14 @@ def create_app(
                     )
                 exclude_ids.add(int(cleaned))
 
-        account = resolve_account(request)
+        account = _resolve_account(request)
         chosen_genres = genre
         if account is not None:
             exclude_ids.update(
-                movie_id for movie_id, _ in store.get_ratings(account.id)
+                movie_id for movie_id, _ in _get_store(request).get_ratings(account.id)
             )
             if not chosen_genres:
-                chosen_genres = store.get_genres(account.id)
+                chosen_genres = _get_store(request).get_genres(account.id)
 
         try:
             items = svc.onboarding_movies(

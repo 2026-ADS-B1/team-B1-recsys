@@ -1,20 +1,28 @@
-"""SQLite-backed store and auth helper for user profiles, ratings, and favourite genres (US6.6 / #40).
+"""SQLAlchemy-backed store and auth helper for user profiles, ratings, and favourite genres.
 
-Uses Python's built-in sqlite3 so it runs with zero extra dependencies locally and in Docker.
-US6.11 (#186, #187, #188) can share these tables or plug in its own `AccountProvider` / store.
+Uses `api.db` (SQLite in `data/recsys.db` by default, or `DATABASE_URL` when set).
 """
 from __future__ import annotations
 
-import os
-import sqlite3
-from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterator, Optional
+from typing import Callable, Optional
 
+from sqlalchemy import Engine, delete, func, select
+from sqlalchemy.orm import sessionmaker
 from starlette.requests import Request
 
-DEFAULT_DB_PATH = "var/recsys.db"
+from api.auth import verify_signed_token
+from api.db import (
+    Session as DbSession,
+    User,
+    UserFavouriteGenre,
+    UserRating,
+    create_db_engine,
+    init_db,
+)
+
 ONBOARDING_TARGET = 10
 
 
@@ -25,239 +33,296 @@ class Account:
     id: int
     username: str
     display_name: Optional[str] = None
+    tagline: Optional[str] = None
     card_style: str = "walnut"
     avatar: str = "clapperboard"
     movielens_user_id: Optional[int] = None
+    is_demo: bool = False
+    member_no: Optional[str] = None
+    since: Optional[str] = None
 
 
 AccountProvider = Callable[[Request], Optional[Account]]
 
 
-def resolve_sqlite_path(database_url: Optional[str] = None) -> str:
-    """Resolve DATABASE_URL (or default) to a sqlite3 file path or ':memory:'."""
-    raw = (
-        database_url
-        if database_url is not None
-        else os.getenv("DATABASE_URL", "").strip()
+def _to_account(user: User) -> Account:
+    return Account(
+        id=int(user.id),
+        username=user.username,
+        display_name=user.display_name,
+        tagline=user.tagline,
+        card_style=user.card_style,
+        avatar=user.avatar,
+        movielens_user_id=user.movielens_user_id,
+        is_demo=bool(user.is_demo),
+        member_no=user.member_no,
+        since=user.since,
     )
-    if not raw:
-        return DEFAULT_DB_PATH
-    if raw == "sqlite:///:memory:":
-        return ":memory:"
-    if raw.startswith("sqlite:////"):
-        return "/" + raw[len("sqlite:////") :]
-    if raw.startswith("sqlite:///"):
-        return raw[len("sqlite:///") :]
-    raise ValueError(
-        f"Unsupported DATABASE_URL '{raw}'. Only sqlite:/// URLs are supported here."
-    )
+
+
+_UNSET = object()
+
+
+def _current_month() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m")
 
 
 class ProfileStore:
-    """Persistence for user ratings and favourite genres (one rating per user and movie)."""
+    """Persistence for user accounts, ratings, and favourite genres via SQLAlchemy."""
 
-    def __init__(self, db_path: str | Path | None = None) -> None:
-        self._db_path = (
-            str(db_path) if db_path is not None else resolve_sqlite_path()
-        )
-        self._memory_conn: sqlite3.Connection | None = None
-        if self._db_path == ":memory:":
-            self._memory_conn = sqlite3.connect(
-                ":memory:", check_same_thread=False
-            )
-            self._memory_conn.row_factory = sqlite3.Row
-        else:
-            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
-        self._init_schema()
-
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        if self._memory_conn is not None:
-            conn = self._memory_conn
-            conn.execute("PRAGMA foreign_keys = ON")
-            yield conn
-            conn.commit()
-            return
-        conn = sqlite3.connect(self._db_path, timeout=10.0, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA foreign_keys = ON")
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-    def _init_schema(self) -> None:
-        with self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    username TEXT UNIQUE NOT NULL,
-                    password_hash TEXT NOT NULL DEFAULT '',
-                    display_name TEXT,
-                    card_style TEXT NOT NULL DEFAULT 'walnut',
-                    avatar TEXT NOT NULL DEFAULT 'clapperboard',
-                    movielens_user_id INTEGER,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-
-                CREATE TABLE IF NOT EXISTS sessions (
-                    token TEXT PRIMARY KEY,
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                );
-
-                CREATE TABLE IF NOT EXISTS user_ratings (
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    movie_id INTEGER NOT NULL,
-                    rating REAL NOT NULL CHECK (rating >= 0.5 AND rating <= 5.0),
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    PRIMARY KEY (user_id, movie_id)
-                );
-
-                CREATE TABLE IF NOT EXISTS user_favourite_genres (
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    genre TEXT NOT NULL,
-                    position INTEGER NOT NULL,
-                    PRIMARY KEY (user_id, genre)
-                );
-                """
-            )
+    def __init__(
+        self,
+        database_url: str | Path | None = None,
+        *,
+        engine: Engine | None = None,
+    ) -> None:
+        self.engine = engine if engine is not None else create_db_engine(database_url)
+        init_db(self.engine)
+        self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
 
     def create_user(
         self,
         username: str,
         *,
+        password_hash: str = "",
         display_name: Optional[str] = None,
         card_style: str = "walnut",
         avatar: str = "clapperboard",
         movielens_user_id: Optional[int] = None,
     ) -> Account:
         """Insert a user record (used by tests and US6.11 account creation)."""
-        with self._connect() as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO users (username, display_name, card_style, avatar, movielens_user_id)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (username, display_name, card_style, avatar, movielens_user_id),
+        with self.session_factory() as db:
+            user = User(
+                username=username,
+                password_hash=password_hash,
+                display_name=display_name,
+                card_style=card_style,
+                avatar=avatar,
+                movielens_user_id=movielens_user_id,
+                member_no=self._next_member_no(db),
+                since=_current_month(),
             )
-            user_id = int(cur.lastrowid)
-        return Account(
-            id=user_id,
-            username=username,
-            display_name=display_name,
-            card_style=card_style,
-            avatar=avatar,
-            movielens_user_id=movielens_user_id,
-        )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            return _to_account(user)
+
+    def get_user_by_username(self, username: str) -> Optional[tuple[Account, str]]:
+        """Look up a user and their stored password hash by username."""
+        with self.session_factory() as db:
+            user = db.scalar(select(User).where(User.username == username))
+            if user is None:
+                return None
+            return _to_account(user), user.password_hash
+
+    @staticmethod
+    def _next_member_no(db) -> str:
+        """Next free member number, e.g. "0007" after the six demo members."""
+        numbers = [
+            int(value)
+            for value in db.scalars(select(User.member_no)).all()
+            if value and str(value).isdigit()
+        ]
+        return f"{(max(numbers) if numbers else 0) + 1:04d}"
+
+    def upsert_demo_user(
+        self,
+        demo_id: str,
+        *,
+        name: str,
+        tagline: str = "",
+        movielens_user_id: Optional[int] = None,
+        card_style: str = "walnut",
+        avatar: str = "clapperboard",
+        member_no: Optional[str] = None,
+        since: Optional[str] = None,
+        favourite_genres: list[str] | None = None,
+        ratings: list[tuple[int, float]] | None = None,
+    ) -> Account:
+        """Create or reset a passwordless demo member (card, genres and, if given, ratings)."""
+        with self.session_factory() as db:
+            user = db.scalar(select(User).where(User.username == demo_id))
+            if user is None:
+                user = User(username=demo_id)
+                db.add(user)
+            user.password_hash = ""
+            user.display_name = name
+            user.tagline = tagline
+            user.card_style = card_style
+            user.avatar = avatar
+            user.movielens_user_id = movielens_user_id
+            user.is_demo = True
+            user.member_no = member_no
+            user.since = since
+            db.commit()
+            db.refresh(user)
+            account = _to_account(user)
+            if ratings is not None:
+                db.execute(delete(UserRating).where(UserRating.user_id == account.id))
+                db.add_all(
+                    [
+                        UserRating(user_id=account.id, movie_id=int(m), rating=float(r))
+                        for m, r in ratings
+                    ]
+                )
+                db.commit()
+        self.set_genres(account.id, list(favourite_genres or []))
+        return account
+
+    def remove_demo_users_except(self, keep: list[str]) -> int:
+        """Delete demo members that are no longer in the seed (with their ratings and sessions)."""
+        with self.session_factory() as db:
+            old = db.scalars(
+                select(User).where(User.is_demo.is_(True), User.username.not_in(keep))
+            ).all()
+            for user in old:
+                db.delete(user)
+            db.commit()
+            return len(old)
+
+    def list_demo_users(self) -> list[Account]:
+        """Return the demo members, in member-number order."""
+        with self.session_factory() as db:
+            users = db.scalars(
+                select(User)
+                .where(User.is_demo.is_(True))
+                .order_by(User.member_no.asc(), User.id.asc())
+            ).all()
+        return [_to_account(u) for u in users]
+
+    def get_demo_user(self, demo_id: str) -> Optional[Account]:
+        """Look up a demo member by demo_id (username)."""
+        with self.session_factory() as db:
+            user = db.scalar(
+                select(User).where(User.username == demo_id, User.is_demo.is_(True))
+            )
+            return _to_account(user) if user is not None else None
+
+    def get_account(self, user_id: int) -> Optional[Account]:
+        """Look up an account by id."""
+        with self.session_factory() as db:
+            user = db.get(User, user_id)
+            return _to_account(user) if user is not None else None
+
+    def update_card(
+        self,
+        user_id: int,
+        *,
+        display_name=_UNSET,
+        card_style=_UNSET,
+        avatar=_UNSET,
+    ) -> Account:
+        """Change what the member card shows (the username never changes)."""
+        with self.session_factory() as db:
+            user = db.get(User, user_id)
+            if display_name is not _UNSET:
+                user.display_name = display_name
+            if card_style is not _UNSET:
+                user.card_style = card_style
+            if avatar is not _UNSET:
+                user.avatar = avatar
+            db.commit()
+            db.refresh(user)
+            return _to_account(user)
 
     def create_session(self, user_id: int, token: str) -> str:
         """Store a session token for the given user."""
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO sessions (token, user_id) VALUES (?, ?)",
-                (token, user_id),
-            )
+        with self.session_factory() as db:
+            db.add(DbSession(token=token, user_id=user_id))
+            db.commit()
         return token
+
+    def delete_session(self, token: str) -> None:
+        """Revoke a session token (no-op if it does not exist)."""
+        with self.session_factory() as db:
+            db.execute(delete(DbSession).where(DbSession.token == token))
+            db.commit()
 
     def account_for_token(self, token: str) -> Optional[Account]:
         """Look up the signed-in user for a Bearer token, or None if invalid/missing."""
-        with self._connect() as conn:
-            row = conn.execute(
-                """
-                SELECT u.id, u.username, u.display_name, u.card_style, u.avatar, u.movielens_user_id
-                FROM sessions s
-                JOIN users u ON u.id = s.user_id
-                WHERE s.token = ?
-                """,
-                (token,),
-            ).fetchone()
-        if row is None:
-            return None
-        return Account(
-            id=int(row["id"]),
-            username=row["username"],
-            display_name=row["display_name"],
-            card_style=row["card_style"],
-            avatar=row["avatar"],
-            movielens_user_id=row["movielens_user_id"],
-        )
+        with self.session_factory() as db:
+            user = db.scalar(
+                select(User)
+                .join(DbSession, DbSession.user_id == User.id)
+                .where(DbSession.token == token)
+            )
+            return _to_account(user) if user is not None else None
 
     def get_ratings(self, user_id: int) -> list[tuple[int, float]]:
         """Return all (movie_id, rating) pairs saved by a user, most recently updated first."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT movie_id, rating
-                FROM user_ratings
-                WHERE user_id = ?
-                ORDER BY updated_at DESC, movie_id ASC
-                """,
-                (user_id,),
-            ).fetchall()
-        return [(int(r["movie_id"]), float(r["rating"])) for r in rows]
+        with self.session_factory() as db:
+            rows = db.execute(
+                select(UserRating.movie_id, UserRating.rating)
+                .where(UserRating.user_id == user_id)
+                .order_by(UserRating.updated_at.desc(), UserRating.movie_id.asc())
+            ).all()
+        return [(int(movie_id), float(rating)) for movie_id, rating in rows]
 
     def count_ratings(self, user_id: int) -> int:
         """Return how many movies a user has rated."""
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) AS cnt FROM user_ratings WHERE user_id = ?",
-                (user_id,),
-            ).fetchone()
-        return int(row["cnt"]) if row is not None else 0
+        with self.session_factory() as db:
+            count = db.scalar(
+                select(func.count())
+                .select_from(UserRating)
+                .where(UserRating.user_id == user_id)
+            )
+        return int(count or 0)
 
     def upsert_rating(self, user_id: int, movie_id: int, rating: float) -> None:
         """Save or replace the user's rating for a movie."""
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO user_ratings (user_id, movie_id, rating, updated_at)
-                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT(user_id, movie_id) DO UPDATE SET
-                    rating = excluded.rating,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
-                (user_id, movie_id, float(rating)),
-            )
+        now = datetime.now(timezone.utc)
+        with self.session_factory() as db:
+            existing = db.get(UserRating, (user_id, movie_id))
+            if existing is None:
+                db.add(
+                    UserRating(
+                        user_id=user_id,
+                        movie_id=movie_id,
+                        rating=float(rating),
+                        updated_at=now,
+                    )
+                )
+            else:
+                existing.rating = float(rating)
+                existing.updated_at = now
+            db.commit()
 
     def delete_rating(self, user_id: int, movie_id: int) -> None:
         """Remove the user's rating for a movie (no-op if not rated)."""
-        with self._connect() as conn:
-            conn.execute(
-                "DELETE FROM user_ratings WHERE user_id = ? AND movie_id = ?",
-                (user_id, movie_id),
+        with self.session_factory() as db:
+            db.execute(
+                delete(UserRating).where(
+                    UserRating.user_id == user_id,
+                    UserRating.movie_id == movie_id,
+                )
             )
+            db.commit()
 
     def get_genres(self, user_id: int) -> list[str]:
         """Return the user's favourite genres in saved order."""
-        with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT genre
-                FROM user_favourite_genres
-                WHERE user_id = ?
-                ORDER BY position ASC
-                """,
-                (user_id,),
-            ).fetchall()
-        return [str(r["genre"]) for r in rows]
+        with self.session_factory() as db:
+            rows = db.scalars(
+                select(UserFavouriteGenre.genre)
+                .where(UserFavouriteGenre.user_id == user_id)
+                .order_by(UserFavouriteGenre.position.asc())
+            ).all()
+        return [str(genre) for genre in rows]
 
     def set_genres(self, user_id: int, genres: list[str]) -> list[str]:
         """Replace the user's favourite genres."""
-        with self._connect() as conn:
-            conn.execute(
-                "DELETE FROM user_favourite_genres WHERE user_id = ?",
-                (user_id,),
+        with self.session_factory() as db:
+            db.execute(
+                delete(UserFavouriteGenre).where(
+                    UserFavouriteGenre.user_id == user_id
+                )
             )
-            conn.executemany(
-                "INSERT INTO user_favourite_genres (user_id, genre, position) VALUES (?, ?, ?)",
-                [(user_id, genre, idx) for idx, genre in enumerate(genres)],
+            db.add_all(
+                [
+                    UserFavouriteGenre(user_id=user_id, genre=genre, position=idx)
+                    for idx, genre in enumerate(genres)
+                ]
             )
+            db.commit()
         return list(genres)
 
 
@@ -278,7 +343,7 @@ def make_account_provider(store: ProfileStore) -> AccountProvider:
 
     def account_provider(request: Request) -> Optional[Account]:
         token = bearer_token(request)
-        if token is None:
+        if token is None or not verify_signed_token(token):
             return None
         return store.account_for_token(token)
 

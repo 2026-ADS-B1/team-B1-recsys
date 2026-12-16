@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Videoclub Disco Loco · Your films</title>
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.17" />
+  </head>
+  <body>
+    <header id="site-header" class="site-header" data-active="films"></header>
+
+    <main class="container page films-page">
+      <h1 class="films-page__title">Your films</h1>
+      <div id="films-state" role="status"></div>
+
+      <div id="films-content" hidden>
+        <section class="films-top">
+          <div class="films-member">
+            <div id="films-card" class="films-member__card"></div>
+            <div class="films-member__actions">
+              <button id="edit-card" class="button button--primary" type="button">Edit your card</button>
+              <button id="edit-genres" class="button button--secondary" type="button">Edit favourite genres</button>
+            </div>
+            <p id="films-genres" class="hint"></p>
+          </div>
+
+          <dl class="films-stats" aria-label="Your numbers">
+            <div class="stat">
+              <dt class="stat__label">Films rated</dt>
+              <dd id="stat-films" class="stat__value"></dd>
+            </div>
+            <div class="stat">
+              <dt class="stat__label">Rating spread</dt>
+              <dd id="stat-spread" class="stat__value"></dd>
+            </div>
+            <div class="stat">
+              <dt class="stat__label">Tougher or kinder than the shop</dt>
+              <dd id="stat-kindness" class="stat__value"></dd>
+            </div>
+            <div class="stat">
+              <dt class="stat__label">Hours of cinema</dt>
+              <dd id="stat-hours" class="stat__value"></dd>
+            </div>
+          </dl>
+        </section>
+
+        <section id="collection" class="films-collection" aria-labelledby="collection-title">
+          <h2 id="collection-title">Your shelf at home</h2>
+
+          <div id="films-empty" class="empty-state" hidden>
+            <p>Your shelf at home is empty. Rate a few films to fill it.</p>
+            <a id="films-browse" class="button button--primary" href="catalogue.html">Browse the catalogue</a>
+          </div>
+
+          <div id="films-tools" class="films-tools" hidden>
+            <div class="films-tools__group" role="group" aria-label="View">
+              <button class="genre-chip" type="button" data-view="shelf" aria-pressed="true">Shelf</button>
+              <button class="genre-chip" type="button" data-view="grid" aria-pressed="false">Grid</button>
+            </div>
+            <div class="films-tools__group" role="group" aria-label="Filter">
+              <button class="genre-chip" type="button" data-filter="all" aria-pressed="true">All</button>
+              <button class="genre-chip" type="button" data-filter="favourites" aria-pressed="false">Favourites (4★+)</button>
+              <button class="genre-chip" type="button" data-filter="genre" aria-pressed="false">Genre</button>
+            </div>
+            <div id="films-genre-field" class="field films-tools__field" hidden>
+              <label for="films-genre">Genre</label>
+              <select id="films-genre"></select>
+            </div>
+            <div class="field films-tools__field">
+              <label for="films-sort">Sort</label>
+              <select id="films-sort">
+                <option value="recent">Recent</option>
+                <option value="rating">Your rating</option>
+                <option value="title">Title</option>
+              </select>
+            </div>
+          </div>
+
+          <p id="films-loading" class="hint" role="status" hidden>Rewinding…</p>
+          <p id="films-none" class="hint" role="status" hidden>No films on this shelf with this filter.</p>
+          <ul id="films-list" aria-label="Your rated films"></ul>
+        </section>
+      </div>
+    </main>
+
+    <!-- Edit your card -->
+    <dialog id="card-dialog" class="dialog" aria-labelledby="card-dialog-title">
+      <form id="card-form" class="dialog__body" novalidate>
+        <h2 id="card-dialog-title" class="dialog__title">Edit your card</h2>
+        <div id="card-preview" class="card-preview"></div>
+
+        <div class="field">
+          <label for="card-name">Name on card (optional, up to 20)</label>
+          <input id="card-name" name="display_name" type="text" maxlength="20" autocomplete="nickname" />
+          <p class="field__error" data-error-for="display_name" hidden></p>
+        </div>
+
+        <p class="dialog__username">Username: <span id="card-username" class="tech"></span> <span class="hint">(cannot be changed)</span></p>
+
+        <fieldset class="dialog__choice">
+          <legend>Room</legend>
+          <div id="room-options" class="room-options"></div>
+          <p class="field__error" data-error-for="card_style" hidden></p>
+        </fieldset>
+
+        <fieldset class="dialog__choice">
+          <legend>Avatar</legend>
+          <div id="avatar-options" class="avatar-options"></div>
+          <p class="field__error" data-error-for="avatar" hidden></p>
+        </fieldset>
+
+        <p class="field__error" data-error-for="form" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="card-cancel" class="button button--secondary" type="button">Cancel</button>
+          <button id="card-save" class="button button--primary" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Edit favourite genres -->
+    <dialog id="genres-dialog" class="dialog" aria-labelledby="genres-dialog-title">
+      <div class="dialog__body">
+        <h2 id="genres-dialog-title" class="dialog__title">Favourite genres</h2>
+        <p class="hint">Choose 1 to 5 genres you like most.</p>
+        <div id="genres-box"></div>
+        <p id="genres-error" class="field__error" role="alert" hidden></p>
+        <div class="dialog__actions">
+          <button id="genres-cancel" class="button button--secondary" type="button">Cancel</button>
+          <button id="genres-save" class="button button--primary" type="button">Save genres</button>
+        </div>
+      </div>
+    </dialog>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script src="js/config.js?v=6.10.17"></script>
+    <script src="js/rooms.js?v=6.10.17"></script>
+    <script src="js/theme.js?v=6.10.17"></script>
+    <script src="js/sheet.js?v=6.10.17"></script>
+    <script src="js/session.js?v=6.10.17"></script>
+    <script src="js/member.js?v=6.10.17"></script>
+    <script src="js/store.js?v=6.10.17"></script>
+    <script src="js/shell.js?v=6.10.17"></script>
+    <script src="js/states.js?v=6.10.17"></script>
+    <script src="js/logic.js?v=6.10.17"></script>
+    <script src="js/poster.js?v=6.10.17"></script>
+    <script src="js/box.js?v=6.10.17"></script>
+    <script src="js/physics.js?v=6.10.17"></script>
+    <script src="js/case-logic.js?v=6.10.17"></script>
+    <script src="js/stars.js?v=6.10.17"></script>
+    <script src="js/dvd.js?v=6.10.17"></script>
+    <script src="js/card.js?v=6.10.17"></script>
+    <script src="js/counter.js?v=6.10.17"></script>
+    <script src="js/avatar-picker.js?v=6.10.17"></script>
+    <script src="js/genres-picker.js?v=6.10.17"></script>
+    <script src="js/profile.js?v=6.10.17"></script>
+    <script src="js/stats.js?v=6.10.17"></script>
+    <script src="films.js?v=6.10.17"></script>
+  </body>
+</html>

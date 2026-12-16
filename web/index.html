@@ -1,86 +1,86 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-room="walnut" data-mode="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Movie Night · Recommendations</title>
-    <link rel="stylesheet" href="styles.css" />
+    <title>Videoclub Disco Loco</title>
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.17" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.17" />
   </head>
-  <body>
-    <header class="topbar">
-      <div class="topbar__inner">
-        <a class="brand" href="index.html">🎬 Movie Night</a>
-        <nav class="nav" aria-label="Main">
-          <a class="nav__link nav__link--active" href="index.html" aria-current="page">Recommendations</a>
-          <a class="nav__link" href="catalogue.html">Catalogue</a>
-          <a class="nav__link" href="profile.html">My profile</a>
-        </nav>
-      </div>
-    </header>
+  <body class="entry-page">
+    <main class="entry">
+      <!-- The 3D street goes here in PR13 (DiscoConfig.street3d, desktop only). -->
+      <div id="street3d" hidden></div>
 
-    <main class="container">
-      <section class="hero">
-        <h1>What should I watch tonight?</h1>
-        <p>Tell us who you are and what you feel like, and we'll pick a few movies for you.</p>
-      </section>
-
-      <form id="recommend-form" class="panel" novalidate>
-        <fieldset class="step">
-          <legend><span class="step__number">1</span> Who are you?</legend>
-          <label class="toggle">
-            <input type="checkbox" id="guest" />
-            <span>Continue as guest (no rating history)</span>
-          </label>
-          <div id="user-id-field" class="field">
-            <label for="user-id">Your user ID</label>
-            <input id="user-id" type="number" min="1" step="1" value="1" inputmode="numeric" />
-            <p id="user-id-error" class="field__error" hidden>Please write a user ID of 1 or more, or continue as a guest.</p>
-          </div>
-        </fieldset>
-
-        <fieldset class="step">
-          <legend><span class="step__number">2</span> What do you feel like?</legend>
-          <p class="hint">Choose a genre or a mood, not both.</p>
-          <div class="segmented" role="radiogroup" aria-label="Filter">
-            <label><input type="radio" name="filter" value="none" checked /><span>No filter</span></label>
-            <label><input type="radio" name="filter" value="genre" /><span>By genre</span></label>
-            <label><input type="radio" name="filter" value="mood" /><span>By mood</span></label>
-          </div>
-          <div id="genre-field" class="field" hidden>
-            <label for="genre">Genre</label>
-            <select id="genre"></select>
-          </div>
-          <div id="mood-field" class="field" hidden>
-            <label for="mood">Mood</label>
-            <select id="mood"></select>
-          </div>
-        </fieldset>
-
-        <button id="submit" class="button button--primary" type="submit">Get recommendations</button>
-      </form>
-
-      <div id="message" class="message" role="status" hidden></div>
-
-      <section id="results" class="results" hidden>
-        <div class="results__header">
-          <h2>Recommended for you tonight</h2>
-          <p id="summary" class="results__summary"></p>
-          <p id="model" class="results__model" hidden></p>
+      <section class="entry-sign" aria-labelledby="entry-title">
+        <div class="entry-sign__board">
+          <span class="entry-sign__open" aria-hidden="true">Open</span>
+          <h1 id="entry-title" class="entry-sign__logo">Videoclub Disco Loco</h1>
         </div>
-        <div id="cards" class="cards"></div>
+        <p class="entry-sign__tagline">Your neighbourhood video store</p>
+
+        <!-- Guest (also without JavaScript). -->
+        <div id="entry-guest" class="entry-sign__actions">
+          <div class="entry-sign__buttons">
+            <a class="button button--primary" href="members.html" data-carry>Come in</a>
+            <a class="button button--secondary" href="shelf.html" data-carry>Just browsing</a>
+          </div>
+          <p class="entry-sign__links">
+            <a href="members.html#sign-in" data-carry>Sign in</a>
+            <span aria-hidden="true">·</span>
+            <a href="shelf.html" data-carry>Continue as guest</a>
+          </p>
+        </div>
+
+        <!-- A member with an active session (entry.js). -->
+        <div id="entry-member" class="entry-sign__actions" hidden>
+          <p id="entry-welcome" class="entry-sign__welcome"></p>
+          <div class="entry-sign__buttons">
+            <a class="button button--primary" href="shelf.html" data-carry>Go to your shelf</a>
+          </div>
+          <p class="entry-sign__links">
+            <a href="members.html" data-carry>Switch member</a>
+          </p>
+        </div>
       </section>
     </main>
 
-    <footer class="footer">
-      Team B1 · MovieLens recommender
-      <span class="footer__tmdb">
-        Movie posters and details from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>.
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
-      </span>
-    </footer>
+    <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/logic.js"></script>
-    <script src="js/poster.js"></script>
-    <script src="app.js"></script>
+    <script src="js/config.js?v=6.10.17"></script>
+    <script src="js/rooms.js?v=6.10.17"></script>
+    <script src="js/theme.js?v=6.10.17"></script>
+    <script src="js/session.js?v=6.10.17"></script>
+    <script src="js/member.js?v=6.10.17"></script>
+    <script src="js/store.js?v=6.10.17"></script>
+    <script src="js/shell.js?v=6.10.17"></script>
+    <script src="js/counter.js?v=6.10.17"></script>
+    <script src="entry.js?v=6.10.17"></script>
   </body>
 </html>

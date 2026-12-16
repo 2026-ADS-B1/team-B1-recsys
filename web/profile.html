@@ -2,76 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Movie Night · My profile</title>
-    <link rel="stylesheet" href="styles.css" />
+    <title>Videoclub Disco Loco · Your films</title>
+    <!-- "My profile" is now Your films (US6.10 #250). Old links keep working. -->
+    <script>
+      location.replace("films.html" + location.search + location.hash);
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=films.html" /></noscript>
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar__inner">
-        <a class="brand" href="index.html">🎬 Movie Night</a>
-        <nav class="nav" aria-label="Main">
-          <a class="nav__link" href="index.html">Recommendations</a>
-          <a class="nav__link" href="catalogue.html">Catalogue</a>
-          <a class="nav__link nav__link--active" href="profile.html" aria-current="page">My profile</a>
-        </nav>
-      </div>
-    </header>
-
-    <main class="container">
-      <section class="hero">
-        <h1>My profile</h1>
-        <p id="profile-subtitle">Your saved ratings and favourite genres.</p>
-      </section>
-
-      <div id="profile-message" class="message" role="status" hidden></div>
-
-      <section id="profile-guest" class="panel empty-state" hidden>
-        <h2>Create an account or sign in</h2>
-        <p class="hint">Guests cannot save ratings or favourite genres. Sign in or create an account on the start page to build your profile.</p>
-        <a class="button button--primary" href="index.html">Go to start page</a>
-      </section>
-
-      <div id="profile-content" hidden>
-        <section class="panel profile-section" aria-labelledby="genres-heading">
-          <div class="filters__header">
-            <h2 id="genres-heading" class="filters__title">Favourite genres</h2>
-            <button id="save-genres" class="button button--secondary button--sm" type="button">Save genres</button>
-          </div>
-          <p class="hint">Choose the genres you like most.</p>
-          <div id="profile-genres" class="genre-chips" role="group" aria-label="Favourite genres"></div>
-          <p id="genres-status" class="hint" hidden></p>
-        </section>
-
-        <section class="panel profile-section" aria-labelledby="ratings-heading">
-          <div class="filters__header">
-            <h2 id="ratings-heading" class="filters__title">My ratings</h2>
-            <p id="ratings-summary" class="results__summary"></p>
-          </div>
-
-          <div id="ratings-empty" class="empty-state" hidden>
-            <p>You haven't rated any movies yet.</p>
-            <a class="button button--primary" href="catalogue.html">Browse the catalogue</a>
-          </div>
-
-          <ol id="ratings-list" class="movie-list"></ol>
-        </section>
-      </div>
-
-      <p id="profile-loading" class="hint">Loading your profile…</p>
-    </main>
-
-    <footer class="footer">
-      Team B1 · MovieLens recommender
-      <span class="footer__tmdb">
-        Movie posters and details from <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>.
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
-      </span>
-    </footer>
-
-    <script src="js/logic.js"></script>
-    <script src="js/poster.js"></script>
-    <script src="js/profile.js"></script>
-    <script src="profile.js"></script>
+    <p><a href="films.html">Go to Your films</a></p>
   </body>
 </html>

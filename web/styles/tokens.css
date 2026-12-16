@@ -38,6 +38,8 @@
   --radius-small: 6px;
   --page-width: 1100px; /* one width for header, main and footer (.container) */
   --page-gutter: 20px; /* side padding of .container (16px below 640px, base.css) */
+  --space-panel: 22px; /* inner padding of a panel / card (16px below 640px, base.css) */
+  --space-card: 16px; /* inner padding of a small card inside a panel (demo member, signed-in bar) */
 
   /* Walnut shelf (default): dark walnut wood plank */
   --shelf-top: #6b4a32;

@@ -179,6 +179,18 @@ mlflow.register_model("runs:/<run_id>/model", "recommender")
 | POST | `/recommend` | Returns the recommended movies |
 | GET | `/movies` | One page of the movie catalogue, most rated first (for the web app) |
 | GET | `/movies/{movie_id}/similar` | The movies most similar to a movie in the model, best first (for the movie page) |
+| POST | `/auth/signup` | Create a new account (returns user + signed Bearer token) |
+| POST | `/auth/login` | Sign in with username and password (returns user + signed Bearer token) |
+| POST | `/auth/logout` | Sign out and revoke the current Bearer token |
+| GET | `/auth/demo-users` | List the demo members (the team) with their cards |
+| POST | `/auth/demo` | Sign in as a demo user without a password |
+| GET | `/me` | Signed-in user profile, favourite genres, and rating progress |
+| GET | `/me/ratings` | All ratings saved by the signed-in user |
+| PUT | `/me/ratings/{movie_id}` | Save or replace the signed-in user's rating (0.5 to 5.0 in 0.5 steps) |
+| DELETE | `/me/ratings/{movie_id}` | Remove the signed-in user's rating for a movie |
+| PUT | `/me/genres` | Save the signed-in user's favourite genres |
+| PUT | `/me/card` | Change the member card (display name, room, avatar) |
+| GET | `/onboarding/movies` | Popular movies of the chosen genres not yet rated by the user |
 | GET | `/` | The JavaScript web app (folder `web/`) |
 
 ### Web app
@@ -333,6 +345,70 @@ restart the service (genre names must be written as in `GET /genres`).
 | `thrilling` | Thriller, Crime, Mystery, Film-Noir |
 | `scary` | Horror |
 | `thoughtful` | Drama, Documentary, War |
+
+### Accounts and sessions (`/auth`, US6.11 / #187)
+
+Passwords are stored only as salted `hashlib.scrypt` hashes, and sessions use HMAC-SHA256
+signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in production).
+
+- `POST /auth/signup` with `{username, password, display_name?, card_style?, avatar?}`:
+  - `username`: 3–20 characters (`A-Z`, `a-z`, `0-9`, `_`).
+  - `password`: at least 8 characters.
+  - `display_name`: optional, up to 20 characters (defaults to `username`).
+  - `card_style` (the room of the member card): one of `walnut, ebony, cherry, linen, lavender,
+    coquette, noir, haunted, punk, cottage, retro-platformer, retro-maze` (default `walnut`).
+  - `avatar`: one of `clapperboard, popcorn, vhs, 3d-glasses, cat, fox, owl, frog, mushroom,
+    moon, sunflower, tulip, rain-cloud` (default `clapperboard`).
+  - Every new member gets the next member number (`member_no`, e.g. `"0007"`) and `since` (the month, `"2026-12"`).
+  - Returns `201` `{user: {id, username, display_name, card_style, avatar, member_no, since}, token}`.
+  - Errors: `409` username already taken; `422` invalid username, display name, short password,
+    unknown card style or unknown avatar.
+- `POST /auth/login` with `{username, password}`:
+  - Returns `200` `{user, token}`, or `401` on wrong username/password.
+- `POST /auth/logout` with `Authorization: Bearer <token>`:
+  - Revokes the session token and returns `204`. For a demo member it also puts their card,
+    favourite genres and ratings back as the seed says (see below).
+
+### Demo members (`python -m api.seed`, US6.11 / #188)
+
+The demo members shown on the web app's counter are the **6 team members** of
+`web/demo/team_seed.json` (the same file the web app reads): `rebeca`, `carla`, `didac`,
+`kairi`, `tiziano`, `jose`, each with their member card (room, avatar, member number, since)
+and their rated movies (saved as ratings of the app). They have no password.
+
+- The service **seeds them at startup** (idempotent). You can also run it by hand:
+  `python -m api.seed` (options `--database-url`, `--seed`; `DEMO_SEED_PATH` changes the file).
+  Demo members that are not in the file any more are removed.
+- **Demo sessions reset on log out:** a visitor can rate, change genres and change the card
+  during the session, and `POST /auth/logout` puts that member back as the seed says.
+- To change a demo member for good, edit `web/demo/team_seed.json` and restart the service.
+- `GET /auth/demo-users`: returns `{demo_users: [{demo_id, name, tagline, card_style, avatar, member_no, since}]}`
+  in member-number order.
+- `POST /auth/demo` with `{"demo_id": "carla"}`: returns `200` `{user, token}` (`404` if not found).
+
+### Profile, ratings and favourite genres (`/me`, US6.6 / #40)
+
+All `/me` endpoints require a signed-in user (`Authorization: Bearer <token>`). Without a valid
+token, they answer `401` asking the guest to create an account or sign in.
+
+- `GET /me`: returns `{id, username, display_name, card_style, avatar, favourite_genres, n_ratings, onboarding_target, member_no, since}`.
+- `PUT /me/card` with any of `{display_name, card_style, avatar}`: changes the member card (only the fields sent; the username never changes) and returns the same as `GET /me` (`422` for an unknown room or avatar, or a name over 20 characters).
+- `GET /me/ratings`: returns `{ratings: [{movie_id, rating, title, year, genres, poster_url}]}`.
+- `PUT /me/ratings/{movie_id}` with `{"rating": 4.5}`: saves or replaces the rating for that movie
+  (one per user and movie; `0.5` to `5.0` in `0.5` steps, otherwise `422`; `404` if the movie is not in the catalogue).
+- `DELETE /me/ratings/{movie_id}`: removes the rating and answers `204`.
+- `PUT /me/genres` with `{"genres": ["Comedy", "Drama"]}`: saves the user's favourite genres (`422` if a genre doesn't exist).
+
+Ratings and favourite genres are stored in the database of `api/db.py` (`DATABASE_URL`, defaulting to
+SQLite in `data/recsys.db`; see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
+
+### Onboarding (`/onboarding/movies`, US6.12 / #191)
+
+- `GET /onboarding/movies?n=12&exclude=1,2,3`: returns `{movies: [...]}` (same format as `GET /movies`)
+  ordered most-rated first, filtered to the signed-in user's `favourite_genres` (or `genre` query
+  parameter), excluding movies already rated by the user and any IDs in `exclude`.
+- Progress (`n_ratings` / `onboarding_target`) is returned by `GET /me`; `onboarding_target` is
+  configured in `params.yaml` under `serving.onboarding_target` (default `10`, overridable via `ONBOARDING_TARGET`).
 
 ## Tests
 

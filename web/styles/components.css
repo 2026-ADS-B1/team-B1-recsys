@@ -1,7 +1,8 @@
 /*
  * Videoclub Disco Loco – components: header, footer, panels, chips, badges,
  * post-it, TOP sticker, toast, states (loading / empty / error), bottom sheet,
- * posters, recommendation cards, catalogue rows, and the mobile layout (< 640px).
+ * posters, recommendation cards, catalogue rows, the temporary sign-in / demo /
+ * profile screens (US6.11), and the mobile layout (< 640px).
  * Colours only come from tokens.css.
  */
 
@@ -149,7 +150,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 22px;
+  padding: var(--space-panel);
   display: grid;
   gap: 18px;
 }
@@ -866,6 +867,216 @@ html.sheet-open {
   opacity: 0.5;
 }
 
+/* ---------- sign-in, demo members and profile (temporary, US6.11 / US6.6, Dídac) ----------
+ * The counter page (PR06) and Your films (PR09) replace these screens. */
+
+/* Session status in the header (#session-bar, filled by js/session.js). */
+.site-header__session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar__guest,
+.topbar__user {
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+}
+
+.site-header .topbar__guest,
+.site-header .topbar__user,
+.site-header .button--ghost {
+  /* not --muted: muted is under 4.5:1 on the light header */
+  color: var(--header-text);
+}
+
+.topbar__user {
+  font-weight: 700;
+}
+
+.sheet-menu__session {
+  justify-content: space-between;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.button--sm {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.button--ghost:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.signed-in-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: var(--space-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.signed-in-bar__text {
+  margin: 0;
+  font-weight: 700;
+}
+
+.signed-in-bar .button--secondary {
+  margin-top: 0;
+}
+
+.entry-subpanel {
+  margin-top: 14px;
+}
+
+.auth-panel {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+  padding: var(--space-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.1s;
+}
+
+.demo-card:hover {
+  border-color: var(--accent);
+}
+
+.demo-card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.demo-card:active {
+  transform: scale(0.99);
+}
+
+.demo-card__name {
+  font-family: var(--font-title);
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+.demo-card__tagline {
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.profile-section {
+  margin-bottom: 24px;
+}
+
+.profile-rating-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.empty-state {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 18px 0 6px;
+}
+
+/* An empty state that is itself a card (#profile-guest) keeps the panel padding. */
+.panel.empty-state {
+  padding: var(--space-panel);
+}
+
+/* Profile rows: like the catalogue rows (.movie), with the rating controls on the right. */
+.movie-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 18px;
+}
+
+.poster--movie-row {
+  width: 56px;
+  border-radius: 4px;
+}
+
+.poster--movie-row.poster--cover {
+  padding: 4px;
+}
+
+.poster--movie-row .poster__title {
+  font-size: 0.55rem;
+  -webkit-line-clamp: 3;
+}
+
+.poster--movie-row .poster__year {
+  display: none;
+}
+
+.movie-row__title {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.movie-row__genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-rating-controls select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  font: inherit;
+}
+
+.profile-rating-controls .button--sm {
+  margin-top: 0;
+}
+
+.genre-chip--active {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--button-text);
+}
+
 /* ---------- mobile (< 640px, 01_DESIGN.md §14) ---------- */
 
 @media (max-width: 639.98px) {
@@ -891,10 +1102,6 @@ html.sheet-open {
   .icon-button {
     width: 44px;
     height: 44px;
-  }
-
-  .panel {
-    padding: 16px;
   }
 
   /* Recommendation cards: 2 columns. */
@@ -926,6 +1133,17 @@ html.sheet-open {
   .movie__title {
     font-size: 1.05rem;
     overflow-wrap: anywhere;
+  }
+
+  /* Profile rows (temporary): the rating controls go under the title. */
+  .movie-row {
+    grid-template-columns: 56px minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .profile-rating-controls {
+    grid-column: 2;
+    margin-left: 0;
   }
 
   /* Tap targets of at least 44 px. */

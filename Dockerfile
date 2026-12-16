@@ -4,7 +4,7 @@
 #   docker compose up --build        -> http://localhost:8000
 #
 # Python 3.12: the version the champion model was saved with (Release task #206).
-FROM python:3.12-slim
+FROM public.ecr.aws/docker/library/python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

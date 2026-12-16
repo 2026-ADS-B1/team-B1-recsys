@@ -289,3 +289,34 @@ test("the cover skips unknown genres and has a default colour, title and year", 
   });
   assert.equal(L.coverFor().colour, L.DEFAULT_COVER_COLOUR);
 });
+
+// ---------- catalogue as aisles (US6.10 task 8) ----------
+
+test("the aisle sign names the genre, counts the others, or says the whole shop", () => {
+  assert.equal(L.aisleTitle([]), "The whole shop");
+  assert.equal(L.aisleTitle(), "The whole shop");
+  assert.equal(L.aisleTitle(["Sci-Fi"]), "Aisle · Sci-Fi");
+  assert.equal(L.aisleTitle(["Sci-Fi", "Drama", "War"]), "Aisle · Sci-Fi +2");
+});
+
+test("the genre button says Genre, the genre, or the genre and how many more", () => {
+  assert.equal(L.genreButtonText([]), "Genre");
+  assert.equal(L.genreButtonText(["Sci-Fi"]), "Sci-Fi");
+  assert.equal(L.genreButtonText(["Sci-Fi", "Drama"]), "Sci-Fi +1");
+});
+
+test("the pages text counts shelves", () => {
+  assert.equal(L.shelfText(1, 4220, 20), "Shelf 1 of 211");
+  assert.equal(L.shelfText(2, 45, 20), "Shelf 2 of 3");
+  assert.equal(L.shelfText(1, 87585, 20), "Shelf 1 of 4,380");
+  assert.equal(L.shelfText(1, 0, 20), "Shelf 1 of 1");
+});
+
+test("a film the member rated gets a Seen sticker with the rating, others none", () => {
+  const ratings = L.ratingsById([{ movie_id: 1, rating: 4.5 }, { movie_id: 2, rating: 3 }]);
+  assert.equal(L.seenSticker(ratings, 1), "Seen ★4.5");
+  assert.equal(L.seenSticker(ratings, 2), "Seen ★3");
+  assert.equal(L.seenSticker(ratings, 9), "");
+  assert.equal(L.seenSticker(L.ratingsById([]), 1), ""); // a guest
+  assert.equal(L.seenSticker(null, 1), "");
+});

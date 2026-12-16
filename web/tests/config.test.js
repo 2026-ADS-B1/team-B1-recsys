@@ -9,7 +9,8 @@ test("by default the store is the real accounts API, the shelf and the counter a
   assert.equal(config.street3d, false);
   assert.equal(config.music, false);
   assert.equal(config.themedRooms, false);
-  assert.deepEqual(config.pages, { shelf: true, films: false, members: true, onboarding: false });
+  assert.equal(config.catalogueShelfView, false);
+  assert.deepEqual(config.pages, { shelf: true, films: true, members: true, onboarding: false });
 });
 
 test("?store=mock in the address switches to the mock (plan B)", () => {
@@ -28,7 +29,7 @@ test("an unknown or empty store in the address keeps the real API", () => {
 
 test("changing the flags of one page does not change the defaults", () => {
   const config = C.build("");
-  config.pages.films = true;
-  assert.equal(C.DEFAULTS.pages.films, false);
-  assert.equal(C.build("").pages.films, false);
+  config.pages.onboarding = true;
+  assert.equal(C.DEFAULTS.pages.onboarding, false);
+  assert.equal(C.build("").pages.onboarding, false);
 });

@@ -239,3 +239,19 @@ test("the flight turns from the shelf pose to the front, and lands at the shelf 
   const landing = C.reversed(C.poseFrames(C.SHELF_REST, 1));
   assert.equal(landing[1].transform, "translateY(0px) rotateX(0deg) rotateY(-14deg)");
 });
+
+test("Delete and Backspace on the stars clear the rating", () => {
+  assert.equal(C.stepRating(4, "Delete"), null);
+  assert.equal(C.stepRating(null, "Backspace"), null);
+});
+
+test("the value next to the stars is short", () => {
+  assert.equal(C.valueText(4.5), "4.5★");
+  assert.equal(C.valueText(null), "Not rated");
+});
+
+test("I've seen it turns into the rating once the film is rated", () => {
+  assert.equal(C.seenText(null), "I've seen it");
+  assert.equal(C.seenText(4), "Seen ★4");
+  assert.equal(C.SEEN_HINT, "How was it? Rate it so we stop suggesting it.");
+});

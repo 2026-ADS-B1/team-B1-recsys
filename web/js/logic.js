@@ -257,6 +257,45 @@
     };
   }
 
+  // ---------- catalogue as aisles (01_DESIGN.md §10) ----------
+
+  /** The aisle sign: "The whole shop", "Aisle · Sci-Fi" or "Aisle · Sci-Fi +2". */
+  function aisleTitle(genres) {
+    const list = Array.isArray(genres) ? genres : [];
+    if (!list.length) return "The whole shop";
+    return `Aisle · ${genreButtonText(list)}`;
+  }
+
+  /** Text of the genre dropdown button: "Genre", "Sci-Fi" or "Sci-Fi +2". */
+  function genreButtonText(genres) {
+    const list = Array.isArray(genres) ? genres : [];
+    if (!list.length) return "Genre";
+    return list.length === 1 ? list[0] : `${list[0]} +${list.length - 1}`;
+  }
+
+  /** The pages text of the catalogue: "Shelf 1 of 211" (the same counting as pageInfo). */
+  function shelfText(page, total, pageSize) {
+    const info = pageInfo({ page, total, page_size: pageSize });
+    return `Shelf ${info.page.toLocaleString("en-US")} of ${info.totalPages.toLocaleString("en-US")}`;
+  }
+
+  // ---------- "already seen" stickers ----------
+
+  /** movie_id -> rating, from the answer of DiscoStore.ratings(). */
+  function ratingsById(ratings) {
+    const map = new Map();
+    (Array.isArray(ratings) ? ratings : []).forEach((r) => {
+      if (r && Number.isFinite(r.rating)) map.set(Number(r.movie_id), r.rating);
+    });
+    return map;
+  }
+
+  /** "Seen ★4.5" for a film the member rated, else "" (no sticker; guests have no ratings). */
+  function seenSticker(ratings, movieId) {
+    const rating = ratings ? ratings.get(Number(movieId)) : undefined;
+    return Number.isFinite(rating) ? `Seen ★${rating}` : "";
+  }
+
   /**
    * What each catalogue row shows, in the order received from the API
    * (the API orders the movies by number of ratings, most rated first).
@@ -434,6 +473,11 @@
   }
 
   const api = {
+    aisleTitle,
+    genreButtonText,
+    shelfText,
+    ratingsById,
+    seenSticker,
     TIMEOUT_MS,
     parseYear,
     cleanTitle,

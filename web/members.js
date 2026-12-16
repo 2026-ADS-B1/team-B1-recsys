@@ -15,7 +15,8 @@
  * (DiscoCard.print) and Start your card goes on (onboarding when it exists,
  * the shelf until then).
  *
- * The pure helpers (form rules, fan layout, texts) are in js/counter.js.
+ * The pure helpers (form rules, fan layout, texts) are in js/counter.js; the
+ * room and avatar choices are drawn by js/avatar-picker.js.
  */
 (function () {
   "use strict";
@@ -24,6 +25,7 @@
   const Card = window.DiscoCard;
   const Counter = window.DiscoCounter;
   const Member = window.DiscoMember;
+  const Pickers = window.DiscoAvatarPicker;
   const Rooms = window.DiscoRooms;
   const States = window.DiscoStates;
   const Shell = window.DiscoShell;
@@ -273,44 +275,6 @@
     };
   }
 
-  function buildRooms() {
-    els.rooms.textContent = "";
-    Rooms.list().forEach((room, i) => {
-      const label = el("label", "room-option");
-      const input = el("input");
-      input.type = "radio";
-      input.name = "card_style";
-      input.value = room.id;
-      input.checked = i === 0;
-      const swatch = el("span", "room-option__swatch");
-      swatch.setAttribute("aria-hidden", "true");
-      swatch.setAttribute("data-room", room.id);
-      swatch.setAttribute("data-mode", pageMode());
-      label.append(input, swatch, el("span", "room-option__name", room.name));
-      els.rooms.appendChild(label);
-    });
-  }
-
-  function buildAvatars() {
-    els.avatars.textContent = "";
-    Member.AVATARS.forEach((id) => {
-      const label = el("label", "avatar-option");
-      const input = el("input");
-      input.type = "radio";
-      input.name = "avatar";
-      input.value = id;
-      input.checked = id === Member.DEFAULT_AVATAR;
-      input.setAttribute("aria-label", Counter.avatarLabel(id));
-      const img = el("img", "avatar-option__img");
-      img.src = `img/avatars/${id}.svg`;
-      img.alt = "";
-      img.width = 52;
-      img.height = 52;
-      label.append(input, img);
-      els.avatars.appendChild(label);
-    });
-  }
-
   function updatePreview() {
     const form = application();
     const name = form.display_name.trim() || form.username.trim() || "Your name";
@@ -378,8 +342,8 @@
     if (!busy) setCaption(null);
   });
 
-  buildRooms();
-  buildAvatars();
+  Pickers.renderRooms(els.rooms, { selected: Member.DEFAULT_ROOM, mode: pageMode() });
+  Pickers.render(els.avatars, { selected: Member.DEFAULT_AVATAR });
   updatePreview();
   els.joinForm.addEventListener("input", updatePreview);
   els.joinForm.addEventListener("change", updatePreview);

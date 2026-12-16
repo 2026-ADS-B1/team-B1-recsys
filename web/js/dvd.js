@@ -570,6 +570,7 @@
     } else if (root.DiscoStars) {
       root.DiscoStars.render(slot, movie, {
         canRate: Boolean(ctx.options.canRate),
+        seenButton: true,
         markRated,
         onChange: (value) => {
           const cached = detailsCache.get(movie.movie_id);
@@ -850,7 +851,8 @@
 
     let size = CL.caseSize(root.innerWidth, root.innerHeight);
     let frontLabel = null; // the title label of the shelf box, while the case flies
-    const anims = { fly: null, turn: null, label: null, dim: null, swing: null, spread: null, rise: null };
+    let frontSticker = null; // the TOP sticker of the front, if the film has one
+    const anims = { fly: null, turn: null, label: null, sticker: null, dim: null, swing: null, spread: null, rise: null };
 
     function setSize() {
       size = CL.caseSize(root.innerWidth, root.innerHeight);
@@ -1022,6 +1024,7 @@
       frontPoster.textContent = "";
       frontPoster.append(...root.DiscoBox.frontParts(movie));
       frontLabel = frontPoster.querySelector(".dvd__label");
+      frontSticker = frontPoster.querySelector(".dvd__sticker");
     }
 
     // ----- Web Animations: kept, and reversed to go back -----
@@ -1084,6 +1087,21 @@
 
     // ----- the flight: FLIP between the shelf slot and the centre -----
 
+    /**
+     * The sticker has its own fixed size on the case, not a zoom of the box one. During
+     * the flight it goes from the look of the box sticker to its own (scale 1).
+     */
+    function stickerFrames(slotWidth) {
+      const small = ctx.from && ctx.from.sticker;
+      if (!small || !frontSticker || !frontSticker.offsetWidth) return null;
+      const zoom = size.width / slotWidth;
+      const shift = small.inset * zoom - frontSticker.offsetTop;
+      return [
+        { scale: String((small.size * zoom) / frontSticker.offsetWidth), translate: `${-shift}px ${shift}px` },
+        { scale: "1", translate: "0px 0px" },
+      ];
+    }
+
     function slotRect() {
       const slot = ctx.slot;
       if (!slot || !document.contains(slot)) return null;
@@ -1105,6 +1123,8 @@
         anims.label = play(frontLabel, [{ opacity: ctx.from.label }, { opacity: 0 }], timing.flight, "ease", "backwards");
       }
       anims.dim = play(scrim, [{ opacity: 0 }, { opacity: 1 }], timing.flight, "ease");
+      const sticker = from && stickerFrames(from.width);
+      if (sticker) anims.sticker = play(frontSticker, sticker, timing.flight, timing.flightEasing, "backwards");
       if (from) anims.fly = play(fly, CL.flightFrames(from, homeRect()), timing.flight, timing.flightEasing);
       await Promise.all([done(anims.fly), done(anims.turn), done(anims.dim)]);
     }
@@ -1113,7 +1133,8 @@
     async function zoomOut() {
       if (anims.fly && anims.fly.playState === "running") {
         // Still flying in: turn round from where it is.
-        await Promise.all([steer(anims.fly, false), steer(anims.turn, false), steer(anims.label, false), steer(anims.dim, false)]);
+        const running = [anims.fly, anims.turn, anims.label, anims.sticker, anims.dim];
+        await Promise.all(running.map((anim) => steer(anim, false)));
         return;
       }
       if (anims.fly) anims.fly.cancel(); // its end is the case's own place
@@ -1123,6 +1144,10 @@
         // It lands as the box stands at rest; the hover / focus lifts it afterwards.
         const landing = CL.reversed(CL.poseFrames(CL.SHELF_REST, 1));
         anims.turn = play(tilt, landing, timing.flight, CL.mirrorEasing(timing.flightEasing), "forwards");
+        const sticker = stickerFrames(to.width);
+        if (sticker) {
+          anims.sticker = play(frontSticker, CL.reversed(sticker), timing.flight, CL.mirrorEasing(timing.flightEasing), "forwards");
+        }
       }
       if (anims.dim) anims.dim.cancel();
       anims.dim = play(scrim, [{ opacity: 1 }, { opacity: 0 }], timing.flight, CL.mirrorEasing("ease"), "forwards");
@@ -1416,7 +1441,9 @@
     const inner = box && document.contains(box) ? box.querySelector(".dvd__case") : null;
     if (!inner || !inner.offsetWidth) return null;
     const label = box.querySelector(".dvd__label");
+    const sticker = box.querySelector(".dvd__sticker");
     return {
+      sticker: sticker ? { size: sticker.offsetWidth, inset: sticker.offsetTop } : null,
       width: inner.offsetWidth,
       pose: CL.poseFromMatrix(root.getComputedStyle(inner).transform),
       label: label ? Number(root.getComputedStyle(label).opacity) : 0,

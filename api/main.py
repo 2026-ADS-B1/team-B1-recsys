@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 
+from api.db import create_db_engine, init_db
 from api.schemas import (
     EXAMPLE_RESPONSE,
     REQUEST_EXAMPLES,
@@ -46,6 +47,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        app.state.db_engine = create_db_engine()
+        init_db(app.state.db_engine)
         if service is None:
             # Precomputed files of the model in use: from the shared bucket online
             # (SERVING_FILES_SOURCE=bucket), from the local folder otherwise (#44).
@@ -53,7 +56,10 @@ def create_app(
         app.state.service = (
             service if service is not None else RecommenderService.from_env()
         )
-        yield
+        try:
+            yield
+        finally:
+            app.state.db_engine.dispose()
 
     app = FastAPI(
         title="Movie recommender API",

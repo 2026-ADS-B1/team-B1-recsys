@@ -311,6 +311,13 @@ class RecommenderService:
             "movies": movies[start : start + page_size],
         }
 
+    def get_movie(self, movie_id: int) -> dict:
+        """Return one movie from the catalogue or raise MovieNotFoundError."""
+        movie = self._movie_by_id.get(movie_id)
+        if movie is None:
+            raise MovieNotFoundError(movie_id)
+        return dict(movie)
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

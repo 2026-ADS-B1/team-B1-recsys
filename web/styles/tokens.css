@@ -4,11 +4,23 @@
  * One block per room and mode, chosen by attributes on <html>:
  *   <html data-room="walnut" data-mode="dark">
  * Walnut dark is also the default (:root), so a page without the attributes
- * still looks right. Other rooms come in later PRs (PR02 / PR12).
+ * still looks right. js/theme.js sets the attributes (js/rooms.js says which
+ * rooms are ready). Ready rooms: Walnut, Ebony, Cherry, Linen, Lavender.
+ * Themed rooms come in PR12.
+ *
+ * The selectors only use attributes, so any element can carry them too
+ * (web/dev/rooms.html shows every room side by side that way).
  *
  * The §3.1 tokens are --bg … --border. The tokens after them are helpers for
- * text that must pass AA (4.5:1): the light Walnut accent (#a8741c) is only
+ * text that must pass AA (4.5:1): e.g. the light Walnut accent (#a8741c) is only
  * 3.45:1 on --bg, so text and buttons use --accent-text / --button-bg.
+ *   --header-text, --header-logo  text and logo on the header (Ebony light has
+ *                                 a black header with the gold logo)
+ *   --header-rule                 colour of the line under the header
+ * Values changed from §3.1 only to pass 4.5:1 are marked "AA".
+ *
+ * Room decorations (§3.2) the shelf will use (PR05), one set per room:
+ *   --shelf-top, --shelf-front, --shelf-edge
  */
 
 /* Shared values (same in every room and mode). */
@@ -25,6 +37,46 @@
   --radius: 10px;
   --radius-small: 6px;
   --page-width: 1100px;
+
+  /* Walnut shelf (default): dark walnut wood plank */
+  --shelf-top: #6b4a32;
+  --shelf-front: #4a3222;
+  --shelf-edge: #2e1f15;
+}
+
+/* ---------- shelf wood per room (§3.2), same in dark and light ---------- */
+[data-room="walnut"] {
+  --shelf-top: #6b4a32;
+  --shelf-front: #4a3222;
+  --shelf-edge: #2e1f15;
+}
+
+/* black lacquer, gold edge */
+[data-room="ebony"] {
+  --shelf-top: #1c1c1c;
+  --shelf-front: #0d0d0d;
+  --shelf-edge: #c9a54a;
+}
+
+/* cherry-red wood */
+[data-room="cherry"] {
+  --shelf-top: #8a3a2c;
+  --shelf-front: #6b2a20;
+  --shelf-edge: #4a1c15;
+}
+
+/* pale ash wood */
+[data-room="linen"] {
+  --shelf-top: #d8cbb0;
+  --shelf-front: #c4b594;
+  --shelf-edge: #a8987a;
+}
+
+/* grey-lilac wood */
+[data-room="lavender"] {
+  --shelf-top: #a69bb0;
+  --shelf-front: #8e839a;
+  --shelf-edge: #6f6579;
 }
 
 /* ---------- Walnut · dark (default) ---------- */
@@ -45,6 +97,9 @@
   --border: #4a3a2e;
 
   /* helpers */
+  --header-text: #efe5d3;
+  --header-logo: #d9a441;
+  --header-rule: #4a3a2e;
   --accent-text: #d9a441; /* accent used as text: 7.0:1 on --surface */
   --accent-soft: rgba(217, 164, 65, 0.14);
   --button-bg: #d9a441;
@@ -72,6 +127,9 @@
   --border: #d6c8b0;
 
   /* helpers */
+  --header-text: #2a1f17;
+  --header-logo: #8a2a22;
+  --header-rule: #d6c8b0;
   --accent-text: #8a5f14; /* 4.8:1 on --bg, 5.2:1 on --surface */
   --accent-soft: rgba(168, 116, 28, 0.14);
   --button-bg: #8a5f14;
@@ -80,4 +138,244 @@
   --danger-text: #a32a22; /* 6.1:1 on --bg */
   --ok-text: #3f6b2a; /* 5.8:1 on --surface */
   --shadow: 0 8px 20px rgba(60, 40, 20, 0.15);
+}
+
+/* ---------- Ebony · dark ---------- */
+[data-room="ebony"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0b;
+  --surface: #121212;
+  --header: #000000;
+  --text: #f1ead8;
+  --muted: #9a8f78;
+  --logo: #c9a54a;
+  --accent: #c9a54a;
+  --stripe: #c9a54a;
+  --stripe-text: #121212;
+  --sticker: #c9a54a; /* gold TOP sticker (§3.2) */
+  --sticker-text: #121212;
+  --border: #2a2a2a;
+
+  /* helpers */
+  --header-text: #f1ead8;
+  --header-logo: #c9a54a;
+  --header-rule: #c9a54a; /* thin gold rule (§3.2) */
+  --accent-text: #c9a54a; /* 8.0:1 on --surface */
+  --accent-soft: rgba(201, 165, 74, 0.14);
+  --button-bg: #c9a54a;
+  --button-text: #121212; /* 8.0:1 */
+  --focus: #c9a54a;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Ebony · light ---------- */
+[data-room="ebony"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #f5f1e8;
+  --surface: #f7f3ea;
+  --header: #111111; /* stays black in light mode */
+  --text: #141414;
+  --muted: #6e6656;
+  --logo: #9a7a2a;
+  --accent: #9a7a2a;
+  --stripe: #141414;
+  --stripe-text: #c9a54a;
+  --sticker: #b8963e; /* gold TOP sticker (§3.2) */
+  --sticker-text: #141414;
+  --border: #d8d0bf;
+
+  /* helpers */
+  --header-text: #f1ead8; /* 15.7:1 on the black header */
+  --header-logo: #c9a54a; /* gold logo on the black header, 8.1:1 */
+  --header-rule: #c9a54a; /* thin gold rule (§3.2) */
+  --accent-text: #846924; /* AA: #9a7a2a is 3.6:1; this is 4.6:1 on --bg */
+  --accent-soft: rgba(154, 122, 42, 0.14);
+  --button-bg: #141414; /* black button with gold text, 7.9:1 */
+  --button-text: #c9a54a;
+  --focus: #846924;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(20, 20, 20, 0.15);
+}
+
+/* ---------- Cherry · dark ---------- */
+[data-room="cherry"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #151011;
+  --surface: #221819;
+  --header: #1d1415;
+  --text: #f3e4e0;
+  --muted: #a88b87;
+  --logo: #e0474f;
+  --accent: #e0474f;
+  --stripe: #e0474f;
+  --stripe-text: #fff;
+  --sticker: #e0474f;
+  --sticker-text: #fff;
+  --border: #3a2627;
+
+  /* helpers */
+  --header-text: #f3e4e0;
+  --header-logo: #e0474f;
+  --header-rule: #3a2627;
+  --accent-text: #e2525a; /* AA: #e0474f is 4.3:1 on --surface; this is 4.6:1 */
+  --accent-soft: rgba(224, 71, 79, 0.16);
+  --button-bg: #d04249; /* AA: white text on #e0474f is 4.1:1; this is 4.6:1 */
+  --button-text: #fff;
+  --focus: #e2525a;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Cherry · light ---------- */
+[data-room="cherry"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #f6e9e2;
+  --surface: #fbf1ec;
+  --header: #efd9cf;
+  --text: #2a1517;
+  --muted: #83615d; /* AA: #8a6662 is 4.25:1 on --bg; this is 4.6:1 */
+  --logo: #9e2b22;
+  --accent: #9e2b22;
+  --stripe: #9e2b22;
+  --stripe-text: #fff;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #e2c9bf;
+
+  /* helpers */
+  --header-text: #2a1517;
+  --header-logo: #9e2b22;
+  --header-rule: #e2c9bf;
+  --accent-text: #9e2b22; /* 6.3:1 on --bg */
+  --accent-soft: rgba(158, 43, 34, 0.12);
+  --button-bg: #9e2b22;
+  --button-text: #fff; /* 7.4:1 */
+  --focus: #9e2b22;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(60, 20, 20, 0.15);
+}
+
+/* ---------- Linen · dark ---------- */
+[data-room="linen"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #24231f;
+  --surface: #2f2d28;
+  --header: #2a2924;
+  --text: #ece8dc;
+  --muted: #a3a08f;
+  --logo: #bcc39c;
+  --accent: #83946e;
+  --stripe: #83946e;
+  --stripe-text: #fff;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #45433b;
+
+  /* helpers */
+  --header-text: #ece8dc;
+  --header-logo: #bcc39c;
+  --header-rule: #45433b;
+  --accent-text: #8c9b78; /* AA: #83946e is 4.2:1 on --surface; this is 4.6:1 */
+  --accent-soft: rgba(131, 148, 110, 0.18);
+  --button-bg: #bcc39c; /* the logo green, dark text 8.6:1 */
+  --button-text: #24231f;
+  --focus: #bcc39c;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Linen · light ---------- */
+[data-room="linen"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #eee8dc;
+  --surface: #f6f1e7;
+  --header: #e4ddcf;
+  --text: #2b2a22;
+  --muted: #69675a; /* AA: #6f6c5f is 4.3:1 on --bg; this is 4.7:1 */
+  --logo: #617441;
+  --accent: #617441;
+  --stripe: #617441;
+  --stripe-text: #fff;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #d7d0c0;
+
+  /* helpers */
+  --header-text: #2b2a22;
+  --header-logo: #617441;
+  --header-rule: #d7d0c0;
+  --accent-text: #5b6d3d; /* AA: #617441 is 4.2:1 on --bg; this is 4.6:1 */
+  --accent-soft: rgba(97, 116, 65, 0.14);
+  --button-bg: #617441;
+  --button-text: #fff; /* 5.1:1 */
+  --focus: #5b6d3d;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(50, 50, 30, 0.15);
+}
+
+/* ---------- Lavender · dark ---------- */
+[data-room="lavender"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #232126;
+  --surface: #2e2b33;
+  --header: #29262d;
+  --text: #ede8f4;
+  --muted: #a49cb3;
+  --logo: #c3b2e0;
+  --accent: #8c77b8;
+  --stripe: #8c77b8;
+  --stripe-text: #fff;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #433e4b;
+
+  /* helpers */
+  --header-text: #ede8f4;
+  --header-logo: #c3b2e0;
+  --header-rule: #433e4b;
+  --accent-text: #9e8dc3; /* AA: #8c77b8 is 3.6:1 on --surface; this is 4.7:1 */
+  --accent-soft: rgba(140, 119, 184, 0.18);
+  --button-bg: #c3b2e0; /* the logo lilac, dark text 8.2:1 */
+  --button-text: #232126;
+  --focus: #c3b2e0;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Lavender · light ---------- */
+[data-room="lavender"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #eeeae9;
+  --surface: #f6f3f2;
+  --header: #e4dfe6;
+  --text: #2a2633;
+  --muted: #6d657f; /* AA: #6f6782 is 4.46:1 on --bg; this is 4.6:1 */
+  --logo: #6d58a0;
+  --accent: #6d58a0;
+  --stripe: #6d58a0;
+  --stripe-text: #fff;
+  --sticker: #c8322b;
+  --sticker-text: #fff;
+  --border: #d6d0d8;
+
+  /* helpers */
+  --header-text: #2a2633;
+  --header-logo: #6d58a0;
+  --header-rule: #d6d0d8;
+  --accent-text: #6d58a0; /* 5.0:1 on --bg */
+  --accent-soft: rgba(109, 88, 160, 0.12);
+  --button-bg: #6d58a0;
+  --button-text: #fff; /* 5.9:1 */
+  --focus: #6d58a0;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(40, 30, 60, 0.15);
 }

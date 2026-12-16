@@ -1,0 +1,172 @@
+/*
+ * Dark / light mode and room of Videoclub Disco Loco (01_DESIGN.md §0, §3).
+ *
+ * The page shows <html data-room="<room>" data-mode="dark|light">; tokens.css
+ * has the colours for each pair.
+ *
+ * Mode: the choice saved with the header button wins; without one, the system
+ * setting (prefers-color-scheme); without one, dark. While nothing is saved the
+ * page follows the system when it changes.
+ *
+ * Room: for now from localStorage "disco.room", or ?room=<id> in the address for
+ * testing (not saved). Later (PR04) from the signed-in member's card_style.
+ * Unknown or not-ready rooms fall back to Walnut (DiscoRooms.resolveRoom).
+ *
+ * To avoid a colour flash, every page has a tiny inline <script> in <head> that
+ * sets the two attributes before the CSS paints, with the same rules. This file
+ * then keeps them up to date.
+ *
+ * Browser: window.DiscoTheme (needs js/rooms.js first). Fires a "disco:theme"
+ * event on document with { room, mode } after every change.
+ * Node: require() gives the pure helpers, for the tests.
+ */
+(function (root) {
+  "use strict";
+
+  const MODES = ["dark", "light"];
+  const DEFAULT_MODE = "dark";
+  const MODE_KEY = "disco.mode";
+  const ROOM_KEY = "disco.room";
+
+  const Rooms =
+    typeof module !== "undefined" && module.exports ? require("./rooms.js") : root.DiscoRooms;
+
+  function validMode(value) {
+    return MODES.includes(value) ? value : null;
+  }
+
+  /**
+   * "dark" or "light". saved: the choice saved with the button (or null).
+   * systemPrefersDark: true / false from the system, or null when it says nothing.
+   */
+  function resolveMode(input) {
+    const saved = validMode(input && input.saved);
+    if (saved) return saved;
+    const system = input ? input.systemPrefersDark : null;
+    if (system === true) return "dark";
+    if (system === false) return "light";
+    return DEFAULT_MODE;
+  }
+
+  /** The other mode. */
+  function nextMode(mode) {
+    return mode === "light" ? "dark" : "light";
+  }
+
+  /** aria-label of the theme button: it says what a click does. */
+  function buttonLabel(mode) {
+    return mode === "light" ? "Switch to dark mode" : "Switch to light mode";
+  }
+
+  /** The room asked for in the address (?room=cherry), or null. */
+  function roomFromSearch(search) {
+    const value = new URLSearchParams(search || "").get("room");
+    return value && value.trim() ? value.trim().toLowerCase() : null;
+  }
+
+  /** The room to show: ?room= wins over the saved room; always a ready room. */
+  function resolveRoomChoice(input) {
+    const asked = roomFromSearch(input && input.search) || (input && input.saved) || null;
+    return Rooms.resolveRoom(asked, input);
+  }
+
+  const helpers = {
+    MODES,
+    DEFAULT_MODE,
+    MODE_KEY,
+    ROOM_KEY,
+    resolveMode,
+    nextMode,
+    buttonLabel,
+    roomFromSearch,
+    resolveRoomChoice,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = helpers;
+    return;
+  }
+
+  // ---------- browser ----------
+
+  // localStorage can throw (private mode, blocked storage): then nothing is saved.
+  function read(key) {
+    try {
+      return root.localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function write(key, value) {
+    try {
+      root.localStorage.setItem(key, value);
+    } catch (e) {
+      /* the choice lasts until the page is closed */
+    }
+  }
+
+  function media(query) {
+    return root.matchMedia ? root.matchMedia(query) : null;
+  }
+
+  const lightQuery = media("(prefers-color-scheme: light)");
+  const darkQuery = media("(prefers-color-scheme: dark)");
+
+  function systemPrefersDark() {
+    if (lightQuery && lightQuery.matches) return false;
+    if (darkQuery && darkQuery.matches) return true;
+    return null;
+  }
+
+  let current = { room: Rooms.DEFAULT_ROOM, mode: DEFAULT_MODE };
+
+  /** Sets data-room and data-mode on <html>. Missing values keep the current ones. */
+  function apply(options) {
+    const room = Rooms.resolveRoom((options && options.room) || current.room);
+    const mode = validMode(options && options.mode) || current.mode;
+    current = { room, mode };
+    const html = document.documentElement;
+    html.setAttribute("data-room", room);
+    html.setAttribute("data-mode", mode);
+    document.dispatchEvent(new CustomEvent("disco:theme", { detail: { ...current } }));
+    return { ...current };
+  }
+
+  /** The mode and room from the saved choices, the system and the address. */
+  function fromSettings() {
+    return {
+      room: resolveRoomChoice({ search: root.location.search, saved: read(ROOM_KEY) }),
+      mode: resolveMode({ saved: read(MODE_KEY), systemPrefersDark: systemPrefersDark() }),
+    };
+  }
+
+  /** Switches dark ↔ light, saves the choice and applies it. */
+  function toggleMode() {
+    const mode = nextMode(current.mode);
+    write(MODE_KEY, mode);
+    return apply({ mode });
+  }
+
+  function getMode() {
+    return current.mode;
+  }
+
+  function getRoom() {
+    return current.room;
+  }
+
+  // Follow the system while there is no saved choice.
+  function onSystemChange() {
+    if (validMode(read(MODE_KEY))) return;
+    apply({ mode: resolveMode({ saved: null, systemPrefersDark: systemPrefersDark() }) });
+  }
+
+  [lightQuery, darkQuery].forEach((query) => {
+    if (query && query.addEventListener) query.addEventListener("change", onSystemChange);
+  });
+
+  root.DiscoTheme = { ...helpers, apply, toggleMode, getMode, getRoom };
+
+  apply(fromSettings());
+})(typeof window !== "undefined" ? window : globalThis);

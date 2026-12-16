@@ -13,7 +13,11 @@
  *                              (pages that get an answer of POST /recommend).
  *   DiscoShell.toast(text)     short message at the bottom centre for 3 seconds.
  *
- * Works in the browser as window.DiscoShell (needs js/config.js first). The pure
+ * The theme button (sun / moon) switches dark and light with DiscoTheme; it is
+ * hidden on pages that do not load js/theme.js.
+ *
+ * Works in the browser as window.DiscoShell (needs js/config.js first, and
+ * js/rooms.js + js/theme.js for the theme button). The pure
  * helpers (navItems, logoHref, activeFrom, modelLabel) are also exported for the Node tests.
  */
 (function (root) {
@@ -58,6 +62,16 @@
 
   let modelEl = null;
   let toastRegion = null;
+  let themeListening = false;
+
+  // Static icons (trusted markup written here). The button shows where a click goes:
+  // a sun in dark mode (go light), a moon in light mode (go dark).
+  const SUN_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">' +
+    '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const MOON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -97,12 +111,15 @@
 
     const tools = el("div", "site-header__tools");
 
-    // Theme button: wired in PR02 (DiscoTheme). Hidden until then.
-    const theme = el("button", "icon-button", "◐");
+    // Theme button (DiscoTheme). Hidden when the page does not load js/theme.js.
+    const theme = el("button", "icon-button");
     theme.type = "button";
     theme.id = "theme-button";
-    theme.setAttribute("aria-label", "Switch between dark and light");
-    theme.hidden = true;
+    theme.hidden = !root.DiscoTheme;
+    if (root.DiscoTheme) {
+      theme.addEventListener("click", () => root.DiscoTheme.toggleMode());
+      updateThemeButton(theme, root.DiscoTheme.getMode());
+    }
 
     // Become a member: the counter page comes in PR06. Hidden until then.
     const join = el("a", "button button--primary site-header__join", "Become a member");
@@ -113,6 +130,21 @@
     tools.append(theme, join);
     inner.append(logo, nav, tools);
     header.appendChild(inner);
+  }
+
+  function updateThemeButton(button, mode) {
+    if (!button || !root.DiscoTheme) return;
+    button.innerHTML = mode === "light" ? MOON_ICON : SUN_ICON;
+    button.setAttribute("aria-label", root.DiscoTheme.buttonLabel(mode));
+  }
+
+  // Keep the button in step with the mode (button click or system change).
+  function listenToTheme() {
+    if (themeListening) return;
+    themeListening = true;
+    document.addEventListener("disco:theme", (event) => {
+      updateThemeButton(document.getElementById("theme-button"), event.detail.mode);
+    });
   }
 
   function buildFooter(footer) {
@@ -143,6 +175,7 @@
     const footer = document.getElementById("site-footer");
     if (header) buildHeader(header, config, active);
     if (footer) buildFooter(footer);
+    listenToTheme();
 
     ensureToastRegion();
   }

@@ -32,12 +32,15 @@ The page only talks to the recommendation API:
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toast, posters, cards, catalogue rows |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
 | `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`), tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header, footer and toasts |
+| `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
+| `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
+| `js/shell.js` | `DiscoShell`: shared header (with the theme button), footer and toasts |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
 | `img/avatars/*.svg` | The 13 member avatars (used from PR05 on) |
 | `demo/team_seed.json` | Demo team members for the counter page (used from PR06 on) |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js` and `js/shell.js` |
+| `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js` and the room colours |
 
 ## Open the page
 
@@ -102,24 +105,64 @@ movies there are in total. If the API cannot be reached it shows a friendly mess
 <html lang="en" data-room="walnut" data-mode="dark">
 ```
 
-- `data-room`: the colour theme ("room"). Only `walnut` exists now; more rooms come later.
-- `data-mode`: `dark` or `light`. Both pages start in dark for now; the theme button
-  (system setting, then the user's choice) comes in the next task.
+- `data-room`: the colour theme ("room", 01_DESIGN.md §3). Ready now: **Walnut**, **Ebony**,
+  **Cherry**, **Linen**, **Lavender**. An unknown or not-ready room shows Walnut.
+- `data-mode`: `dark` or `light`.
 
 `styles/tokens.css` has one block of CSS custom properties per room and mode
 (`--bg`, `--surface`, `--header`, `--text`, `--muted`, `--logo`, `--accent`, `--stripe`,
-`--sticker`, `--border`, …). The rest of the CSS only uses these variables, so a new room
-is just a new block. Walnut dark is also the default (`:root`).
+`--sticker`, `--border`, plus helpers such as `--accent-text`, `--button-bg`,
+`--header-text`, `--header-logo`, `--header-rule`) and the shelf wood of each room
+(`--shelf-top`, `--shelf-front`, `--shelf-edge`, used by the shelf later). The rest of the
+CSS only uses these variables. Walnut dark is also the default (`:root`).
 
-Text contrast (WCAG AA, 4.5:1 or more) in Walnut:
+**How the mode is chosen** (`js/theme.js`):
 
-| Mode | `--text` on `--bg` / `--surface` | `--muted` on `--bg` / `--surface` |
+1. The choice saved with the header button (sun / moon), in `localStorage` `disco.mode`.
+2. Otherwise the system setting (`prefers-color-scheme`); the page follows it when it changes.
+3. Otherwise dark.
+
+**How the room is chosen:** for now from `localStorage` `disco.room`; later from the member
+card (`card_style`). For testing, add **`?room=<id>`** to the address, e.g.
+`catalogue.html?room=cherry` (not saved; `?room=haunted` shows Walnut because it is not ready).
+
+**No colour flash.** Each page has a tiny inline `<script>` at the top of `<head>`, before
+the CSS, that sets `data-room` and `data-mode` with the same rules. `js/theme.js` then keeps
+them up to date. A test checks that every page has this script and that its room list is
+the list of ready rooms in `js/rooms.js`.
+
+**Add a room:**
+
+1. Write its two blocks in `styles/tokens.css` (`[data-room="<id>"][data-mode="dark"]` and
+   `"light"`) with every token, and its shelf wood (`[data-room="<id>"]`).
+2. Add the id to the `rooms` list of the inline script in every page.
+3. Set `ready: true` in `js/rooms.js`.
+4. Check it in `dev/rooms.html` and run the tests: they check that every ready room has all
+   the tokens and that text, muted text, accent text and buttons pass 4.5:1.
+
+**Room preview (dev).** http://127.0.0.1:8000/dev/rooms.html shows every ready room in dark
+and light side by side (header, panel, post-it, TOP sticker, text, shelf wood) with the
+contrast of `--text` and `--muted` on `--bg` and `--surface`. It is not linked from the site.
+
+Text contrast (WCAG AA, 4.5:1 or more):
+
+| Room · mode | `--text` on `--bg` / `--surface` | `--muted` on `--bg` / `--surface` |
 |---|---|---|
-| Dark | 14.5 / 12.6 | 6.2 / 5.5 |
-| Light | 13.7 / 14.9 | 4.7 / 5.1 |
+| Walnut · dark | 14.5 / 12.6 | 6.2 / 5.5 |
+| Walnut · light | 13.7 / 14.9 | 4.7 / 5.1 |
+| Ebony · dark | 16.4 / 15.6 | 6.2 / 5.9 |
+| Ebony · light | 16.3 / 16.6 | 5.0 / 5.1 |
+| Cherry · dark | 15.3 / 14.0 | 6.0 / 5.5 |
+| Cherry · light | 14.5 / 15.5 | 4.6 / 4.9 |
+| Linen · dark | 12.8 / 11.2 | 6.0 / 5.2 |
+| Linen · light | 11.8 / 12.8 | 4.7 / 5.1 |
+| Lavender · dark | 13.3 / 11.6 | 6.1 / 5.3 |
+| Lavender · light | 12.4 / 13.4 | 4.6 / 5.0 |
 
-The light Walnut accent (`#a8741c`) is too light for text (3.5:1), so text and buttons use
-`--accent-text` / `--button-bg` (`#8a5f14`, 4.8:1).
+Some design colours were darkened or lightened a little to pass AA (marked "AA" in
+`tokens.css`): the light `--muted` of Cherry, Linen and Lavender, and the accent used as
+text or button in several rooms (e.g. the light Walnut accent `#a8741c` is 3.5:1, so text
+and buttons use `#8a5f14`). Ebony light keeps a black header with the gold logo.
 
 **Fonts.** Self-hosted in `fonts/` (`.woff2`, latin) with their licence files; see
 `fonts/README.md`. Logo: Shrikhand. Titles: DM Serif Display. Post-it notes: Covered By Your
@@ -137,7 +180,7 @@ on the recommendations page, the model in use (`Model: <name> v<version>`).
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.1`: **change the `?v=` in both pages when you
+them with a version, e.g. `app.js?v=6.10.2`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). For testing, `?store=api` in the address

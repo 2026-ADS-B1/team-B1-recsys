@@ -3,13 +3,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const C = require("../js/config.js");
 
-test("by default the store is the real accounts API, the shelf is open and the unfinished parts are off", () => {
+test("by default the store is the real accounts API, the shelf and the counter are open and the unfinished parts are off", () => {
   const config = C.build("");
   assert.equal(config.store, "api");
   assert.equal(config.street3d, false);
   assert.equal(config.music, false);
   assert.equal(config.themedRooms, false);
-  assert.deepEqual(config.pages, { shelf: true, films: false, members: false, onboarding: false });
+  assert.deepEqual(config.pages, { shelf: true, films: false, members: true, onboarding: false });
 });
 
 test("?store=mock in the address switches to the mock (plan B)", () => {

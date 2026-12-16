@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Videoclub Disco Loco · The counter</title>
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.13" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.13" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.13" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.13" />
+  </head>
+  <body>
+    <header id="site-header" class="site-header"></header>
+
+    <main class="container page counter-page">
+      <section class="counter-team" aria-labelledby="team-title">
+        <h1 id="team-title" class="counter-page__title">The counter</h1>
+        <p class="counter-page__intro">Pick a card to come in as one of the team. No password needed.</p>
+        <p id="counter-signed-in" class="counter-signed-in" hidden></p>
+
+        <ul id="counter-fan" class="counter-fan" aria-label="Team member cards"></ul>
+        <p id="fan-caption" class="counter-fan__caption" aria-hidden="true"></p>
+        <div id="fan-state" role="status"></div>
+      </section>
+
+      <div class="counter-desk">
+        <!-- Sign in -->
+        <section id="sign-in" class="panel counter-signin" aria-labelledby="signin-title">
+          <h2 id="signin-title">Sign in</h2>
+          <form id="signin-form" class="counter-form" novalidate>
+            <div class="field">
+              <label for="signin-username">Username</label>
+              <input id="signin-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="signin-username-error" />
+              <p id="signin-username-error" class="field__error" data-error-for="username" hidden></p>
+            </div>
+            <div class="field">
+              <label for="signin-password">Password</label>
+              <input id="signin-password" name="password" type="password" autocomplete="current-password" aria-describedby="signin-password-error" />
+              <p id="signin-password-error" class="field__error" data-error-for="password" hidden></p>
+            </div>
+            <p id="signin-form-error" class="field__error" data-error-for="form" role="alert" hidden></p>
+            <button id="signin-submit" class="button button--primary" type="submit">Sign in</button>
+          </form>
+        </section>
+
+        <!-- Become a member: the paper application form -->
+        <section id="join" class="counter-join" aria-labelledby="join-title">
+          <h2 id="join-title">Become a member</h2>
+          <p id="demo-mode-note" class="hint counter-join__demo" hidden>Demo mode: new accounts are saved in this browser only.</p>
+
+          <div id="join-desk" class="counter-join__desk">
+            <form id="join-form" class="application" novalidate>
+              <p class="application__head">
+                <span class="application__shop">Videoclub Disco Loco</span>
+                <span class="application__ref">Membership application · Form DL-1</span>
+              </p>
+
+              <div class="application__field">
+                <label for="join-name">Name on card <span class="application__opt">(optional, up to 20)</span></label>
+                <input id="join-name" name="display_name" type="text" maxlength="20" autocomplete="nickname" aria-describedby="join-name-error" />
+                <p id="join-name-error" class="application__error" data-error-for="display_name" hidden></p>
+              </div>
+
+              <div class="application__field">
+                <label for="join-username">Username <span class="application__opt">(3–20: letters, numbers, _)</span></label>
+                <input id="join-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="join-username-error" />
+                <p id="join-username-error" class="application__error" data-error-for="username" hidden></p>
+              </div>
+
+              <div class="application__row">
+                <div class="application__field">
+                  <label for="join-password">Password <span class="application__opt">(at least 8)</span></label>
+                  <input id="join-password" name="password" type="password" autocomplete="new-password" aria-describedby="join-password-error" />
+                  <p id="join-password-error" class="application__error" data-error-for="password" hidden></p>
+                </div>
+                <div class="application__field">
+                  <label for="join-password2">Repeat password</label>
+                  <input id="join-password2" name="password2" type="password" autocomplete="new-password" aria-describedby="join-password2-error" />
+                  <p id="join-password2-error" class="application__error" data-error-for="password2" hidden></p>
+                </div>
+              </div>
+
+              <fieldset class="application__choice">
+                <legend>Room</legend>
+                <div id="room-options" class="room-options"></div>
+                <p class="application__error" data-error-for="card_style" hidden></p>
+              </fieldset>
+
+              <fieldset class="application__choice">
+                <legend>Avatar</legend>
+                <div id="avatar-options" class="avatar-options"></div>
+                <p class="application__error" data-error-for="avatar" hidden></p>
+              </fieldset>
+
+              <p class="application__notice">No email, no recovery: keep your password safe.</p>
+              <p id="join-form-error" class="application__error" data-error-for="form" role="alert" hidden></p>
+              <button id="join-submit" class="button button--primary application__submit" type="submit">Print my card</button>
+            </form>
+
+            <aside class="counter-join__preview" aria-label="Your card">
+              <p class="counter-join__preview-title">Your card</p>
+              <div id="card-preview" class="card-preview"></div>
+            </aside>
+          </div>
+
+          <!-- After sign up: the card prints. -->
+          <div id="print-stage" class="print-stage" hidden>
+            <p id="print-status" class="print-stage__status" role="status">Printing your card…</p>
+            <div id="print-card" class="print-stage__card"></div>
+            <a id="start-card" class="button button--primary" href="shelf.html" hidden>Start your card</a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script src="js/config.js?v=6.10.13"></script>
+    <script src="js/rooms.js?v=6.10.13"></script>
+    <script src="js/theme.js?v=6.10.13"></script>
+    <script src="js/sheet.js?v=6.10.13"></script>
+    <script src="js/session.js?v=6.10.13"></script>
+    <script src="js/member.js?v=6.10.13"></script>
+    <script src="js/store.js?v=6.10.13"></script>
+    <script src="js/shell.js?v=6.10.13"></script>
+    <script src="js/states.js?v=6.10.13"></script>
+    <script src="js/card.js?v=6.10.13"></script>
+    <script src="js/counter.js?v=6.10.13"></script>
+    <script src="members.js?v=6.10.13"></script>
+  </body>
+</html>

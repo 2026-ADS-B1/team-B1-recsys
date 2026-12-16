@@ -15,55 +15,63 @@ The page only talks to the recommendation API:
 |---|---|
 | `GET /genres` | Genre selector |
 | `GET /moods` | Mood selector |
-| `GET /auth/demo-users` | Demo user cards on the start page |
-| `POST /auth/demo`, `/auth/login`, `/auth/signup`, `/auth/logout` | Demo sign-in, account login/sign-up, and log out |
+| `GET /auth/demo-users` | The team cards at the counter (through `js/store.js`) |
+| `POST /auth/demo`, `/auth/login`, `/auth/signup`, `/auth/logout` | Counter: demo sign-in, sign in, become a member; Sign out (through `js/store.js`) |
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
 | `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres` | My profile page: read, change, and remove ratings and edit favourite genres |
 | `PUT /me/card`, `GET /onboarding/movies`, `GET /movies/{id}`, `GET /movies/{id}/similar` | Through `js/store.js` only (member card, onboarding, movie details, similar films) |
 
 From PR04 on, all account and rating calls go through **`js/store.js`** (see "The store"
-below). The temporary pages of US6.11 (`index.html` sign-in panel, `profile.html`) still call
-the API themselves until PR06 and PR09 replace them.
+below). Since PR06 the counter (`members.html`) replaces the temporary sign-in panel of
+US6.11 in `index.html`; the temporary `profile.html` still calls the API itself until
+PR09 replaces it.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `shelf.html` | Your shelf, the home of the shop: staff picks as DVD boxes (members) or Popular tonight (guests), mood and genre filters, Surprise me |
-| `index.html` | Start & recommendations page: guest, demo users, log in or sign up, genre or mood, results as cards |
+| `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
+| `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
 | `profile.html` | My profile page (temporary, US6.6 #190; Your films replaces it in PR09): signed-in user's rated movies and favourite genres |
-| `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, placeholder movie dialog (`openMovie`), `refreshShelf` |
-| `app.js` | Start & recommendations page behaviour: entry modes (guest, demo, log in, sign up), calls the API, shows cards, messages and states |
+| `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
+| `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
+| `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
 | `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings and genres |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
-| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, the temporary sign-in / demo / profile screens, mobile layout |
+| `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf` is on, `members`, `films`, `onboarding` off), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `pages.*`: `shelf` and `members` are on, `films`, `onboarding` off), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
-| `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, temporary "My profile" link and, on mobile, the Menu button), footer and toasts; menu items tested with Node |
+| `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, temporary "My profile" link and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
 | `js/member.js` | `DiscoMember`: member helpers without HTML (`tasteOf`, `formatSince`, `displayNameOf`, the 13 avatars, sign-up / card / rating checks), tested with Node |
 | `js/store.js` | `DiscoStore`: the only door to members and ratings (real API by default, mock for tests and plan B), tested with Node |
 | `js/card.js` | `DiscoCard`: the member card (`render`, `print`) |
+| `js/counter.js` | `DiscoCounter`: counter helpers without HTML (`validateApplication`, `fieldErrorsFrom`, `fanLayout`, `avatarLabel`, `welcomeText`, `carryParams`), tested with Node |
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
-| `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, later the DVD overlay on mobile); focus order tested with Node |
-| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`), tested with Node |
+| `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
+| `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`), tested with Node |
 | `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
-| `js/box.js` | `DiscoBox`: the DVD box (poster front, angled case with a spine, title on hover / focus, TOP sticker) |
+| `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `frontParts` is the front shared with the case in the hand |
+| `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
+| `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
+| `js/case-logic.js` | `DiscoCaseLogic`: the case size (always 135 : 190), the disc label (poster or printed), rating stats and histogram, the "your rating" helpers; tested with Node |
+| `js/stars.js` | `DiscoStars`: the single place that draws rating stars (half-star slider for members, `Members only` for guests) |
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
-| `js/session.js` | `RecsysSession`: session persistence (`localStorage`), auth validation, header session & log out, tested with Node |
+| `js/session.js` | `RecsysSession` (Dídac): session persistence (`localStorage` `recsys.session`), used by the store; tested with Node |
 | `js/profile.js` | `RecsysProfile`: My profile page logic without HTML, tested with Node |
 | `img/avatars/*.svg` | The 13 member avatars (member card, header chip) |
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
 | `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
 | `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
-| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js` and the room colours |
+| `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/surprise.js`, `js/counter.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
 
 ## Open the page
 
@@ -74,22 +82,69 @@ The API serves this folder, so the page and the API share the same address
 uvicorn api.main:app --reload
 ```
 
-open http://127.0.0.1:8000/ in the browser.
+open http://127.0.0.1:8000/ in the browser (the entry sign).
 
 Your shelf is at http://127.0.0.1:8000/shelf.html (the logo goes there).
 The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
 `GET /movies` are done in the API (task #142, see `api/README.md`).
 
-### Start page & sessions (US6.11 / #189)
+### Entry and counter (PR06, #249)
 
-The start page (`index.html`) offers four ways to enter:
+**Entry (`index.html`)** is the 2D shop sign: the logo, `Your neighbourhood video store`,
+**Come in** (→ the counter) and **Just browsing** (→ the shelf as a guest; it never signs
+anybody out), and the small links `Sign in · Continue as guest`. A member with a session
+sees `Welcome back, <name>` and **Go to your shelf**. No header; the usual footer. The
+empty `<div id="street3d" hidden>` and the flag `DiscoConfig.street3d` (off) wait for the
+3D street (PR13); this page stays its fallback.
 
-1. **Guest**: continue with no account and pick a genre or mood for popular recommendations.
-2. **Demo users**: one button per seeded MovieLens demo user (from `GET /auth/demo-users`) showing their name and what they like; clicking signs in with no password.
-3. **Log in**: sign in with username and password (`POST /auth/login`); wrong credentials show a clear inline message.
-4. **Sign up**: create an account with optional display name, username (3–20 letters, numbers or `_`), and password (at least 8 characters); taken usernames show a clear inline message.
+**Counter (`members.html`)**:
 
-The signed session (`{token, user}` in `localStorage`) is kept when moving between `index.html`, `catalogue.html` and `profile.html`, shown at the right of the shared header as the **member chip** (in the Menu sheet on mobile), and cleared on **Log out** / **Sign out** (`POST /auth/logout`).
+- **The team cards**: the 6 demo members (`DiscoStore.demoMembers()`) as member cards,
+  fanned out (`DiscoCounter.fanLayout`), each in its own room (rooms that are not ready
+  yet show Walnut until PR12). Hover or focus lifts a card; click / Enter / Space signs in
+  as that member (no password) and opens the shelf with the toast `Welcome back, <name>`
+  (`DiscoShell.flash`, kept in `sessionStorage` `disco.flash` for the next page). Below
+  640 px the cards are a row you scroll sideways.
+- **Sign in**: username and password; errors under the fields (`Wrong username or
+  password.` for a 401).
+- **Become a member**: a paper application form in Special Elite: *Name on card*
+  (optional, ≤ 20), *Username* (3–20 letters, numbers, `_`), *Password* (8+) and *Repeat
+  password*, *Room* (ready rooms only) with a live card preview, *Avatar* (13 images, no
+  names; native radio groups, so the arrow keys work, `aria-label="Fox avatar"`). The
+  notice `No email, no recovery: keep your password safe.` Errors next to each field: the
+  page checks first (`DiscoCounter.validateApplication`, the same rules as the store) and
+  then shows the store's `{status, detail, field}` (`That username is taken.` for a 409).
+  After sign-up the card prints (`DiscoCard.print`) and **Start your card** goes to
+  onboarding (the shelf until onboarding exists, PR11).
+- Signing in as somebody else signs out the current member first, so a demo session is
+  reset by the API.
+- Only in mock mode (`?store=mock`): `Demo mode: new accounts are saved in this browser only.`
+- `members.html#sign-in` and `members.html#join` put the cursor in the first field. Links
+  between the entry, the counter and the shelf keep `?store=` and `?api=`.
+
+**Header.** A guest sees **Sign in** and **Become a member** (also in the mobile Menu
+sheet); a member's *Switch member* goes to the counter.
+
+### For Dídac (#189)
+
+The counter replaces the temporary sign-in panel of `index.html` (Guest / Demo users /
+Log in / Sign up) and its `app.js`. Your `js/session.js` stays: the store keeps the token
+with it (`recsys.session`). The header no longer has the hidden `#session-bar`; the
+member chip and the counter replace it (`renderTopbarSession` stays in `session.js` but
+no page calls it except `profile.html`, where it finds no bar and does nothing, until
+PR09).
+
+| Page action | Store method | Endpoint |
+|---|---|---|
+| Team cards | `demoMembers()` | `GET /auth/demo-users` (card fields it does not send come from `demo/team_seed.json`) |
+| Click a team card | `signInDemo(demo_id)` | `POST /auth/demo` |
+| Sign in | `signIn({username, password})` | `POST /auth/login` (401 → `Wrong username or password.`) |
+| Become a member | `signUp({username, password, display_name?, card_style, avatar})` | `POST /auth/signup` (409 → `That username is taken.`, 422 → the message next to its field) |
+| Switch member, Sign out | `signOut()` | `POST /auth/logout` (a demo member goes back to the seed) |
+| Who is here | `current()` | none (the saved session) |
+
+Nice to have from the API: a `taste` field in `GET /auth/demo-users` (the team cards show
+`still deciding` because the seed ratings have no genres).
 
 ### The store (`js/store.js`)
 
@@ -161,9 +216,9 @@ DiscoCard.print(card); // Promise: slides out of a slot (~2 s), fields typed one
 (`card_style`, through `DiscoTheme.setMember`); a guest gets the saved room or Walnut.
 
 **Header member chip.** Mini avatar + name; its menu has *Your films*, *Edit your card*,
-*Switch member* (links hidden until those pages exist: `pages.films`, `pages.members`) and
-*Sign out*. A guest sees **Become a member** (hidden until `pages.members`). Esc or a click
-outside closes the menu.
+*Switch member* (→ the counter, `members.html`) and *Sign out* (*Your films* and *Edit your
+card* stay hidden until `pages.films`). A guest sees **Sign in** and **Become a member**
+(both at the counter). Esc or a click outside closes the menu.
 
 **Card preview (dev).** http://127.0.0.1:8000/dev/cards.html shows the six demo cards in
 dark and light, the three sizes and the print animation.
@@ -175,7 +230,7 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 - **Who is here:** `DiscoStore.me()`. A member sees `Curated for <name>` and two shelves,
   **Staff picks for you** (first 8) and **Also worth a look** (next 12). A guest sees
   `Popular tonight`, one shelf **Popular tonight** and a post-it sign. The words
-  "Become a member" in the sign become a link to `members.html` when `pages.members` is on (PR06).
+  "Become a member" in the sign link to the counter (`members.html`).
 - **Request:** `DiscoStore.recommend({n: 20, mood | genre})`. The store adds the member's
   saved ratings (Bearer token; in mock mode the ratings go in the body).
 - **Filters:** the **Filters** button opens the 6 mood pills (`GET /moods`) and the genre
@@ -185,9 +240,9 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 - **DVD boxes** (`js/box.js`): real buttons named "Title (Year)"; title and year show on
   hover / focus. The **TOP sticker** shows only with `mean_rating ≥ 4.2` and `n_ratings ≥ 50`;
   `POST /recommend` does not send those fields yet, so no sticker on the shelf for now.
-- **Opening a film:** `openMovie(movie, list, index)` opens a simple dialog (poster, title,
-  year, genres and the post-it `Because you liked …` when the answer has `because`). The
-  DVD overlay replaces it in PR07, in that one function.
+- **Opening a film:** `openMovie(movie, list, index)` opens the DVD case (below): the box
+  flies out of its slot and back into it. When it closes after a rating
+  (`onClose({ratedSomething})`) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
 - **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
@@ -202,6 +257,96 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
 
 To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for a member,
 `await DiscoStore.signOut()` then reload for a guest.
+
+
+### DVD case, the movie page (`js/dvd.js`, US6.15 #199)
+
+`DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
+The shelf uses it now; the catalogue and Your films will call it the same way.
+
+**One 3D object from start to end** (CSS 3D on real DOM, so the text stays real and
+accessible; no Three.js). It is never replaced by a pop-up panel, and it uses the screen:
+around it there is only a light dim, a small **×** at the top right and a **Turn over**
+pill at the bottom (both float, they take no room from the case).
+
+- **Shape:** always a real DVD case, 135 : 190 (`DiscoCaseLogic.caseSize`: the height is a
+  multiple of 38 px, so the size is whole pixels and the ratio exact). The open case
+  (two halves of the closed size) fills the window with small margins: 48 px above and
+  below, 40 px at the sides (about 684 px high on a 1440 × 800 window).
+- **The same box on the shelf and in the hand:** the shelf box is already a 3D case (six
+  faces), with the same shape, the same thickness (10 % of the width), the same coloured
+  side and the same front (`DiscoBox.frontParts`). The case in the hand takes off exactly
+  where and how the box stands (at rest or lifted by the hover, read with
+  `poseFromMatrix`), turns to the front while it flies, and lands the same way, so the
+  swap between the two cannot be seen. After landing the box lifts again if it has the
+  focus or the pointer. Below 640 px the box is flat, with the title under it.
+- **Click 1 (grab):** the box flies from its shelf slot to the centre (FLIP), closed;
+  its slot stays empty while the case is out. Faces: the poster (or the generated cover) in
+  front, the back cover (title, year · runtime · director, first line of the synopsis,
+  genres, the Disco Loco strip), the spine with the title, dark plastic edges. A small
+  caption `Drag to turn · click to open` fades out after the first touch.
+- **Click 2 (open, or Enter):** the case faces front, then the cover swings open on its
+  spine hinge while the case slides half a case so the open spread stays centred: one
+  motion. The inside of the cover (left) has the film printed on it, rendered from the
+  start and scrolling inside itself: title + TOP sticker, year · runtime · director,
+  **rating stats**, **your rating**, genres, synopsis with **More**, the post-it `Staff pick
+  · because you liked <title>`, **If you like this** (3 similar boxes; a click closes the
+  cover, shows that film and opens it again, in the same case). Details that come later
+  fill in place (`Rewinding…`). The right half is the tray: the **disc rises** a little
+  out of it and starts its slow spin.
+- **Close** (a click outside the case, the **×**, or Esc) is the **exact reverse**: the
+  disc goes down, the cover swings closed on the same path and the spread slides back,
+  then the case flies back into its shelf slot and the box is there again (in the same
+  frame: no flicker). Focus goes back to that box. A close during the flight or the
+  swing turns them round from where they are.
+- **How it moves:** the flight, the swing, the slide and the disc rise are **Web
+  Animations** (`element.animate`), with keyframes from `DiscoCaseLogic` (`flightFrames`,
+  `swingFrames`, `spreadFrames`). The `Animation` objects are kept and reversed to close;
+  the flight back plays the same frames backwards (`reversed`) with the mirrored easing
+  (`mirrorEasing`). Timings: flight 500 ms, swing 700 ms, the same backwards. No CSS
+  transitions are used for them, so the reduced-motion rules of `base.css` do not cut
+  them. `transform-origin` is set once in the CSS and never changes. While an animation
+  plays, other clicks and keys wait (`ctx.busy`); Close does not.
+- **Turning, rotations only** (`js/physics.js`): drag the closed case (or the tray of the
+  open case) to turn it around its own centre (`.dvd-tilt`): Y free, X inside ±25°. On
+  release it keeps turning with friction; when it has slowed down it settles on its
+  **front or its back, whichever is nearer** (`restAfterCoast`), flat. **Turn over** (or T)
+  turns it to the other face. Its centre never moves. One `requestAnimationFrame` loop,
+  frame-rate independent, stopped when nothing moves or the tab is hidden.
+- **The disc:** the label is the **film poster** cropped in a circle, with a clear ring and
+  the hole; without a poster, the printed label (title, year, genre colours, `Disco
+  Loco`). The sheen on top stays still. Drag spins it around its centre (no move at all);
+  on release it keeps the speed and slows back to the idle spin. A click without drag
+  (< 4 px) opens the YouTube search `<title> <year> trailer` in a new tab; a drag never
+  does. **Space** stops / starts the idle spin.
+- **Rating stats:** the average (`★ 4.2`), the number of ratings in words (`35K ratings`)
+  and, when the API gives `rating_histogram`, 10 thin bars (0.5 to 5) in the room's accent
+  colour. The API gives it only when it runs on the full ratings; with the precomputed
+  files (online, and locally when `artifacts/serving` exists) it is `null` and the case
+  shows only the average and the count.
+- **Your rating** (`js/stars.js`, `DiscoStars`, the single place that draws stars; a page
+  can still pass its own `renderStars`): members get a half-star slider (0.5 to 5; each
+  star is a 44 × 44 px target) with their rating from `GET /movies/{id}` (`my_rating`).
+  Hover shows the value, a click saves it; keys ← → ↑ ↓ change it, Home / End, **Enter**
+  saves. **Remove** deletes it. Saving goes through `DiscoStore.rate` / `unrate`; the toast
+  says `Rated ★4 — it leaves your shelf`, and on close `ratedSomething: true` makes the
+  shelf restock. Guests see dimmed stars, `Members only` and **Become a member**.
+- **Keys:** closed: ← → turn 30°, ↑ ↓ tilt, Enter opens, T turns over, Esc closes. Open:
+  T or Enter (when the focus is not on a button or link) turns over, Space stops / starts
+  the disc, Esc closes. Tab stays inside.
+- **Reduced motion** (macOS "Reduce motion", Rebeca's decision): the same 3D case, the
+  same flight, swing and reverse (about 70 % of the time, never 0, never a fade instead).
+  Only these change: no idle spin of the disc, a softer disc rise, and inertia that
+  stops sooner.
+- **Mobile (< 640 px):** a bottom sheet (`DiscoSheet`), in this order: poster + title (+ a
+  small poster disc that spins in place), year/runtime/director, rating stats, synopsis,
+  post-it, stars, **Watch the trailer**, similar films.
+- **Data:** the case shows what the list already has at once. It then asks
+  `DiscoStore.movieDetails(id, {title})` (`GET /movies/{id}`; if that answers 404/405,
+  `GET /movies?search=<title>` and the same `movie_id`) and `DiscoStore.similar(id, 3)`
+  (`GET /movies/{id}/similar?n=3`) in parallel. Missing fields are hidden (never "null").
+  If a request fails, the known data stays and a small note shows only where something is
+  missing. Answers are kept while the page is open, so a film opened again is not asked twice.
 
 ### Personal or popular
 
@@ -272,7 +417,7 @@ bottom sheet with the links, the theme button and the member area (`#sheet-membe
 signed in and the member menu; Become a member for a guest, once the counter exists). Recommendation cards go in
 2 columns, buttons and chips are at least 44 px high, and nothing scrolls sideways at 360 px.
 
-The sheet is a reusable component (the DVD overlay will use it on mobile):
+The sheet is a reusable component (the DVD overlay uses it on mobile):
 
 ```js
 const sheet = DiscoSheet.open(contentEl, { label: "Menu", onClose });
@@ -359,10 +504,10 @@ Grace. Technical data (year, rank, score, pages): Special Elite. Body text: the 
 and `<footer id="site-footer">` placeholders and loads `js/shell.js` after them; the script
 builds both by itself, so they never depend on the page script. `data-active` (`shelf`,
 `catalogue`, `films`, or nothing) marks the link of the current page.
-Links to pages that do not exist yet (*Your films*, *Become a member*, onboarding) stay
-hidden until their flag in `js/config.js` (`pages.films`, `pages.members`, `pages.onboarding`)
-is turned on. `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
-on the recommendations page, the model in use (`Model: <name> v<version>`).
+Links to pages that do not exist yet (*Your films*, onboarding) stay hidden until their
+flag in `js/config.js` (`pages.films`, `pages.onboarding`) is turned on. `pages.members`
+is on since PR06 (Sign in, Become a member, Switch member). `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
+on the shelf, the model in use (`Model: <name> v<version>`).
 `DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds. At most 2 toasts
 are on screen (a third one removes the oldest); they are announced politely
 (`role="status"`, `aria-live="polite"`) and do not slide in with *Reduce motion*.
@@ -375,7 +520,7 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `app.js?v=6.10.7`: **change the `?v=` in every page when you
+them with a version, e.g. `shelf.js?v=6.10.8`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by

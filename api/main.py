@@ -274,7 +274,9 @@ def create_app(
         responses={404: {"description": "The movie is not in the catalogue"}},
     )
     def movie_details(request: Request, movie_id: int) -> dict:
-        """Return one movie's details and the signed-in user's saved rating, if any (#198)."""
+        """Return one movie's details, how many ratings of each value it got
+        (`rating_histogram`, null when the service has no full ratings) and the
+        signed-in user's saved rating, if any (#198, #199)."""
         svc: RecommenderService = request.app.state.service
         try:
             movie = svc.get_movie(movie_id)
@@ -282,6 +284,7 @@ def create_app(
             raise HTTPException(
                 status_code=404, detail=f"Movie {movie_id} is not in the catalogue."
             )
+        movie["rating_histogram"] = svc.rating_histogram(movie_id)
         profile = saved_profile(request)
         movie["my_rating"] = dict(profile.ratings).get(movie_id) if profile else None
         return movie

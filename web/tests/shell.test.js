@@ -91,8 +91,57 @@ test("the member menu has Your films, Edit your card, Switch member and Sign out
 });
 
 test("member menu links to pages that do not exist yet are hidden, Sign out never is", () => {
-  const hidden = S.memberMenuItems(C.build("")).filter((i) => !i.hidden).map((i) => i.id);
-  assert.deepEqual(hidden, ["signout"]);
+  const config = C.build("");
+  config.pages = { shelf: true, films: false, members: false };
+  const shown = S.memberMenuItems(config).filter((i) => !i.hidden).map((i) => i.id);
+  assert.deepEqual(shown, ["signout"]);
+});
+
+test("Switch member goes to the counter, which is open by default since PR06", () => {
+  const shown = S.memberMenuItems(C.build("")).filter((i) => !i.hidden);
+  assert.deepEqual(shown.map((i) => i.id), ["switch", "signout"]);
+  assert.equal(shown[0].href, "members.html");
+});
+
+test("a guest sees Sign in and Become a member, both at the counter", () => {
+  assert.deepEqual(
+    S.guestActions(C.build("")).map((i) => [i.label, i.href, i.hidden]),
+    [
+      ["Sign in", "members.html#sign-in", false],
+      ["Become a member", "members.html#join", false],
+    ]
+  );
+});
+
+test("the guest actions are hidden while the counter page does not exist", () => {
+  const config = C.build("");
+  config.pages = { shelf: true, members: false };
+  assert.ok(S.guestActions(config).every((i) => i.hidden));
+  assert.ok(S.guestActions(null).every((i) => i.hidden));
+});
+
+function fakeStorage(start) {
+  const data = new Map(Object.entries(start || {}));
+  return {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => data.set(k, String(v)),
+    removeItem: (k) => data.delete(k),
+    has: (k) => data.has(k),
+  };
+}
+
+test("a toast left by the previous page shows once on the next page", () => {
+  const storage = fakeStorage({ [S.FLASH_KEY]: "Welcome back, Tiziano" });
+  assert.equal(S.takeFlash(storage), "Welcome back, Tiziano");
+  assert.equal(storage.has(S.FLASH_KEY), false);
+  assert.equal(S.takeFlash(storage), "");
+});
+
+test("without a toast or with blocked storage there is no toast", () => {
+  assert.equal(S.takeFlash(fakeStorage()), "");
+  assert.equal(S.takeFlash(null), "");
+  const broken = { getItem() { throw new Error("blocked"); }, removeItem() { throw new Error("blocked"); } };
+  assert.equal(S.takeFlash(broken), "");
 });
 
 test("the member chip shows the display name or the username, and a known avatar", () => {

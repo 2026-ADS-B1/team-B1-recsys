@@ -645,3 +645,34 @@ body {
   gap: 16px;
   margin-bottom: 18px;
 }
+
+/* ---------- My profile (US6.6 / #190) ---------- */
+
+.button--sm {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.profile-section {
+  margin-bottom: 24px;
+}
+
+.profile-rating-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.empty-state {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 18px 0 6px;
+}

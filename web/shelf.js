@@ -10,9 +10,13 @@
  * Member: "Staff picks for you" (8) + "Also worth a look" (12). Guest: one shelf
  * "Popular tonight" and a post-it sign. The pure logic is in js/shelf-logic.js.
  *
- * For later PRs (also on window.DiscoShelfPage):
- *   openMovie(movie, list, index)  what a click on a box does (PR07 swaps in the DVD overlay)
- *   refreshShelf({ toast: true })  asks again and says "Your shelf has been restocked" (PR08)
+ * A click on a box opens the DVD overlay (js/dvd.js) on the list of the page, so
+ * Previous / Next go through both shelves. When it closes after a rating
+ * (onClose({ ratedSomething }), PR08), the shelf is restocked.
+ *
+ * Also on window.DiscoShelfPage:
+ *   openMovie(movie, list, index)  what a click on a box does
+ *   refreshShelf({ toast: true })  asks again and says "Your shelf has been restocked"
  */
 (function () {
   "use strict";
@@ -41,12 +45,6 @@
     state: document.getElementById("shelf-state"),
     shelves: document.getElementById("shelves"),
     surprise: document.getElementById("surprise-button"),
-    dialog: document.getElementById("movie-dialog"),
-    dialogPoster: document.getElementById("movie-dialog-poster"),
-    dialogTitle: document.getElementById("movie-dialog-title"),
-    dialogYear: document.getElementById("movie-dialog-year"),
-    dialogGenres: document.getElementById("movie-dialog-genres"),
-    dialogBecause: document.getElementById("movie-dialog-because"),
   };
 
   const state = {
@@ -237,47 +235,24 @@
     }
   }
 
-  // ---------- opening a film (placeholder until the DVD overlay, PR07) ----------
+  // ---------- opening a film: the DVD overlay (js/dvd.js) ----------
 
-  let openedFrom = null;
-
-  /** Opens one film of the list. PR07 replaces this with the DVD overlay. */
-  function openMovie(movie, list, index) {
-    void list; // the overlay of PR07 uses list + index to move to the next / previous box
-    void index;
-    openedFrom = document.activeElement;
-
-    els.dialogPoster.textContent = "";
-    els.dialogPoster.appendChild(
-      window.RecsysPoster.render(
-        { title: movie.title, year: movie.year, genres: movie.genres, posterUrl: L.posterUrlOf(movie.poster_url) },
-        "card"
-      )
-    );
-    els.dialogTitle.textContent = movie.title || "Unknown title";
-    els.dialogYear.textContent = Number.isInteger(movie.year) ? String(movie.year) : "";
-    els.dialogYear.hidden = !els.dialogYear.textContent;
-
-    els.dialogGenres.textContent = "";
-    (movie.genres || []).forEach((genre) => els.dialogGenres.appendChild(el("li", "chip", genre)));
-
-    const because = movie.because && movie.because.title;
-    els.dialogBecause.textContent = because ? `Because you liked ${because}` : "";
-    els.dialogBecause.hidden = !because;
-
-    if (typeof els.dialog.showModal === "function") els.dialog.showModal();
-    else els.dialog.setAttribute("open", "");
+  function boxAt(index) {
+    return els.shelves.querySelectorAll(".dvd")[index] || null;
   }
 
-  els.dialog.addEventListener("close", () => {
-    if (openedFrom && document.contains(openedFrom)) openedFrom.focus();
-    openedFrom = null;
-  });
-
-  // A click on the dimmed part outside the dialog closes it.
-  els.dialog.addEventListener("click", (event) => {
-    if (event.target === els.dialog) els.dialog.close();
-  });
+  /** Opens one film of the list in the DVD overlay. */
+  function openMovie(movie, list, index) {
+    const films = Array.isArray(list) && list.length ? list : [movie];
+    const at = films.indexOf(movie) >= 0 ? films.indexOf(movie) : Number(index) || 0;
+    window.DiscoDVD.open(films, at, {
+      canRate: Boolean(state.member),
+      boxFor: (i) => (films === state.movies ? boxAt(i) : null),
+      onClose: ({ ratedSomething }) => {
+        if (ratedSomething) refreshShelf({ toast: true });
+      },
+    });
+  }
 
   // ---------- Surprise me ----------
 

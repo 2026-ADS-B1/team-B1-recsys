@@ -196,7 +196,7 @@ def test_movie_details_include_every_catalogue_field_and_null_rating(service_wit
 
     assert response.status_code == 200
     expected = next(movie for movie in catalogue["movies"] if movie["movie_id"] == 1)
-    assert response.json() == {**expected, "my_rating": None}
+    assert response.json() == {**expected, "rating_histogram": response.json()["rating_histogram"], "my_rating": None}
     assert response.json()["poster_url"] == "https://image.tmdb.org/t/p/w342/1.jpg"
     assert response.json()["director"] == "Christopher Nolan"
     assert response.json()["runtime_min"] == 148

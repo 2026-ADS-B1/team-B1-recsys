@@ -1,104 +1,15 @@
 <!doctype html>
-<html lang="en" data-room="walnut" data-mode="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Videoclub Disco Loco · My profile</title>
+    <title>Videoclub Disco Loco · Your films</title>
+    <!-- "My profile" is now Your films (US6.10 #250). Old links keep working. -->
     <script>
-      /* Room and mode before the CSS paints, so there is no colour flash.
-         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
-      (function () {
-        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
-        var room = null, mode = null;
-        try {
-          room = new URLSearchParams(location.search).get("room");
-          if (!room) {
-            /* a signed-in member: the room of their card (Dídac's session) */
-            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
-            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
-          }
-          mode = localStorage.getItem("disco.mode");
-        } catch (e) {}
-        room = String(room || "").trim().toLowerCase();
-        if (rooms.indexOf(room) < 0) room = "walnut";
-        if (mode !== "dark" && mode !== "light") {
-          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        }
-        document.documentElement.setAttribute("data-room", room);
-        document.documentElement.setAttribute("data-mode", mode);
-      })();
+      location.replace("films.html" + location.search + location.hash);
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.14" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.14" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.14" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.14" />
+    <noscript><meta http-equiv="refresh" content="0; url=films.html" /></noscript>
   </head>
   <body>
-    <header id="site-header" class="site-header"></header>
-
-    <main class="container page">
-      <section class="hero">
-        <h1>My profile</h1>
-        <p id="profile-subtitle">Your saved ratings and favourite genres.</p>
-      </section>
-
-      <div id="profile-message" class="message" role="status" hidden></div>
-
-      <section id="profile-guest" class="panel empty-state" hidden>
-        <h2>Create an account or sign in</h2>
-        <p class="hint">Guests cannot save ratings or favourite genres. Sign in or create an account on the start page to build your profile.</p>
-        <a class="button button--primary" href="index.html">Go to start page</a>
-      </section>
-
-      <div id="profile-content" hidden>
-        <section class="panel profile-section" aria-labelledby="genres-heading">
-          <div class="filters__header">
-            <h2 id="genres-heading" class="filters__title">Favourite genres</h2>
-            <button id="save-genres" class="button button--secondary button--sm" type="button">Save genres</button>
-          </div>
-          <p class="hint">Choose 1 to 5 genres you like most.</p>
-          <div id="profile-genres"></div>
-        </section>
-
-        <section class="panel profile-section" aria-labelledby="ratings-heading">
-          <div class="filters__header">
-            <h2 id="ratings-heading" class="filters__title">My ratings</h2>
-            <p id="ratings-summary" class="results__summary"></p>
-          </div>
-
-          <div id="ratings-empty" class="empty-state" hidden>
-            <p>You haven't rated any movies yet.</p>
-            <a class="button button--primary" href="catalogue.html">Browse the catalogue</a>
-          </div>
-
-          <ol id="ratings-list" class="movie-list"></ol>
-        </section>
-      </div>
-
-      <p id="profile-loading" class="hint">Loading your profile…</p>
-    </main>
-
-    <footer id="site-footer" class="site-footer"></footer>
-
-    <script src="js/config.js?v=6.10.14"></script>
-    <script src="js/rooms.js?v=6.10.14"></script>
-    <script src="js/theme.js?v=6.10.14"></script>
-    <script src="js/sheet.js?v=6.10.14"></script>
-    <script src="js/session.js?v=6.10.14"></script>
-    <script src="js/member.js?v=6.10.14"></script>
-    <script src="js/store.js?v=6.10.14"></script>
-    <script src="js/shell.js?v=6.10.14"></script>
-    <script src="js/logic.js?v=6.10.14"></script>
-    <script src="js/poster.js?v=6.10.14"></script>
-    <script src="js/profile.js?v=6.10.14"></script>
-    <script src="js/genres-picker.js?v=6.10.14"></script>
-    <script src="profile.js?v=6.10.14"></script>
-    <script>
-      // Session status in the header (temporary, js/session.js); log out goes back to the start page.
-      window.RecsysSession.renderTopbarSession(document.getElementById("session-bar"), {
-        apiBase: (new URLSearchParams(location.search).get("api") || "").replace(/\/$/, ""),
-        onLogout: function () { location.href = "index.html"; },
-      });
-    </script>
+    <p><a href="films.html">Go to Your films</a></p>
   </body>
 </html>

@@ -1184,8 +1184,7 @@ html.sheet-open {
   opacity: 0.5;
 }
 
-/* ---------- profile (temporary, US6.6, Dídac) ----------
- * Your films (PR09) replaces this screen. */
+/* ---------- shared bits (from the old profile screen) ---------- */
 
 /* Small buttons (also js/session.js). */
 .button--sm {
@@ -1205,13 +1204,6 @@ html.sheet-open {
 
 .profile-section {
   margin-bottom: 24px;
-}
-
-.profile-rating-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
 }
 
 .empty-state {
@@ -1265,19 +1257,6 @@ html.sheet-open {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.profile-rating-controls select {
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  padding: 6px 10px;
-  font: inherit;
-}
-
-.profile-rating-controls .button--sm {
-  margin-top: 0;
 }
 
 .genre-chip--active {
@@ -1655,6 +1634,293 @@ html.sheet-open {
 
 .surprise:hover {
   filter: brightness(1.08);
+}
+
+/* ---------- your films (films.html, 01_DESIGN.md §12) ---------- */
+.films-page__title {
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  margin: 12px 0 20px;
+}
+
+.films-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 36px;
+}
+
+.films-member {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 100%;
+}
+
+.films-member p {
+  margin: 0;
+  max-width: 27em;
+}
+
+.films-member__actions,
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.films-member__actions .button,
+.dialog__actions .button {
+  margin-top: 0;
+}
+
+.films-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-card);
+}
+
+.stat__label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.stat__value {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+/* Rating spread: ten bars, 0.5★ to 5★, the count above each one. */
+.spread__bars {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  height: 76px;
+  border-bottom: 1px solid var(--border);
+}
+
+.spread__column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.spread__count,
+.spread__axis {
+  font-family: var(--font-tech);
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.spread__bar {
+  flex: none;
+  max-height: calc(100% - 1.2em);
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+}
+
+.spread__axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.films-collection {
+  display: grid;
+  gap: 18px;
+}
+
+.films-collection h2 {
+  margin: 0;
+}
+
+.films-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: end;
+}
+
+.films-tools[hidden],
+.films-tools__field[hidden] {
+  display: none;
+}
+
+.films-tools__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.films-tools__field {
+  min-width: 160px;
+}
+
+/* Your rating: a mustard sticker, the same in every room (8:1). */
+.my-sticker {
+  display: inline-block;
+  padding: 3px 7px;
+  background: #d9a441;
+  color: #1b1512;
+  border-radius: 4px;
+  font-family: var(--font-tech);
+  font-size: 0.82rem;
+  line-height: 1.2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  transform: rotate(-6deg);
+}
+
+/* Bottom right: the generated cover writes its title at the top. */
+.dvd__front .my-sticker {
+  position: absolute;
+  right: calc(8px * var(--u));
+  bottom: calc(8px * var(--u));
+}
+
+/* The title label leaves room for the sticker under it. */
+.films-page .dvd__label {
+  padding-bottom: 38px;
+}
+
+.film-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 18px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.film-row:hover {
+  border-color: var(--accent);
+}
+
+.film-row__info {
+  display: grid;
+  gap: 6px;
+}
+
+.film-row__title {
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+}
+
+/* ---------- dialogs (films.html) ---------- */
+.dialog {
+  --ink: var(--text); /* the room and avatar choices are drawn for the paper form */
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.dialog__body {
+  display: grid;
+  gap: 16px;
+  padding: var(--space-panel);
+}
+
+.dialog__title,
+.dialog__username {
+  margin: 0;
+}
+
+.dialog .field {
+  max-width: none;
+}
+
+.dialog__choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dialog__choice legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dialog .room-option {
+  border-color: var(--border);
+}
+
+.dialog .room-option:has(input:checked),
+.dialog .avatar-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dialog .room-option:has(input:focus-visible),
+.dialog .avatar-option:has(input:focus-visible) {
+  outline-color: var(--focus);
+}
+
+.dialog__actions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 899.98px) {
+  .films-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .films-member {
+    justify-items: center;
+    text-align: center;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .films-stats {
+    gap: 8px;
+  }
+
+  .stat {
+    padding: 10px;
+  }
+
+  .film-row {
+    padding: 10px 12px;
+  }
+
+  .films-tools .genre-chip {
+    min-height: 44px;
+  }
 }
 
 /* ---------- DVD case (js/dvd.js, 01_DESIGN.md §9) ----------
@@ -3193,10 +3459,6 @@ html.dvd-open {
     padding: 10px 12px;
   }
 
-  .profile-rating-controls {
-    grid-column: 2;
-    margin-left: 0;
-  }
 
   /* Tap targets of at least 44 px. */
   .genre-chip,

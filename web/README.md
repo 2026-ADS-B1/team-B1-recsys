@@ -12,6 +12,7 @@ The page only talks to the recommendation API:
 | `GET /moods` | Mood selector |
 | `POST /recommend` | Recommended movies |
 | `GET /movies` | Catalogue page (one page of movies, filtered by title, genre, director and decade, in the chosen order) |
+| `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres` | My profile page: read, change, and remove ratings and edit favourite genres |
 
 ## Files
 
@@ -19,11 +20,15 @@ The page only talks to the recommendation API:
 |---|---|
 | `index.html` | Recommendations page: user ID or guest, genre or mood, results as cards |
 | `catalogue.html` | Catalogue page: the movies of the catalogue, most rated first |
+| `profile.html` | My profile page: signed-in user's rated movies and favourite genres |
 | `styles.css` | Look of the app |
 | `app.js` | Recommendations page behaviour: reads the form, calls the API, shows cards and messages |
 | `catalogue.js` | Catalogue page behaviour: calls `GET /movies` and shows the list |
+| `profile.js` | My profile page behaviour: loads `/me` and `/me/ratings`, updates ratings and genres |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages), tested with Node |
+| `js/profile.js` | My profile page logic without HTML, tested with Node |
 | `tests/logic.test.js` | Tests of `js/logic.js` |
+| `tests/profile.test.js` | Tests of `js/profile.js` |
 
 ## Open the page
 

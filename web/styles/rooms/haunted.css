@@ -1,0 +1,179 @@
+/*
+ * Room: Haunted (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room is shown.
+ * Creepster is for the section titles only. The cobweb is drawn by js/rooms-deco.js
+ * (cobwebPath), which sets the --web-* and --spider-* variables used here.
+ *
+ * Nothing here puts mask, clip-path, filter or overflow on the header itself: that would clip
+ * the member menu. The web, the drips and the spider are separate layers (pseudo-elements with
+ * z-index -1 inside the header, so they are above the header colour and below its content, the
+ * member menu, the sheet and the toasts). They never take clicks.
+ */
+
+@font-face {
+  font-family: "Creepster";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/creepster-latin-400-normal.woff2") format("woff2");
+}
+
+[data-room="haunted"] {
+  --web-w: 100px; /* the cobweb in the top-right corner of the header */
+}
+
+[data-room="haunted"] :is(h1, h2, h3, .shelf__title, legend) {
+  font-family: "Creepster", "Chiller", fantasy;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+[data-room="haunted"] .site-header {
+  border-bottom: 0;
+}
+
+/* The corner is reserved: the controls stop before the web, whatever the width of the page. */
+[data-room="haunted"] .site-header__inner {
+  padding-right: calc(var(--page-gutter) + max(0px, calc(var(--web-w) + 8px - max(0px, calc((100vw - var(--page-width)) / 2)))));
+}
+
+/* The cobweb, in the very top-right corner, calm and behind the content. */
+[data-room="haunted"] .site-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: var(--web-w);
+  height: 100%;
+  opacity: 0.65; /* the web's own opacity is 0.7: about 0.45 in all */
+  pointer-events: none;
+  background: no-repeat right top / var(--web-w) var(--web-w);
+}
+
+[data-room="haunted"][data-mode="dark"] .site-header::before {
+  background-image: var(--web-header-dark);
+}
+
+[data-room="haunted"][data-mode="light"] .site-header::before {
+  background-image: var(--web-header-light);
+}
+
+/* The drips: the header colour hangs down over the page in drops of different widths and
+   lengths (at most 18px). It is a mask on this layer only, not on the header. */
+[data-room="haunted"] .site-header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: calc(100% - 1px);
+  height: 18px;
+  pointer-events: none;
+  background: var(--header);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 18'%3E%3Crect width='140' height='3'/%3E%3Ccircle cx='9' cy='3' r='4'/%3E%3Ccircle cx='47' cy='3' r='4.5'/%3E%3Ccircle cx='93' cy='3' r='4'/%3E%3Ccircle cx='127' cy='3' r='4.5'/%3E%3Crect x='20' y='3' width='4' height='9'/%3E%3Ccircle cx='22' cy='12' r='3.2'/%3E%3Cpath d='M54 3h10c-1 3-2 5-2.6 7.5a4.6 4.6 0 1 1-4.8 0C56 8 55 6 54 3z'/%3E%3Crect x='77' y='3' width='2.4' height='13'/%3E%3Ccircle cx='78.2' cy='16' r='2'/%3E%3Crect x='104.5' y='3' width='5' height='7'/%3E%3Ccircle cx='107' cy='10' r='3'/%3E%3Crect x='130.6' y='3' width='2.8' height='6'/%3E%3Ccircle cx='132' cy='9.5' r='2.4'/%3E%3C/svg%3E") top left / 140px 18px repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 18'%3E%3Crect width='140' height='3'/%3E%3Ccircle cx='9' cy='3' r='4'/%3E%3Ccircle cx='47' cy='3' r='4.5'/%3E%3Ccircle cx='93' cy='3' r='4'/%3E%3Ccircle cx='127' cy='3' r='4.5'/%3E%3Crect x='20' y='3' width='4' height='9'/%3E%3Ccircle cx='22' cy='12' r='3.2'/%3E%3Cpath d='M54 3h10c-1 3-2 5-2.6 7.5a4.6 4.6 0 1 1-4.8 0C56 8 55 6 54 3z'/%3E%3Crect x='77' y='3' width='2.4' height='13'/%3E%3Ccircle cx='78.2' cy='16' r='2'/%3E%3Crect x='104.5' y='3' width='5' height='7'/%3E%3Ccircle cx='107' cy='10' r='3'/%3E%3Crect x='130.6' y='3' width='2.8' height='6'/%3E%3Ccircle cx='132' cy='9.5' r='2.4'/%3E%3C/svg%3E") top left / 140px 18px repeat-x;
+  filter: drop-shadow(0 1px 0 var(--header-rule));
+}
+
+[data-room="haunted"][data-mode="light"] .site-header::after {
+  opacity: 0.92;
+}
+
+/* The spider hangs from a junction on the outer side of the web (at least 16px from the edge of
+   the window), on a short thread that ends above the drips, in the reserved corner beside the
+   controls. Only on wide pages. */
+[data-room="haunted"] .site-header__inner::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: var(--spider-top, 20px);
+  right: var(--spider-right, 24px);
+  width: 20px;
+  height: 34px;
+  pointer-events: none;
+  background: no-repeat center top / 20px 34px;
+  transform-origin: 50% 0;
+  animation: haunted-spider-sway 6s ease-in-out infinite;
+}
+
+[data-room="haunted"][data-mode="dark"] .site-header__inner::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 34'%3E%3Cpath d='M10 0V13' stroke='%23d9c9e6' stroke-width='0.8' fill='none'/%3E%3Cg fill='none' stroke='%23cdb8e0' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M6 18Q3 15.5 2 11.5M5.7 21Q2 21 1 25M6 23.5Q3 26.5 3 31M6.6 16.5Q4.5 13 5.5 9.5'/%3E%3Cpath d='M14 18Q17 15.5 18 11.5M14.3 21Q18 21 19 25M14 23.5Q17 26.5 17 31M13.4 16.5Q15.5 13 14.5 9.5'/%3E%3C/g%3E%3Cellipse cx='10' cy='21' rx='4.4' ry='5.2' fill='%233b2a4a' stroke='%23cdb8e0' stroke-width='0.8'/%3E%3Ccircle cx='10' cy='14.8' r='2.6' fill='%233b2a4a' stroke='%23cdb8e0' stroke-width='0.8'/%3E%3Ccircle cx='9' cy='14.3' r='0.6' fill='%23ff8a2a'/%3E%3Ccircle cx='11' cy='14.3' r='0.6' fill='%23ff8a2a'/%3E%3C/svg%3E");
+}
+
+[data-room="haunted"][data-mode="light"] .site-header__inner::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 34'%3E%3Cpath d='M10 0V13' stroke='%235a4a6a' stroke-width='0.8' fill='none'/%3E%3Cg fill='none' stroke='%231a1320' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M6 18Q3 15.5 2 11.5M5.7 21Q2 21 1 25M6 23.5Q3 26.5 3 31M6.6 16.5Q4.5 13 5.5 9.5'/%3E%3Cpath d='M14 18Q17 15.5 18 11.5M14.3 21Q18 21 19 25M14 23.5Q17 26.5 17 31M13.4 16.5Q15.5 13 14.5 9.5'/%3E%3C/g%3E%3Cellipse cx='10' cy='21' rx='4.4' ry='5.2' fill='%231a1320' stroke='%231a1320' stroke-width='0.8'/%3E%3Ccircle cx='10' cy='14.8' r='2.6' fill='%231a1320' stroke='%231a1320' stroke-width='0.8'/%3E%3Ccircle cx='9' cy='14.3' r='0.6' fill='%23ff8a2a'/%3E%3Ccircle cx='11' cy='14.3' r='0.6' fill='%23ff8a2a'/%3E%3C/svg%3E");
+}
+
+@keyframes haunted-spider-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@media (max-width: 899px) {
+  [data-room="haunted"] {
+    --web-w: 80px;
+  }
+
+  [data-room="haunted"] .site-header__inner::before {
+    display: none; /* no spider on narrow pages */
+  }
+}
+
+@media (max-width: 599px) {
+  [data-room="haunted"] {
+    --web-w: 0px;
+  }
+
+  [data-room="haunted"] .site-header::before {
+    display: none; /* no web in the header on phones (the member card keeps its web) */
+  }
+
+  [data-room="haunted"] .site-header__inner {
+    padding-right: var(--page-gutter);
+  }
+}
+
+/* Shelf: old dark wood, with grain lines. */
+[data-room="haunted"] .shelf__slot::after {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 9px),
+    linear-gradient(to bottom, var(--shelf-top) 0 5px, var(--shelf-front) 5px 11px, var(--shelf-edge) 11px);
+}
+
+/* Member card: the same web in the top-right corner (small: the member number moves left of
+   it and the name row stays clear). No spider. */
+.member-card[data-room="haunted"]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 3.2em;
+  height: 3.2em;
+  opacity: 0.85;
+  pointer-events: none;
+  background: no-repeat right top / 3.2em 3.2em;
+}
+
+.member-card[data-room="haunted"][data-mode="dark"]::after {
+  background-image: var(--web-card-dark);
+}
+
+.member-card[data-room="haunted"][data-mode="light"]::after {
+  background-image: var(--web-card-light);
+}
+
+.member-card[data-room="haunted"] .member-card__no {
+  margin-right: 2.6em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-room="haunted"] .site-header__inner::before {
+    animation: none;
+    transform: none;
+  }
+}

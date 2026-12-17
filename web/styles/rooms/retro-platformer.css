@@ -1,0 +1,108 @@
+/*
+ * Room: Retro · 8-bit platformer (01_DESIGN.md §3.2). Loaded by js/theme.js only while the
+ * room is shown. Press Start 2P is for the logo (smaller) and the section titles only;
+ * the movie titles on the boxes stay in the normal title font so they are easy to read.
+ */
+
+@font-face {
+  font-family: "Press Start 2P";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/press-start-2p-latin-400-normal.woff2") format("woff2");
+}
+
+[data-room="retro-platformer"] {
+  --font-logo: "Press Start 2P", "Courier New", monospace;
+}
+
+/* Section titles. The font is wide, so the sizes are small and the lines are tall. */
+[data-room="retro-platformer"] :is(h1, h2, h3, .shelf__title, legend) {
+  font-family: "Press Start 2P", "Courier New", monospace;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+[data-room="retro-platformer"] h1 {
+  font-size: clamp(1rem, 2.6vw, 1.45rem);
+}
+
+[data-room="retro-platformer"] :is(h2, .shelf__title) {
+  font-size: clamp(0.85rem, 2vw, 1.05rem);
+}
+
+[data-room="retro-platformer"] h3 {
+  font-size: 0.8rem;
+}
+
+[data-room="retro-platformer"] .site-logo {
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+[data-room="retro-platformer"] .entry-sign__logo {
+  font-size: clamp(1.1rem, 3.4vw, 1.9rem);
+  line-height: 1.5;
+}
+
+/* Header: a pixel rule and pixel clouds (small stepped shapes, two sizes). */
+[data-room="retro-platformer"] .site-header {
+  border-bottom: 4px solid var(--header-rule);
+}
+
+[data-room="retro-platformer"] .site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 48px 20px, 33px 14px, 42px 18px;
+  background-position: 31% 6px, 43% 24px, 54% 8px;
+}
+
+[data-room="retro-platformer"][data-mode="dark"] .site-header::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%2394b0c2' fill-opacity='.3'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%2394b0c2' fill-opacity='.3'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%2394b0c2' fill-opacity='.3'/%3E%3C/svg%3E");
+}
+
+[data-room="retro-platformer"][data-mode="light"] .site-header::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%23fff'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%23fff'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' shape-rendering='crispEdges'%3E%3Cpath d='M8 0h6v2h4v2h4v2h2v2h-2v2H4V8H2V6h2V4h4z' fill='%23fff'/%3E%3C/svg%3E");
+}
+
+[data-room="retro-platformer"] .site-header__inner {
+  position: relative;
+}
+
+/* Shelf: a course of bricks (20 × 16 tile, joints shifted in the second row). */
+[data-room="retro-platformer"] .shelf__slot::after {
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 16' shape-rendering='crispEdges'%3E%3Crect width='20' height='16' fill='%23a8502a'/%3E%3Crect width='20' height='2' fill='%23e08a50'/%3E%3Crect y='8' width='20' height='1' fill='%23c8683a'/%3E%3Crect y='7' width='20' height='1' fill='%235a2a18'/%3E%3Crect y='15' width='20' height='1' fill='%235a2a18'/%3E%3Crect width='1' height='7' fill='%235a2a18'/%3E%3Crect x='10' y='8' width='1' height='7' fill='%235a2a18'/%3E%3C/svg%3E")
+    0 0 / 20px 16px repeat-x;
+}
+
+/* TOP sticker: a square coin (flat, no round corners). */
+[data-room="retro-platformer"] .sticker {
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 2px #e0a030, 0 0 0 2px #1a1c2c, 0 4px 0 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Member card: square corners and a stepped pixel border (the shadows are the border). */
+.member-card[data-room="retro-platformer"] {
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 -0.25em 0 0 var(--border), 0 0.25em 0 0 var(--border), -0.25em 0 0 0 var(--border),
+    0.25em 0 0 0 var(--border), 0 0.6em 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.member-card[data-room="retro-platformer"] .member-card__logo {
+  font-size: 0.7em;
+  line-height: 1.5;
+}
+
+.member-card[data-room="retro-platformer"] .member-card__photo {
+  border-radius: 0;
+}

@@ -10,19 +10,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Videoclub Disco Loco · Member cards (dev)</title>
-    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/base.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/components.css?v=6.10.20" />
-    <link rel="stylesheet" href="cards.css?v=6.10.20" />
+    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/base.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/components.css?v=6.10.24" />
+    <!-- dev only: every room at once, so all the room files are linked here -->
+    <link rel="stylesheet" data-room-css="coquette" data-room-card href="../styles/rooms/coquette.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="noir" data-room-card href="../styles/rooms/noir.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="retro-platformer" data-room-card href="../styles/rooms/retro-platformer.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="retro-maze" data-room-card href="../styles/rooms/retro-maze.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="haunted" data-room-card href="../styles/rooms/haunted.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="punk" data-room-card href="../styles/rooms/punk.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="cottage" data-room-card href="../styles/rooms/cottage.css?v=6.10.24" />
+    <link rel="stylesheet" href="cards.css?v=6.10.24" />
   </head>
   <body>
     <main class="cards-dev">
       <h1>Member cards</h1>
       <p class="hint">
         Dev page: the six demo members of <code>web/demo/team_seed.json</code>, each card in its own
-        room. Rooms that are not ready yet (Coquette, Noir, Retro · Maze, Retro · Platformer) show
-        Walnut colours until PR12; the Room field still says the member's room.
+        room (Carla Coquette, Tiziano Noir, Kairi Platformer, Dídac Maze, Rebeca Walnut, Jose Linen).
+        The last section shows one card for every ready room, dark and light.
         Taste comes from the API (<code>GET /movies/{id}</code>) when it is running, else
         <q>still deciding</q>.
       </p>
@@ -36,6 +44,11 @@
       <section class="cards-dev__mode" data-room="walnut" data-mode="light" aria-labelledby="light-title">
         <h2 id="light-title">Light</h2>
         <div id="cards-light" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="rooms-title">
+        <h2 id="rooms-title">Every ready room, dark then light</h2>
+        <div id="cards-rooms" class="cards-dev__grid"></div>
       </section>
 
       <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="sizes-title">
@@ -55,9 +68,12 @@
       </section>
     </main>
 
-    <script src="../js/rooms.js?v=6.10.20"></script>
-    <script src="../js/member.js?v=6.10.20"></script>
-    <script src="../js/card.js?v=6.10.20"></script>
-    <script src="cards.js?v=6.10.20"></script>
+    <script src="../js/config.js?v=6.10.24"></script>
+    <script src="../js/rooms.js?v=6.10.24"></script>
+    <script src="../js/theme.js?v=6.10.24"></script>
+    <script src="../js/rooms-deco.js?v=6.10.24"></script>
+    <script src="../js/member.js?v=6.10.24"></script>
+    <script src="../js/card.js?v=6.10.24"></script>
+    <script src="cards.js?v=6.10.24"></script>
   </body>
 </html>

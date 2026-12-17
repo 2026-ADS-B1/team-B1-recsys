@@ -51,6 +51,17 @@
       });
     });
 
+    // One card for every ready room, dark then light.
+    const rooms = document.getElementById("cards-rooms");
+    rooms.textContent = "";
+    const sample = members[0];
+    ["dark", "light"].forEach((mode) => {
+      window.DiscoRooms.list().forEach((room) => {
+        const m = { ...memberOf(sample, Member.tasteOf(sample.ratings, movies)), card_style: room.id };
+        rooms.appendChild(Card.render(m, { mode, room: room.id, assetBase: "../" }));
+      });
+    });
+
     const sizes = document.getElementById("cards-sizes");
     sizes.textContent = "";
     const first = members[0];

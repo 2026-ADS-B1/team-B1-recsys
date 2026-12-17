@@ -1,0 +1,86 @@
+/*
+ * Room: Cottage · Forest lodge (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room
+ * is shown. Cormorant Garamond 600 is for the section titles, which sit on a wood plaque; the
+ * movie titles on the boxes stay in the normal title font.
+ */
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");
+}
+
+[data-room="cottage"] {
+  /* a wood plaque: lighter in the middle, with a dark edge. The text on it is cream (6.9:1). */
+  --plaque: linear-gradient(to bottom, #8b5d36 0, #6b4526 55%, #5a3a1f 100%);
+  --plaque-text: #fbf1dc;
+  --ring: radial-gradient(circle at 50% 50%, #d9b27a 0 1.5px, #8a5f36 1.5px 3.5px, #d9b27a 3.5px 4.5px, #6b4526 4.5px 7px, transparent 7.5px);
+}
+
+[data-room="cottage"] :is(h1, h2, .shelf__title) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: 0;
+  padding: 0.12em 0.7em 0.2em;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--plaque-text);
+  background: var(--plaque);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255, 235, 200, 0.25), 0 2px 0 #3a2410, 0 3px 6px rgba(0, 0, 0, 0.3);
+}
+
+[data-room="cottage"] h1 {
+  font-size: 2.2rem;
+}
+
+[data-room="cottage"] :is(h2, .shelf__title) {
+  font-size: 1.7rem;
+}
+
+/* h3 are small headings (and movie titles in the catalogue): the font, no plaque. */
+[data-room="cottage"] h3 {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  font-size: 1.3rem;
+}
+
+/* Header: a log strip under it, with the ring of the log at the left end. */
+[data-room="cottage"] .site-header {
+  border-bottom: 0;
+}
+
+[data-room="cottage"] .site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 15px;
+  pointer-events: none;
+  background:
+    var(--ring) 3px 50% / 15px 15px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.22) 46px 47px),
+    linear-gradient(to bottom, #b98a58 0 2px, #8b5d36 2px 6px, #6b4526 6px 11px, #4a2e18 11px 13px, rgba(0, 0, 0, 0.25) 13px);
+  border-radius: 0 0 7px 7px;
+}
+
+/* Shelf: a planked log, with bark lines and a seam between planks. */
+[data-room="cottage"] .shelf__slot::after {
+  height: 18px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 30px, rgba(0, 0, 0, 0.3) 30px 31px),
+    linear-gradient(to bottom, #b98a58 0 3px, var(--shelf-top) 3px 7px, var(--shelf-front) 7px 13px, var(--shelf-edge) 13px);
+}
+
+/* Member card: a 5px wood frame (0.357em at the normal size). */
+.member-card[data-room="cottage"] {
+  border: 0.357em solid var(--border);
+  border-radius: 0.7em;
+  box-shadow: inset 0 0 0 1px rgba(255, 235, 200, 0.28), var(--shadow);
+}

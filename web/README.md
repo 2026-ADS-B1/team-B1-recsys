@@ -46,12 +46,14 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `films.js` | Your films behaviour, all member data through `js/store.js` |
 | `profile.js` | Page script of the old My profile page; no page loads it any more |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
-| `styles/fonts.css` | `@font-face` of the self-hosted fonts |
+| `styles/fonts.css` | `@font-face` of the self-hosted fonts used by every room |
+| `styles/rooms/<id>.css` | One file per themed room (Coquette, Noir, Haunted, Punk, Cottage, Retro · Platformer, Retro · Maze): its fonts (`@font-face`) and the decorations built into the header, shelf and member card. Loaded only while the room is shown (the inline script in each page's `<head>`, `js/theme.js` and `js/card.js` add the `<link>`) |
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
 | `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `catalogueShelfView`, `pages.*`: `shelf`, `members`, `films` and `onboarding` are all on), tested with Node |
-| `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
+| `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, `cssPath`, tested with Node |
+| `js/rooms-deco.js` | `DiscoDeco`: `cobwebPath(size, seed)` (the Haunted cobweb: 7 threads, 5 sagging rows), `cobwebSvg`, `spiderAnchor`; in the browser it sets the `--web-*` and `--spider-*` CSS variables used by `styles/rooms/haunted.css`; tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
 | `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
 | `js/member.js` | `DiscoMember`: member helpers without HTML (`tasteOf`, `formatSince`, `displayNameOf`, the 13 avatars, sign-up / card / rating checks), tested with Node |
@@ -77,8 +79,8 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `js/avatar-picker.js` | `DiscoAvatarPicker`: the avatar and room choices, shared by the counter and Edit your card |
 | `img/avatars/*.svg` | The 13 member avatars (member card, header chip) |
 | `demo/team_seed.json` | The 6 demo team members: Dídac's API seeds them from this file; the store fills missing card fields from it and the mock uses it |
-| `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side, with contrast ratios |
-| `dev/cards.html` | Dev only, not linked: the six demo member cards, dark and light, the sizes and the print animation |
+| `dev/rooms.html` | Dev only, not linked: every ready room × mode side by side (header, shelf boxes, banner, member card), with contrast ratios |
+| `dev/cards.html` | Dev only, not linked: the six demo member cards, one card for every ready room (dark and light), the sizes and the print animation |
 | `dev/controls.html` | Dev only, not linked: the stars (member and guest) and the genres picker, with a fake store |
 | `tests/*.test.js` | Tests of `js/logic.js`, `js/config.js`, `js/shell.js`, `js/rooms.js`, `js/theme.js`, `js/states.js`, `js/sheet.js`, `js/session.js`, `js/profile.js`, `js/member.js`, `js/store.js`, `js/shelf-logic.js`, `js/stats.js`, `js/surprise.js`, `js/counter.js`, `js/genres-picker.js`, the DVD overlay helpers (`tests/dvd.test.js`), `js/physics.js` (`tests/physics.test.js`), `js/case-logic.js` (`tests/case-logic.test.js`) and the room colours |
 
@@ -578,6 +580,8 @@ the list of ready rooms in `js/rooms.js`.
 3. Set `ready: true` in `js/rooms.js`.
 4. Check it in `dev/rooms.html` and run the tests: they check that every ready room has all
    the tokens and that text, muted text, accent text and buttons pass 4.5:1.
+
+**Themed rooms (PR12).** All seven are ready: Coquette, Noir, Haunted, Punk, Cottage, Retro · Platformer and Retro · Maze (flag `themedRooms` on in `js/config.js`). A themed room's decorations are scoped by `[data-room="<id>"]` in `styles/rooms/<id>.css`; the member card is scoped by `.member-card[data-room="<id>"]` because a card can show another room than the page. To finish a themed room: tokens in `tokens.css`, its CSS file, its id in the `themed` and `rooms` lists of the inline script of every page, `ready: true` in `js/rooms.js`.
 
 **Room preview (dev).** http://127.0.0.1:8000/dev/rooms.html shows every ready room in dark
 and light side by side (header, panel, post-it, TOP sticker, text, shelf wood) with the

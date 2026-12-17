@@ -27,7 +27,8 @@
 }
 
 .tile__header {
-  position: static;
+  position: relative; /* the room decorations of the header are positioned inside it */
+  isolation: isolate; /* and sit behind its content, like in the real header (z-index 10) */
 }
 
 .tile__body {
@@ -55,10 +56,13 @@
   gap: 24px;
 }
 
-.tile__shelf {
-  height: 18px;
-  background: linear-gradient(var(--shelf-top) 0 6px, var(--shelf-front) 6px 15px, var(--shelf-edge) 15px);
-  border-radius: 2px;
+.tile__boxes {
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 8px;
+}
+
+.tile__card {
+  padding: 6px 0 4px;
 }
 
 .tile__contrast {

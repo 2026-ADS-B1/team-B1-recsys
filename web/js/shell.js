@@ -446,6 +446,10 @@
       ". This product uses the TMDB API but is not endorsed or certified by TMDB."
     );
 
+    // Shown by the 3D street on the entry page (js/street3d.js) while it is used.
+    const street = el("p", "site-footer__street", "3D street made with Three.js");
+    street.hidden = true;
+
     const team = el("p", "site-footer__team");
     team.append("Made by Team B1 · ", externalLink(GITHUB_URL, "GitHub"));
 
@@ -453,7 +457,7 @@
     modelEl.id = "footer-model";
     modelEl.hidden = true;
 
-    inner.append(tmdb, team, modelEl);
+    inner.append(tmdb, street, team, modelEl);
     footer.appendChild(inner);
   }
 

@@ -8,7 +8,11 @@
  *                Node tests: accounts in this browser). ?store=mock or ?store=api in
  *                the page address switches it.
  *   street3d     3D street on the entry page (PR13; index.html has the empty
- *                <div id="street3d" hidden> for it).
+ *                <div id="street3d" hidden> for it). Off by default until it is
+ *                good enough; ?street3d=on or ?street3d=off in the address switches
+ *                it for a test (the "2D view" button uses ?street3d=off). The choice is
+ *                kept for the rest of the tab (sessionStorage "disco.street3d"), so the
+ *                other pages know it too (shelf.html sends you to the 3D shelf).
  *   music        lo-fi music and the header speaker.
  *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
  *   themedRooms  themed rooms (Coquette, Noir, Retro…), PR12. Each one is also behind its own
@@ -40,21 +44,45 @@
     return STORES.includes(store) ? store : null;
   }
 
-  /** The flags for a page address query string (e.g. "?store=api"). */
-  function build(search) {
+  /** true / false when the address says ?street3d=on|off (also 1|0, true|false), else null. */
+  function street3dFromSearch(search) {
+    const value = (new URLSearchParams(search || "").get("street3d") || "").trim().toLowerCase();
+    if (["on", "1", "true"].includes(value)) return true;
+    if (["off", "0", "false"].includes(value)) return false;
+    return null;
+  }
+
+  const STREET3D_KEY = "disco.street3d";
+
+  /** The flags for a page address query string (e.g. "?store=api"). stored: "on" | "off" kept for this tab (or null). */
+  function build(search, stored) {
+    const asked = street3dFromSearch(search);
+    const street3d = asked !== null ? asked : stored === "on" ? true : stored === "off" ? false : null;
     return {
       ...DEFAULTS,
       pages: { ...DEFAULTS.pages },
       store: storeFromSearch(search) || DEFAULTS.store,
+      street3d: street3d === null ? DEFAULTS.street3d : street3d,
     };
   }
 
-  const helpers = { STORES, DEFAULTS, storeFromSearch, build };
+  const helpers = { STORES, DEFAULTS, STREET3D_KEY, storeFromSearch, street3dFromSearch, build };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;
   } else {
     const search = root.location ? root.location.search : "";
-    root.DiscoConfig = Object.assign(build(search), helpers);
+    let stored = null;
+    try {
+      stored = root.sessionStorage.getItem(STREET3D_KEY);
+      const asked = street3dFromSearch(search);
+      if (asked !== null) {
+        stored = asked ? "on" : "off";
+        root.sessionStorage.setItem(STREET3D_KEY, stored);
+      }
+    } catch (e) {
+      /* no storage: the address decides, for this page only */
+    }
+    root.DiscoConfig = Object.assign(build(search, stored), helpers);
   }
 })(typeof window !== "undefined" ? window : globalThis);

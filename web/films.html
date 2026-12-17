@@ -8,7 +8,8 @@
       /* Room and mode before the CSS paints, so there is no colour flash.
          Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
       (function () {
-        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender", "coquette", "noir", "haunted", "punk", "cottage", "retro-platformer", "retro-maze"];
+        var themed = ["coquette", "noir", "haunted", "punk", "cottage", "retro-platformer", "retro-maze"]; /* have styles/rooms/<id>.css */
         var room = null, mode = null;
         try {
           room = new URLSearchParams(location.search).get("room");
@@ -26,12 +27,16 @@
         }
         document.documentElement.setAttribute("data-room", room);
         document.documentElement.setAttribute("data-mode", mode);
+        /* a themed room's CSS is loaded here, before the first paint (js/theme.js removes it if the room changes) */
+        if (themed.indexOf(room) >= 0) {
+          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.24" />');
+        }
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.20" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.20" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.20" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.20" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.24" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.24" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.24" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.24" />
   </head>
   <body>
     <header id="site-header" class="site-header" data-active="films"></header>
@@ -160,28 +165,29 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.20"></script>
-    <script src="js/rooms.js?v=6.10.20"></script>
-    <script src="js/theme.js?v=6.10.20"></script>
-    <script src="js/sheet.js?v=6.10.20"></script>
-    <script src="js/session.js?v=6.10.20"></script>
-    <script src="js/member.js?v=6.10.20"></script>
-    <script src="js/store.js?v=6.10.20"></script>
-    <script src="js/shell.js?v=6.10.20"></script>
-    <script src="js/states.js?v=6.10.20"></script>
-    <script src="js/logic.js?v=6.10.20"></script>
-    <script src="js/poster.js?v=6.10.20"></script>
-    <script src="js/box.js?v=6.10.20"></script>
-    <script src="js/physics.js?v=6.10.20"></script>
-    <script src="js/case-logic.js?v=6.10.20"></script>
-    <script src="js/stars.js?v=6.10.20"></script>
-    <script src="js/dvd.js?v=6.10.20"></script>
-    <script src="js/card.js?v=6.10.20"></script>
-    <script src="js/counter.js?v=6.10.20"></script>
-    <script src="js/avatar-picker.js?v=6.10.20"></script>
-    <script src="js/genres-picker.js?v=6.10.20"></script>
-    <script src="js/profile.js?v=6.10.20"></script>
-    <script src="js/stats.js?v=6.10.20"></script>
-    <script src="films.js?v=6.10.20"></script>
+    <script src="js/config.js?v=6.10.24"></script>
+    <script src="js/rooms.js?v=6.10.24"></script>
+    <script src="js/theme.js?v=6.10.24"></script>
+    <script src="js/rooms-deco.js?v=6.10.24"></script>
+    <script src="js/sheet.js?v=6.10.24"></script>
+    <script src="js/session.js?v=6.10.24"></script>
+    <script src="js/member.js?v=6.10.24"></script>
+    <script src="js/store.js?v=6.10.24"></script>
+    <script src="js/shell.js?v=6.10.24"></script>
+    <script src="js/states.js?v=6.10.24"></script>
+    <script src="js/logic.js?v=6.10.24"></script>
+    <script src="js/poster.js?v=6.10.24"></script>
+    <script src="js/box.js?v=6.10.24"></script>
+    <script src="js/physics.js?v=6.10.24"></script>
+    <script src="js/case-logic.js?v=6.10.24"></script>
+    <script src="js/stars.js?v=6.10.24"></script>
+    <script src="js/dvd.js?v=6.10.24"></script>
+    <script src="js/card.js?v=6.10.24"></script>
+    <script src="js/counter.js?v=6.10.24"></script>
+    <script src="js/avatar-picker.js?v=6.10.24"></script>
+    <script src="js/genres-picker.js?v=6.10.24"></script>
+    <script src="js/profile.js?v=6.10.24"></script>
+    <script src="js/stats.js?v=6.10.24"></script>
+    <script src="films.js?v=6.10.24"></script>
   </body>
 </html>

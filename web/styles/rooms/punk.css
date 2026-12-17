@@ -1,0 +1,135 @@
+/*
+ * Room: Punk · Brushed steel (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room
+ * is shown. Metal Mania is for the logo and the section titles (red); the movie titles on the
+ * boxes stay in the normal title font so they are easy to read.
+ */
+
+@font-face {
+  font-family: "Metal Mania";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/metal-mania-latin-400-normal.woff2") format("woff2");
+}
+
+[data-room="punk"] {
+  --font-logo: "Metal Mania", Impact, fantasy;
+  /* a screw head: bright spot top-left, grey body, darker bottom-right, thin dark rim */
+  --screw: radial-gradient(circle at 32% 28%, #ffffff 0 7%, #dfe3e7 16%, #a3a9af 46%, #62676d 78%, #2a2d31 88% 100%);
+}
+
+[data-room="punk"] :is(h1, h2, h3, .shelf__title, legend) {
+  font-family: "Metal Mania", Impact, fantasy;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--accent-text);
+}
+
+[data-room="punk"] .site-logo {
+  font-size: clamp(1.2rem, 5.5vw, 1.7rem);
+}
+
+/* Header: a steel bar with a round screw head at each end, 14px from the edge (each slot turned
+   a different way).
+   The screws are behind the header's content (z-index -1 inside the header). */
+[data-room="punk"] .site-header {
+  border-bottom: 3px solid var(--header-rule);
+}
+
+/* The content starts after the screws: the side padding grows when the page is narrow and the
+   container has no margin of its own (screw at 14px + 12px + a gap). */
+[data-room="punk"] .site-header__inner {
+  padding-left: calc(var(--page-gutter) + max(0px, calc(22px - max(0px, calc((100vw - var(--page-width)) / 2)))));
+  padding-right: calc(var(--page-gutter) + max(0px, calc(22px - max(0px, calc((100vw - var(--page-width)) / 2)))));
+}
+
+[data-room="punk"] .site-header::before,
+[data-room="punk"] .site-header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(0, 0, 0, 0.35);
+}
+
+[data-room="punk"] .site-header::before {
+  left: 14px;
+  background:
+    linear-gradient(28deg, transparent calc(50% - 0.75px), rgba(22, 24, 27, 0.9) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    var(--screw);
+}
+
+[data-room="punk"] .site-header::after {
+  right: 14px;
+  background:
+    linear-gradient(-63deg, transparent calc(50% - 0.75px), rgba(22, 24, 27, 0.9) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    var(--screw);
+}
+
+/* Shelf: brushed steel (fine lines along the plank). */
+[data-room="punk"] .shelf__slot::after {
+  height: 14px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 3px),
+    linear-gradient(to bottom, var(--shelf-top) 0 3px, var(--shelf-front) 3px 10px, var(--shelf-edge) 10px);
+}
+
+/* Member card: a steel border and a rivet in each of the 4 corners. */
+.member-card[data-room="punk"] {
+  border: 0.2em solid var(--border);
+  border-radius: 0.5em;
+}
+
+/* Four screw heads, one in each corner, 0.75em (about 10px) in from the edge and clear of the
+   border. The member number and the barcode keep to the left of the corner screws. */
+.member-card[data-room="punk"] .member-card__no,
+.member-card[data-room="punk"] .member-card__barcode {
+  margin-right: 1.1em;
+}
+
+/* ::before draws the heads and the slots; a mask keeps
+   everything inside the round heads. ::after is the soft shadow under them. */
+.member-card[data-room="punk"]::before,
+.member-card[data-room="punk"]::after {
+  content: "";
+  position: absolute;
+  inset: 0.75em;
+  pointer-events: none;
+}
+
+.member-card[data-room="punk"]::before {
+  z-index: 2;
+  background:
+    linear-gradient(20deg, transparent calc(50% - 0.055em), rgba(22, 24, 27, 0.9) calc(50% - 0.055em) calc(50% + 0.055em), transparent calc(50% + 0.055em)) left top / 0.85em 0.85em no-repeat,
+    var(--screw) left top / 0.85em 0.85em no-repeat,
+    linear-gradient(75deg, transparent calc(50% - 0.055em), rgba(22, 24, 27, 0.9) calc(50% - 0.055em) calc(50% + 0.055em), transparent calc(50% + 0.055em)) right top / 0.85em 0.85em no-repeat,
+    var(--screw) right top / 0.85em 0.85em no-repeat,
+    linear-gradient(130deg, transparent calc(50% - 0.055em), rgba(22, 24, 27, 0.9) calc(50% - 0.055em) calc(50% + 0.055em), transparent calc(50% + 0.055em)) left bottom / 0.85em 0.85em no-repeat,
+    var(--screw) left bottom / 0.85em 0.85em no-repeat,
+    linear-gradient(160deg, transparent calc(50% - 0.055em), rgba(22, 24, 27, 0.9) calc(50% - 0.055em) calc(50% + 0.055em), transparent calc(50% + 0.055em)) right bottom / 0.85em 0.85em no-repeat,
+    var(--screw) right bottom / 0.85em 0.85em no-repeat;
+  -webkit-mask:
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) left top / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) right top / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) left bottom / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) right bottom / 0.85em 0.85em no-repeat;
+  mask:
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) left top / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) right top / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) left bottom / 0.85em 0.85em no-repeat,
+    radial-gradient(circle closest-side, #000 97%, transparent 100%) right bottom / 0.85em 0.85em no-repeat;
+}
+
+.member-card[data-room="punk"]::after {
+  z-index: 1;
+  background:
+    radial-gradient(circle closest-side, rgba(0, 0, 0, 0.5) 55%, transparent 100%) 0.04em 0.1em / 0.95em 0.95em no-repeat,
+    radial-gradient(circle closest-side, rgba(0, 0, 0, 0.5) 55%, transparent 100%) calc(100% - 0.04em) 0.1em / 0.95em 0.95em no-repeat,
+    radial-gradient(circle closest-side, rgba(0, 0, 0, 0.5) 55%, transparent 100%) 0.04em calc(100% + 0.1em) / 0.95em 0.95em no-repeat,
+    radial-gradient(circle closest-side, rgba(0, 0, 0, 0.5) 55%, transparent 100%) calc(100% - 0.04em) calc(100% + 0.1em) / 0.95em 0.95em no-repeat;
+}

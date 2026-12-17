@@ -11,7 +11,8 @@
  *                <div id="street3d" hidden> for it).
  *   music        lo-fi music and the header speaker.
  *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
- *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
+ *   themedRooms  themed rooms (Coquette, Noir, Retro…), PR12. Each one is also behind its own
+ *                ready flag in js/rooms.js, so a room that is not finished stays hidden.
  *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06, on),
  *                films (PR09, on), onboarding (US6.12, on).
  *
@@ -27,7 +28,7 @@
     store: "api",
     street3d: false,
     music: false,
-    themedRooms: false,
+    themedRooms: true,
     catalogueShelfView: false,
     pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: true }),
   });

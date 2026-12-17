@@ -5,8 +5,9 @@
  *   <html data-room="walnut" data-mode="dark">
  * Walnut dark is also the default (:root), so a page without the attributes
  * still looks right. js/theme.js sets the attributes (js/rooms.js says which
- * rooms are ready). Ready rooms: Walnut, Ebony, Cherry, Linen, Lavender.
- * Themed rooms come in PR12.
+ * rooms are ready). Ready rooms: Walnut, Ebony, Cherry, Linen, Lavender, and the themed
+ * rooms Coquette, Noir, Retro · Platformer, Retro · Maze, Haunted, Punk, Cottage (their decorations are in
+ * styles/rooms/<id>.css, loaded by js/theme.js only when the room is shown).
  *
  * The selectors only use attributes, so any element can carry them too
  * (web/dev/rooms.html shows every room side by side that way).
@@ -80,6 +81,55 @@
   --shelf-top: #a69bb0;
   --shelf-front: #8e839a;
   --shelf-edge: #6f6579;
+}
+
+/* white lacquer, pink edge (dotted line: styles/rooms/coquette.css) */
+[data-room="coquette"] {
+  --shelf-top: #ffffff;
+  --shelf-front: #f7e6ed;
+  --shelf-edge: #f2a7c3;
+}
+
+/* dark metal */
+[data-room="noir"] {
+  --shelf-top: #4a4a4a;
+  --shelf-front: #2b2b2b;
+  --shelf-edge: #111111;
+}
+
+/* bricks (pattern: styles/rooms/retro-platformer.css) */
+[data-room="retro-platformer"] {
+  --shelf-top: #d0743c;
+  --shelf-front: #a8502a;
+  --shelf-edge: #5a2a18;
+}
+
+/* blue maze wall (dots above it: styles/rooms/retro-maze.css) */
+[data-room="retro-maze"] {
+  --shelf-top: #4a4aff;
+  --shelf-front: #2121de;
+  --shelf-edge: #0a0a70;
+}
+
+/* old dark wood (grain: styles/rooms/haunted.css) */
+[data-room="haunted"] {
+  --shelf-top: #4a3a33;
+  --shelf-front: #33271f;
+  --shelf-edge: #1a120d;
+}
+
+/* brushed steel (lines: styles/rooms/punk.css) */
+[data-room="punk"] {
+  --shelf-top: #d5d9de;
+  --shelf-front: #9aa0a6;
+  --shelf-edge: #5c6167;
+}
+
+/* planked log wood (bark lines: styles/rooms/cottage.css) */
+[data-room="cottage"] {
+  --shelf-top: #a9784a;
+  --shelf-front: #8b5d36;
+  --shelf-edge: #4a2e18;
 }
 
 /* ---------- Walnut · dark (default) ---------- */
@@ -381,4 +431,424 @@
   --danger-text: #a32a22;
   --ok-text: #3f6b2a;
   --shadow: 0 8px 20px rgba(40, 30, 60, 0.15);
+}
+
+/* ---------- Coquette · dark ---------- */
+[data-room="coquette"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #2a1d22;
+  --surface: #3a2830;
+  --header: #33232a;
+  --text: #fbe9f0;
+  --muted: #c9a0b2;
+  --logo: #f2a7c3;
+  --accent: #e38aae;
+  --stripe: #e38aae;
+  --stripe-text: #3a2830;
+  --sticker: #e38aae;
+  --sticker-text: #3a2830;
+  --border: #5a3e4a;
+
+  /* helpers */
+  --header-text: #fbe9f0;
+  --header-logo: #f2a7c3;
+  --header-rule: #f2a7c3;
+  --accent-text: #f2a7c3;
+  --accent-soft: rgba(227, 138, 174, 0.16);
+  --button-bg: #e38aae;
+  --button-text: #3a2830;
+  --focus: #f2a7c3;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Coquette · light ---------- */
+[data-room="coquette"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #fdf0f4;
+  --surface: #fff3f7;
+  --header: #f8dbe6;
+  --text: #4a2a38;
+  --muted: #85506a;
+  --logo: #b04e78;
+  --accent: #c9668f;
+  --stripe: #f2a7c3;
+  --stripe-text: #4a2a38;
+  --sticker: #e38aae;
+  --sticker-text: #4a2a38;
+  --border: #f0cddb;
+
+  /* helpers */
+  --header-text: #4a2a38;
+  --header-logo: #b04e78;
+  --header-rule: #e38aae;
+  --accent-text: #a8466f;
+  --accent-soft: rgba(201, 102, 143, 0.14);
+  --button-bg: #a8466f;
+  --button-text: #fff;
+  --focus: #a8466f;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(120, 50, 80, 0.15);
+}
+
+/* ---------- Noir · dark ---------- */
+[data-room="noir"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --surface: #161616;
+  --header: #1a1a1a;
+  --text: #e8e8e8;
+  --muted: #8a8a8a;
+  --logo: #ffffff;
+  --accent: #e8e8e8;
+  --stripe: #e8e8e8;
+  --stripe-text: #161616;
+  --sticker: #e8e8e8;
+  --sticker-text: #111111;
+  --border: #2c2c2c;
+
+  /* helpers */
+  --header-text: #e8e8e8;
+  --header-logo: #ffffff;
+  --header-rule: #2c2c2c;
+  --accent-text: #e8e8e8;
+  --accent-soft: rgba(232, 232, 232, 0.12);
+  --button-bg: #e8e8e8;
+  --button-text: #111111;
+  --focus: #ffffff;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Noir · light ---------- */
+[data-room="noir"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #eeeeec;
+  --surface: #f2f2f0;
+  --header: #dcdcda;
+  --text: #111111;
+  --muted: #5f5f5f;
+  --logo: #111111;
+  --accent: #111111;
+  --stripe: #111111;
+  --stripe-text: #f2f2f0;
+  --sticker: #111111;
+  --sticker-text: #f2f2f0;
+  --border: #cfcfcd;
+
+  /* helpers */
+  --header-text: #111111;
+  --header-logo: #111111;
+  --header-rule: #a8a8a6;
+  --accent-text: #111111;
+  --accent-soft: rgba(17, 17, 17, 0.09);
+  --button-bg: #111111;
+  --button-text: #f2f2f0;
+  --focus: #111111;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- Retro · Platformer · dark ---------- */
+[data-room="retro-platformer"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #12131f;
+  --surface: #1a1c2c;
+  --header: #1a1c2c;
+  --text: #f4f4f4;
+  --muted: #94b0c2;
+  --logo: #ffcd75;
+  --accent: #41a6f6;
+  --stripe: #d62f3a;
+  --stripe-text: #ffffff;
+  --sticker: #ffcd75;
+  --sticker-text: #1a1c2c;
+  --border: #41a6f6;
+
+  /* helpers */
+  --header-text: #f4f4f4;
+  --header-logo: #ffcd75;
+  --header-rule: #41a6f6;
+  --accent-text: #73bef7;
+  --accent-soft: rgba(65, 166, 246, 0.16);
+  --button-bg: #41a6f6;
+  --button-text: #12131f;
+  --focus: #ffcd75;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 8px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Retro · Platformer · light ---------- */
+[data-room="retro-platformer"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #eaf4ff;
+  --surface: #eef6ff;
+  --header: #c7e3ff;
+  --text: #1a1c2c;
+  --muted: #4e6580;
+  --logo: #b13e53;
+  --accent: #1f6fb5;
+  --stripe: #d62f3a;
+  --stripe-text: #ffffff;
+  --sticker: #ffcd75;
+  --sticker-text: #1a1c2c;
+  --border: #41a6f6;
+
+  /* helpers */
+  --header-text: #1a1c2c;
+  --header-logo: #b13e53;
+  --header-rule: #41a6f6;
+  --accent-text: #1a65a8;
+  --accent-soft: rgba(31, 111, 181, 0.12);
+  --button-bg: #1a65a8;
+  --button-text: #fff;
+  --focus: #1a65a8;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 6px 0 rgba(26, 28, 44, 0.18);
+}
+
+/* ---------- Retro · Maze · dark ---------- */
+[data-room="retro-maze"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #050510;
+  --header: #000000;
+  --text: #f4f4f4;
+  --muted: #9a9ad8;
+  --logo: #ffe600;
+  --accent: #2121de;
+  --stripe: #ffb8ff;
+  --stripe-text: #000000;
+  --sticker: #ffb8ff;
+  --sticker-text: #000000;
+  --border: #2121de;
+
+  /* helpers */
+  --header-text: #f4f4f4;
+  --header-logo: #ffe600;
+  --header-rule: #2121de;
+  --accent-text: #9a9aff;
+  --accent-soft: rgba(33, 33, 222, 0.28);
+  --button-bg: #ffe600;
+  --button-text: #000000;
+  --focus: #ffe600;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 0 0 1px #2121de, 0 8px 18px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- Retro · Maze · light ---------- */
+[data-room="retro-maze"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #fffbe6;
+  --surface: #fffdf0;
+  --header: #fff3b0;
+  --text: #111111;
+  --muted: #4a4a90;
+  --logo: #2121de;
+  --accent: #2121de;
+  --stripe: #ffb8ff;
+  --stripe-text: #111111;
+  --sticker: #ff6fd8;
+  --sticker-text: #111111;
+  --border: #2121de;
+
+  /* helpers */
+  --header-text: #111111;
+  --header-logo: #2121de;
+  --header-rule: #2121de;
+  --accent-text: #2121de;
+  --accent-soft: rgba(33, 33, 222, 0.1);
+  --button-bg: #2121de;
+  --button-text: #ffffff;
+  --focus: #2121de;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 6px 14px rgba(33, 33, 222, 0.2);
+}
+
+/* ---------- Haunted · dark ---------- */
+[data-room="haunted"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #141018;
+  --surface: #1c1622;
+  --header: #1a1320;
+  --text: #ede3f2;
+  --muted: #9c8aa8;
+  --logo: #ff8a2a;
+  --accent: #ff8a2a;
+  --stripe: #5a3390; /* AA: #6b3fa0 gives 4.2:1 with the orange text */
+  --stripe-text: #ffb36b;
+  --sticker: #ff8a2a;
+  --sticker-text: #1c1622;
+  --border: #3a2e44;
+
+  /* helpers */
+  --header-text: #ede3f2;
+  --header-logo: #ff8a2a;
+  --header-rule: #3a2e44;
+  --accent-text: #ff8a2a;
+  --accent-soft: rgba(255, 138, 42, 0.14);
+  --button-bg: #ff8a2a;
+  --button-text: #1c1622;
+  --focus: #ff8a2a;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Haunted · light ---------- */
+[data-room="haunted"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #ece5ef;
+  --surface: #f1ebf3;
+  --header: #e2d7e7;
+  --text: #2a1f33;
+  --muted: #6f5f7c;
+  --logo: #b8520f;
+  --accent: #6b3fa0;
+  --stripe: #5a3390; /* AA: #6b3fa0 gives 4.2:1 with the orange text */
+  --stripe-text: #ffb36b;
+  --sticker: #b8520f;
+  --sticker-text: #ffffff;
+  --border: #d6cadd;
+
+  /* helpers */
+  --header-text: #2a1f33;
+  --header-logo: #b8520f;
+  --header-rule: #d6cadd;
+  --accent-text: #6b3fa0;
+  --accent-soft: rgba(107, 63, 160, 0.12);
+  --button-bg: #6b3fa0;
+  --button-text: #fff;
+  --focus: #6b3fa0;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(60, 30, 90, 0.16);
+}
+
+/* ---------- Punk · dark ---------- */
+[data-room="punk"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0d0d0d;
+  --surface: #1c1c1c;
+  --header: #2b2e32;
+  --text: #eeeeee;
+  --muted: #8e9399;
+  --logo: #e3242b;
+  --accent: #e3242b;
+  --stripe: #e3242b;
+  --stripe-text: #ffffff;
+  --sticker: #e3242b;
+  --sticker-text: #ffffff;
+  --border: #6c7279;
+
+  /* helpers */
+  --header-text: #eeeeee;
+  --header-logo: #f03a40;
+  --header-rule: #6c7279;
+  --accent-text: #ff5a5f;
+  --accent-soft: rgba(227, 36, 43, 0.18);
+  --button-bg: #e3242b;
+  --button-text: #fff;
+  --focus: #ff5a5f;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Punk · light ---------- */
+[data-room="punk"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #e7e7e4;
+  --surface: #f6f6f4;
+  --header: #c3c7cc;
+  --text: #111111;
+  --muted: #5a5f66;
+  --logo: #c4161c;
+  --accent: #c4161c;
+  --stripe: #c4161c;
+  --stripe-text: #ffffff;
+  --sticker: #c4161c;
+  --sticker-text: #ffffff;
+  --border: #8a9097;
+
+  /* helpers */
+  --header-text: #111111;
+  --header-logo: #c4161c;
+  --header-rule: #8a9097;
+  --accent-text: #c4161c;
+  --accent-soft: rgba(196, 22, 28, 0.1);
+  --button-bg: #c4161c;
+  --button-text: #fff;
+  --focus: #c4161c;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* ---------- Cottage · dark ---------- */
+[data-room="cottage"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #141b13;
+  --surface: #1e271c;
+  --header: #243021;
+  --text: #eaf0dc;
+  --muted: #98a58a;
+  --logo: #d9b46a;
+  --accent: #d9b46a;
+  --stripe: #c0392b;
+  --stripe-text: #ffffff;
+  --sticker: #c0392b;
+  --sticker-text: #ffffff;
+  --border: #6b4a2c;
+
+  /* helpers */
+  --header-text: #eaf0dc;
+  --header-logo: #d9b46a;
+  --header-rule: #6b4a2c;
+  --accent-text: #d9b46a;
+  --accent-soft: rgba(217, 180, 106, 0.14);
+  --button-bg: #d9b46a;
+  --button-text: #141b13;
+  --focus: #d9b46a;
+  --danger-text: #ff8a7a;
+  --ok-text: #9cc58a;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Cottage · light ---------- */
+[data-room="cottage"][data-mode="light"] {
+  color-scheme: light;
+  --bg: #eef0e2;
+  --surface: #f8f9f0;
+  --header: #dde3cc;
+  --text: #263021;
+  --muted: #646e58;
+  --logo: #7a4a2a;
+  --accent: #7a4a2a;
+  --stripe: #c0392b;
+  --stripe-text: #ffffff;
+  --sticker: #c0392b;
+  --sticker-text: #ffffff;
+  --border: #b7865a;
+
+  /* helpers */
+  --header-text: #263021;
+  --header-logo: #7a4a2a;
+  --header-rule: #b7865a;
+  --accent-text: #7a4a2a;
+  --accent-soft: rgba(122, 74, 42, 0.12);
+  --button-bg: #7a4a2a;
+  --button-text: #fff;
+  --focus: #7a4a2a;
+  --danger-text: #a32a22;
+  --ok-text: #3f6b2a;
+  --shadow: 0 8px 20px rgba(60, 40, 20, 0.15);
 }

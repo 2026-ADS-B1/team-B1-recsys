@@ -15,8 +15,9 @@
  *
  * The card sets data-room / data-mode on itself, so its colours come from the
  * room tokens even when the page shows another room (the counter fans cards of
- * every room). Class card--<room> (the member's room) is the hook for the room
- * decorations of PR12.
+ * every room). Class card--<room> (the member's room) is a hook for the room
+ * decorations; they are in styles/rooms/<id>.css (js/theme.js ensureRoomCss loads
+ * that file for the card).
  *
  * Browser only: window.DiscoCard (needs js/rooms.js and js/member.js).
  */
@@ -54,6 +55,8 @@
     const size = SIZES.includes(opts.size) ? opts.size : "normal";
     const chosen = Member.cleanRoom(opts.room || data.card_style);
     const shown = Rooms.resolveRoom(chosen);
+    // The card's decorations are in the room's CSS, which the page may not have loaded.
+    if (root.DiscoTheme && root.DiscoTheme.ensureRoomCss) root.DiscoTheme.ensureRoomCss(shown, "card");
     const name = Member.displayNameOf(data) || "Member";
     const base = opts.assetBase || "";
 

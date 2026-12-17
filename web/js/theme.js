@@ -19,6 +19,11 @@
  * the member's card_style from Dídac's session "recsys.session"). This file
  * then keeps them up to date.
  *
+ * Themed rooms: the decorations and fonts of a themed room are in
+ * styles/rooms/<id>.css. This file adds that <link> when the room is shown and
+ * removes it when the page changes room, so a room's fonts only load when needed.
+ * DiscoTheme.ensureRoomCss(id) adds it for a member card of another room (js/card.js).
+ *
  * Browser: window.DiscoTheme (needs js/rooms.js first). Fires a "disco:theme"
  * event on document with { room, mode } after every change.
  * Node: require() gives the pure helpers, for the tests.
@@ -136,6 +141,49 @@
     return null;
   }
 
+  // The room CSS is next to the other styles; it takes the ?v= of this script.
+  const ownScript = document.currentScript && document.currentScript.src;
+
+  function roomCssUrl(room) {
+    const path = Rooms.cssPath(room);
+    if (!path || !ownScript) return null;
+    const url = new URL(`../${path}`, ownScript);
+    url.search = new URL(ownScript).search;
+    return url.href;
+  }
+
+  function findRoomLink(room) {
+    return Array.from(document.querySelectorAll("link[data-room-css]")).find(
+      (link) => link.getAttribute("data-room-css") === room
+    );
+  }
+
+  /** Adds the CSS of a themed room (once). Used for member cards of rooms other than the page's. */
+  function ensureRoomCss(room, owner) {
+    const href = roomCssUrl(room);
+    if (!href) return;
+    let link = findRoomLink(room);
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.setAttribute("data-room-css", room);
+      document.head.appendChild(link);
+    }
+    if (owner === "page") link.setAttribute("data-room-page", "");
+    else link.setAttribute("data-room-card", "");
+  }
+
+  // The page's room CSS stays only while the page is in that room (or a card needs it).
+  function syncRoomCss(room) {
+    document.querySelectorAll("link[data-room-page]").forEach((link) => {
+      if (link.getAttribute("data-room-css") === room) return;
+      link.removeAttribute("data-room-page");
+      if (!link.hasAttribute("data-room-card")) link.remove();
+    });
+    ensureRoomCss(room, "page");
+  }
+
   let current = { room: Rooms.DEFAULT_ROOM, mode: DEFAULT_MODE };
   let member = null; // the signed-in member (setMember), null for a guest
 
@@ -147,6 +195,7 @@
     const html = document.documentElement;
     html.setAttribute("data-room", room);
     html.setAttribute("data-mode", mode);
+    syncRoomCss(room);
     document.dispatchEvent(new CustomEvent("disco:theme", { detail: { ...current } }));
     return { ...current };
   }
@@ -190,7 +239,7 @@
     if (query && query.addEventListener) query.addEventListener("change", onSystemChange);
   });
 
-  root.DiscoTheme = { ...helpers, apply, toggleMode, getMode, getRoom, setMember };
+  root.DiscoTheme = { ...helpers, apply, toggleMode, getMode, getRoom, setMember, ensureRoomCss };
 
   apply(fromSettings());
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4317,3 +4317,339 @@ html.dvd-open {
     transition: none !important;
   }
 }
+
+/* ---------- entry: the 3D street (js/street3d.js, 01_DESIGN.md §7) ---------- */
+/* The scene is a full-window canvas. The header, the footer, the buttons and the
+   counter are normal HTML over it. Colours come from the tokens of the page. */
+
+.street3d {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: #0b0e14;
+}
+
+.street3d__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.street3d__vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 85% 80% at 50% 48%, transparent 52%, rgba(6, 8, 12, 0.5) 100%);
+}
+
+.street3d__loading {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  color: #e8dcc4;
+  font-family: var(--font-tech);
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+}
+
+.street3d__loading[hidden] {
+  display: none;
+}
+
+.street3d__fade {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.street3d__fade.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.street3d__hud {
+  position: fixed;
+  right: 18px;
+  bottom: 74px;
+  z-index: 8;
+  display: flex;
+  gap: 10px;
+}
+
+.street3d__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  min-height: 36px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  text-decoration: none;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.street3d__pill:hover {
+  border-color: var(--accent);
+}
+
+.street3d__pill:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.street3d__pill[hidden] {
+  display: none;
+}
+
+/* top left, in the free space beside the sheet of the counter */
+.street3d__back {
+  position: fixed;
+  top: 76px;
+  left: 18px;
+}
+
+/* While the 3D street is on, the page is the scene. */
+.entry--3d-loading,
+.entry--3d {
+  overflow: hidden;
+}
+
+.entry--3d-loading .entry-sign,
+.entry--3d-loading .site-footer {
+  display: none;
+}
+
+/* The entry buttons over the scene: the 2D sign without its board. */
+.entry--3d .entry {
+  position: fixed;
+  inset: 0;
+  padding: 0 var(--page-gutter) 92px;
+  z-index: 5;
+  align-items: end;
+  pointer-events: none;
+}
+
+.entry--3d .entry-sign {
+  pointer-events: auto;
+  gap: 10px;
+  padding: 18px 28px 16px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.4s ease, transform 0.5s ease;
+}
+
+/* The name is on the sign of the shop; the heading stays for screen readers. */
+.entry--3d .entry-sign__board {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+  box-shadow: none;
+}
+
+.entry--3d .entry-sign__tagline {
+  font-size: 1.1rem;
+}
+
+.entry--3d .entry-sign__actions {
+  margin-top: 0;
+}
+
+.entry--3d-busy .entry-sign,
+.entry--3d-counter .entry-sign {
+  opacity: 0;
+  transform: translateY(18px);
+  pointer-events: none;
+}
+
+.entry--3d .site-header {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 12;
+  background: color-mix(in srgb, var(--header) 84%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.entry--3d .site-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 7;
+  padding: 6px 0 8px;
+  border-top: 0;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  font-size: 0.74rem;
+  pointer-events: none;
+}
+
+.entry--3d .site-footer a {
+  pointer-events: auto;
+}
+
+.entry--3d-counter .site-footer {
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+}
+
+.entry--3d .site-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+}
+
+.entry--3d .site-footer p {
+  margin: 0;
+}
+
+/* The counter: the markup of members.html, lying on the desk. The 3D desk (wood, edges,
+   bell, lamp) stays visible around it. The cards are small and fanned on the left; Sign in
+   and the paper application form are on the right. When the window is not tall enough
+   the sheet scrolls inside itself; it never covers the whole view. */
+.street-counter {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 96px 190px 64px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+}
+
+.street-counter.is-on {
+  opacity: 1;
+}
+
+.street-counter .counter-page {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 980px;
+  max-height: 100%;
+  margin: 0;
+  padding: 6px 10px 18px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 18px 28px;
+  align-items: start;
+  background: transparent;
+  scrollbar-width: thin;
+}
+
+/* a title card, like a name plate on the desk */
+.street-counter .counter-page__title {
+  display: inline-block;
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.street-counter .counter-page__intro,
+.street-counter .counter-signed-in,
+.street-counter .counter-fan__caption {
+  display: block;
+  margin: 8px 0 0;
+  padding: 3px 10px;
+  width: fit-content;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.street-counter .counter-fan__caption:empty {
+  display: none;
+}
+
+.street-counter .counter-fan__caption {
+  min-height: 0;
+}
+
+/* the six cards, smaller and closer together */
+.street-counter .counter-fan {
+  height: 215px;
+  margin: 6px 0 0 24px;
+}
+
+.street-counter .counter-fan__item {
+  top: 20px;
+  width: 196px;
+  transform: translateX(calc(-50% + var(--x, 0%) * 0.55)) translateY(var(--y, 0px)) rotate(var(--r, 0deg));
+}
+
+.street-counter .counter-fan__item:hover,
+.street-counter .counter-fan__item:focus-within {
+  transform: translateX(calc(-50% + var(--x, 0%) * 0.55)) translateY(calc(var(--y, 0px) - 18px)) rotate(var(--r, 0deg));
+}
+
+/* Sign in and the application form: papers on the desk, one under the other */
+.street-counter .counter-desk {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 0;
+}
+
+.street-counter .counter-signin {
+  box-shadow: var(--shadow);
+}
+
+.street-counter .counter-join {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.street-counter .counter-join__desk {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.street-counter .counter-join__preview {
+  position: static;
+}
+
+@media (max-width: 1180px) {
+  .street-counter {
+    padding-left: 90px;
+    padding-right: 90px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-counter,
+  .entry--3d .entry-sign {
+    transition-duration: 0.01s !important;
+  }
+}

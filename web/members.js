@@ -17,6 +17,16 @@
  *
  * The pure helpers (form rules, fan layout, texts) are in js/counter.js; the
  * room and avatar choices are drawn by js/avatar-picker.js.
+ *
+ * The counter can also be shown inside another page: window.DiscoCounterPage.mount(root, hooks)
+ * wires the same markup (the 3D street shows the markup of members.html over the
+ * desk, js/street3d.js). On members.html it mounts itself. The hooks are optional:
+ *   navigate(page)             instead of going to the page (default: window.location.assign)
+ *   onSignedIn(member, {isNew}) after a sign in (false) or once the printed card is shown (true);
+ *                              without it the page goes to the shelf / "Start your card" link
+ *   onStartCard(member)        "Start your card" was pressed (default: follow the link)
+ *   focus                      id of the field to focus at the start (default: from the address #hash)
+ * mount() returns { destroy() }.
  */
 (function () {
   "use strict";
@@ -33,22 +43,28 @@
   const pages = config.pages || {};
   const search = window.location.search;
 
+  // (the body of mount() is not indented again, to keep the diff of this file small)
+  function mount(root, options) {
+  const hooks = options || {};
+  const byId = (id) => root.querySelector(`#${id}`);
+
   const els = {
-    fan: document.getElementById("counter-fan"),
-    caption: document.getElementById("fan-caption"),
-    fanState: document.getElementById("fan-state"),
-    signedIn: document.getElementById("counter-signed-in"),
-    signinForm: document.getElementById("signin-form"),
-    joinForm: document.getElementById("join-form"),
-    joinDesk: document.getElementById("join-desk"),
-    demoNote: document.getElementById("demo-mode-note"),
-    rooms: document.getElementById("room-options"),
-    avatars: document.getElementById("avatar-options"),
-    preview: document.getElementById("card-preview"),
-    printStage: document.getElementById("print-stage"),
-    printStatus: document.getElementById("print-status"),
-    printCard: document.getElementById("print-card"),
-    startCard: document.getElementById("start-card"),
+    page: root.querySelector(".counter-page") || root,
+    fan: byId("counter-fan"),
+    caption: byId("fan-caption"),
+    fanState: byId("fan-state"),
+    signedIn: byId("counter-signed-in"),
+    signinForm: byId("signin-form"),
+    joinForm: byId("join-form"),
+    joinDesk: byId("join-desk"),
+    demoNote: byId("demo-mode-note"),
+    rooms: byId("room-options"),
+    avatars: byId("avatar-options"),
+    preview: byId("card-preview"),
+    printStage: byId("print-stage"),
+    printStatus: byId("print-status"),
+    printCard: byId("print-card"),
+    startCard: byId("start-card"),
   };
 
   let busy = false;
@@ -63,7 +79,7 @@
   }
 
   const hrefTo = (page) => Counter.carryParams(page, search);
-  const go = (page) => window.location.assign(hrefTo(page));
+  const go = (page) => (hooks.navigate ? hooks.navigate(hrefTo(page)) : window.location.assign(hrefTo(page)));
 
   function pageMode() {
     return document.documentElement.getAttribute("data-mode") === "light" ? "light" : "dark";
@@ -72,12 +88,10 @@
   /** While a request runs, every button that signs somebody in waits. */
   function setBusy(on) {
     busy = on;
-    document
-      .querySelectorAll(".counter-fan__pick, #signin-submit, #join-submit")
-      .forEach((button) => {
-        button.disabled = on;
-      });
-    document.querySelector(".counter-page").setAttribute("aria-busy", on ? "true" : "false");
+    root.querySelectorAll(".counter-fan__pick, #signin-submit, #join-submit").forEach((button) => {
+      button.disabled = on;
+    });
+    els.page.setAttribute("aria-busy", on ? "true" : "false");
   }
 
   /** Before signing in as somebody else, the current member signs out (the API resets a demo session). */
@@ -91,6 +105,10 @@
   }
 
   function welcomeAndGo(member) {
+    if (hooks.onSignedIn) {
+      hooks.onSignedIn(member, { isNew: false });
+      return;
+    }
     Shell.flash(Counter.welcomeText(member));
     go("shelf.html");
   }
@@ -302,6 +320,16 @@
     els.startCard.href = hrefTo(pages.onboarding ? "onboarding.html" : "shelf.html");
     els.startCard.hidden = false;
     els.startCard.focus();
+    if (hooks.onStartCard) {
+      els.startCard.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          hooks.onStartCard(member);
+        },
+        { once: true }
+      );
+    }
   }
 
   async function onJoin(event) {
@@ -336,7 +364,7 @@
 
   els.demoNote.hidden = Store.mode !== "mock";
   renderSignedIn(Store.current());
-  Store.onChange(renderSignedIn);
+  const stopListening = Store.onChange(renderSignedIn);
 
   els.fan.addEventListener("mouseleave", () => {
     if (!busy) setCaption(null);
@@ -353,21 +381,44 @@
   els.signinForm.addEventListener("submit", onSignIn);
 
   // The room swatches follow dark / light.
-  document.addEventListener("disco:theme", (event) => {
+  function onTheme(event) {
     const mode = event.detail && event.detail.mode;
     if (mode !== "dark" && mode !== "light") return;
     els.rooms.querySelectorAll(".room-option__swatch").forEach((s) => s.setAttribute("data-mode", mode));
-  });
+  }
+  document.addEventListener("disco:theme", onTheme);
 
   // members.html#sign-in and #join (header, entry): start typing there
   // (also when the header link is pressed on this page).
-  function focusFromHash() {
-    const id = { "#sign-in": "signin-username", "#join": "join-name" }[window.location.hash];
-    const field = id && document.getElementById(id);
+  function focusField(id) {
+    const field = id && byId(id);
     if (field && !field.closest("[hidden]")) field.focus();
   }
-  focusFromHash();
-  window.addEventListener("hashchange", focusFromHash);
+  function focusFromHash() {
+    focusField({ "#sign-in": "signin-username", "#join": "join-name" }[window.location.hash]);
+  }
+  const ownsPage = root === document;
+  if (ownsPage) {
+    focusFromHash();
+    window.addEventListener("hashchange", focusFromHash);
+  } else if (hooks.focus) {
+    focusField(hooks.focus);
+  }
 
   loadTeam();
+
+  return {
+    focus: focusField,
+    destroy() {
+      document.removeEventListener("disco:theme", onTheme);
+      window.removeEventListener("hashchange", focusFromHash);
+      if (typeof stopListening === "function") stopListening();
+    },
+  };
+  }
+
+  window.DiscoCounterPage = { mount };
+
+  // On members.html the counter is wired by itself.
+  if (document.getElementById("counter-fan")) mount(document);
 })();

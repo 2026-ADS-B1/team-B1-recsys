@@ -39,8 +39,11 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
-| `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
-| `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
+| `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=`, and the switch to the 3D street when `canUse3D` says yes (falls back to the 2D sign on any error) |
+| `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js`. `DiscoCounterPage.mount(root, hooks)` wires the same markup inside another page (the 3D street); on `members.html` it mounts itself |
+| `js/street-logic.js` | `DiscoStreetLogic`: pure helpers of the 3D street (`canUse3D`, `entryPlan`, `afterCounter`, `twoDHref`, `neonLevel`, `rainSettings`, `windowPosterSlots`, `pixelRatioFor`), tested with Node |
+| `js/street3d.js` | The 3D street (ES module, Three.js from `vendor/`): facade, doors, shop window, hall and desk, day/night, rain, camera walks. Loaded with `import()` only when 3D is allowed |
+| `vendor/` | Libraries served from our own origin (Three.js r152, MIT licence), see `vendor/README.md` |
 | `catalogue.js` | Catalogue behaviour: `GET /movies`, filters (bottom sheet on a phone), "Seen" stickers through the store, the DVD case, Surprise me |
 | `onboarding.js` | Onboarding behaviour: genres step, poster grid (hover stars / tap sheet), stamp card, all through `js/store.js` |
 | `films.js` | Your films behaviour, all member data through `js/store.js` |
@@ -104,9 +107,52 @@ The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this fold
 **Entry (`index.html`)** is the 2D shop sign: the logo, `Your neighbourhood video store`,
 **Come in** (→ the counter) and **Just browsing** (→ the shelf as a guest; it never signs
 anybody out), and the small links `Sign in · Continue as guest`. A member with a session
-sees `Welcome back, <name>` and **Go to your shelf**. No header; the usual footer. The
-empty `<div id="street3d" hidden>` and the flag `DiscoConfig.street3d` (off) wait for the
-3D street (PR13); this page stays its fallback.
+sees `Welcome back, <name>` and **Go to your shelf**. No header; the usual footer. This
+page is also the fallback of the 3D street (next section).
+
+### The 3D street (PR13, US6.10 #253)
+
+On desktop the entry can be a 3D street (`js/street3d.js`, Three.js r152 from `vendor/`, no
+CDN). The 2D sign above stays underneath as the fallback.
+
+**When it runs.** `DiscoStreetLogic.canUse3D({ width, reducedMotion, webgl, flag })`: the flag
+`street3d` is on, the window is at least 900 px wide and WebGL works. Otherwise (flag off,
+narrow window, no WebGL) the page is exactly the 2D sign. If anything throws while it starts,
+or the WebGL context is lost later, `entry.js` logs to the console and shows the 2D sign.
+Nothing from another domain is loaded.
+
+**Turning it on and off.** The flag is `street3d` in `js/config.js` (**off by default for now**).
+For a test, add `?street3d=on` (or `?street3d=off`) to the address of `index.html`. The
+**2D view** button over the scene goes to `index.html?street3d=off` (to `members.html` when you
+are at the counter).
+
+**What you can do (Phase 1).**
+- **Come in** (and **Sign in**): the doors swing open and the camera walks in to the desk and
+  ends looking down at it. The counter of `members.html` (team cards, Sign in, Become a member)
+  is shown over the desk. It is the same markup and the same code (`members.js`,
+  `DiscoCounterPage.mount`), so signing in works exactly as in 2D. **← Back to the street**
+  walks back out.
+- **Just browsing**: walk along the pavement to the shop window, then fade to `shelf.html` as
+  a guest. The window shows the posters of the popular films (from `DiscoStore.recommend`);
+  plain covers stand there until they arrive and stay if they fail.
+- A member with a session sees **Go to your shelf**: a short version (about 1.5 s) to `shelf.html`.
+- **Click anywhere or press any key** while the camera moves: it jumps to the end.
+- **Day / night is the theme**: the sun/moon button of the header changes it live (`data-mode`).
+- The header (logo, member chip and menu, sun/moon) stays over the scene; the footer shows
+  `3D street made with Three.js`.
+
+**Reduced motion** keeps the 3D street (rain, lamps and neon stay) but nothing flies: the screen
+fades, the camera is put at the end, the rain is sparser and slower and the neon only glows.
+The neon never flashes more than 3 times a second (a test checks it).
+
+**Performance choices.** Pixel ratio capped at 1.5, no shadow maps, static geometry merged into one
+mesh per material, 7 point lights, small canvas textures, no image files for the building, the loop
+stops while the tab is hidden and after the fade, and the renderer is disposed when you leave.
+
+**Hooks.** `window.DiscoStreet.onAmbience(trackId, { mode })` is called with `"street"` outside and
+`"shop"` inside (PR15 sets it for the street sound; there is no audio here).
+`window.DiscoStreet.applyRoomAccent(roomId)` does nothing yet; later it colours the neon, the sign
+and the interior with the member's room.
 
 **Counter (`members.html`)**:
 
@@ -635,7 +681,8 @@ them with a version, e.g. `shelf.js?v=6.10.8`: **change the `?v=` in every page 
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
-default; `?store=mock` in the address switches to the mock (plan B).
+default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` switches
+the 3D street.
 
 ## Tests
 

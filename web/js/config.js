@@ -8,7 +8,9 @@
  *                Node tests: accounts in this browser). ?store=mock or ?store=api in
  *                the page address switches it.
  *   street3d     3D street on the entry page (PR13; index.html has the empty
- *                <div id="street3d" hidden> for it).
+ *                <div id="street3d" hidden> for it). Off by default until it is
+ *                good enough; ?street3d=on or ?street3d=off in the address switches
+ *                it for a test (the "2D view" button uses ?street3d=off).
  *   music        lo-fi music and the header speaker.
  *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
  *   themedRooms  themed rooms (Coquette, Noir, Retro…), PR12. Each one is also behind its own
@@ -40,16 +42,26 @@
     return STORES.includes(store) ? store : null;
   }
 
+  /** true / false when the address says ?street3d=on|off (also 1|0, true|false), else null. */
+  function street3dFromSearch(search) {
+    const value = (new URLSearchParams(search || "").get("street3d") || "").trim().toLowerCase();
+    if (["on", "1", "true"].includes(value)) return true;
+    if (["off", "0", "false"].includes(value)) return false;
+    return null;
+  }
+
   /** The flags for a page address query string (e.g. "?store=api"). */
   function build(search) {
+    const street3d = street3dFromSearch(search);
     return {
       ...DEFAULTS,
       pages: { ...DEFAULTS.pages },
       store: storeFromSearch(search) || DEFAULTS.store,
+      street3d: street3d === null ? DEFAULTS.street3d : street3d,
     };
   }
 
-  const helpers = { STORES, DEFAULTS, storeFromSearch, build };
+  const helpers = { STORES, DEFAULTS, storeFromSearch, street3dFromSearch, build };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;

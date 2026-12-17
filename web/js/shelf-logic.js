@@ -24,7 +24,11 @@
     picks: "Staff picks for you",
     more: "Also worth a look",
     popular: "Popular tonight",
+    // Below the card target (or with nothing liked yet) the films are the popular ones.
+    popularMember: "Popular tonight — your picks will appear as you rate",
   };
+
+  const BANNER_LINK = "finish your card";
 
   const GUEST_SIGN = "Popular tonight. Become a member to get your own staff picks.";
 
@@ -103,13 +107,30 @@
   function shelvesFor(data, member) {
     const recs = data && Array.isArray(data.recommendations) ? data.recommendations : [];
     const movies = recs.slice(0, SHELF_SIZE).map(toShelfMovie);
-    const shelves = member
+    const likedCount = recs.filter((rec) => rec && rec.source === "personal").length;
+    const titles = shelfTitles({ member, likedCount });
+    const shelves = member && titles.personal
       ? [
           { id: "picks", title: TITLES.picks, movies: movies.slice(0, PICKS) },
           { id: "more", title: TITLES.more, movies: movies.slice(PICKS) },
         ]
-      : [{ id: "popular", title: TITLES.popular, movies }];
+      : [{ id: "popular", title: titles.picks, movies }];
     return shelves.filter((shelf) => shelf.movies.length > 0);
+  }
+
+  /**
+   * The titles of the shelf. Only a member with a full card and at least one liked
+   * film gets "Staff picks for you"; below the card target (#193) or with 0 liked
+   * films the films are the popular ones and the title says so.
+   * likedCount: films of the answer of /recommend that are personal (source "personal").
+   * Returns {personal, subtitle, picks, more}.
+   */
+  function shelfTitles({ member = null, likedCount = 0 } = {}) {
+    if (!member) return { personal: false, subtitle: TITLES.popular, picks: TITLES.popular, more: "" };
+    if (stampsToGo(member) > 0 || !(likedCount > 0)) {
+      return { personal: false, subtitle: TITLES.popular, picks: TITLES.popularMember, more: "" };
+    }
+    return { personal: true, subtitle: subtitleFor(member), picks: TITLES.picks, more: TITLES.more };
   }
 
   /** The line under the header: "Curated for Carla" (member) or "Popular tonight" (guest). */
@@ -133,7 +154,14 @@
     return `${toGo} ${toGo === 1 ? "stamp" : "stamps"} to go`;
   }
 
+  /** The text of the banner: "7 stamps to go — finish your card" ("" when the card is full). */
+  function bannerText(toGo) {
+    const text = stampsText(toGo);
+    return text ? `${text} — ${BANNER_LINK}` : "";
+  }
+
   const api = {
+    BANNER_LINK,
     SHELF_SIZE,
     PICKS,
     MOODS,
@@ -148,6 +176,8 @@
     subtitleFor,
     stampsToGo,
     stampsText,
+    bannerText,
+    shelfTitles,
   };
 
   if (typeof module !== "undefined" && module.exports) {

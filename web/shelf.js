@@ -26,6 +26,7 @@
   const States = window.DiscoStates;
   const Store = window.DiscoStore;
   const Shell = window.DiscoShell;
+  const Counter = window.DiscoCounter;
   const config = window.DiscoConfig || {};
   const pages = config.pages || {};
 
@@ -90,7 +91,7 @@
   }
 
   function renderWho() {
-    els.subtitle.textContent = Shelf.subtitleFor(state.member);
+    els.subtitle.textContent = Shelf.shelfTitles({ member: state.member }).subtitle;
 
     // Guest sign (post-it); "Become a member" is a link once the counter exists (PR06).
     els.sign.textContent = "";
@@ -103,15 +104,48 @@
       }
     }
 
-    // Stamps banner for members with fewer than 10 ratings (onboarding comes in PR11).
+    renderBanner();
+  }
+
+  // Stamps banner (#193): below the card target, with a link back to onboarding, one to
+  // the catalogue, and a button to hide it until the next session (sessionStorage).
+  const DISMISS_KEY = "disco.stampsBannerDismissed";
+
+  function bannerDismissed() {
+    try {
+      return window.sessionStorage.getItem(DISMISS_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function renderBanner() {
     const toGo = state.counted ? Shelf.stampsToGo(state.member) : 0;
     els.stamps.textContent = "";
-    els.stamps.hidden = toGo === 0;
-    if (toGo > 0) {
-      els.stamps.append(`${Shelf.stampsText(toGo)} — `);
-      if (pages.onboarding) els.stamps.appendChild(link("onboarding.html", "finish your card"));
-      else els.stamps.append("finish your card");
-    }
+    els.stamps.hidden = toGo === 0 || bannerDismissed();
+    if (els.stamps.hidden) return;
+
+    const full = Shelf.bannerText(toGo);
+    const lead = full.slice(0, full.length - Shelf.BANNER_LINK.length);
+    const text = el("span", "stamps-banner__text");
+    text.append(lead);
+    if (pages.onboarding) text.appendChild(link(Counter.carryParams("onboarding.html", window.location.search), Shelf.BANNER_LINK));
+    else text.append(Shelf.BANNER_LINK);
+    text.append(" or ", link(Counter.carryParams("catalogue.html", window.location.search), "browse the catalogue"));
+
+    const close = el("button", "stamps-banner__close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Hide this reminder for now");
+    close.addEventListener("click", () => {
+      try {
+        window.sessionStorage.setItem(DISMISS_KEY, "1");
+      } catch (e) {
+        /* no storage: it is hidden until the page reloads */
+      }
+      els.stamps.hidden = true;
+      els.filtersButton.focus();
+    });
+    els.stamps.append(text, close);
   }
 
   // ---------- filters ----------
@@ -218,6 +252,8 @@
       if (id !== state.request) return;
       Shell.setModel(data);
       const shelves = Shelf.shelvesFor(data, state.member);
+      const likedCount = (data.recommendations || []).filter((r) => r && r.source === "personal").length;
+      els.subtitle.textContent = Shelf.shelfTitles({ member: state.member, likedCount }).subtitle;
       if (!shelves.length) {
         renderShelves([]);
         States.empty(els.state);
@@ -249,7 +285,12 @@
       canRate: Boolean(state.member),
       boxFor: (i) => (films === state.movies ? boxAt(i) : null),
       onClose: ({ ratedSomething }) => {
-        if (ratedSomething) refreshShelf({ toast: true });
+        if (!ratedSomething) return;
+        // The count of stamps changed: read the member again, then restock.
+        loadMember().then(() => {
+          renderBanner();
+          refreshShelf({ toast: true });
+        });
       },
     });
   }

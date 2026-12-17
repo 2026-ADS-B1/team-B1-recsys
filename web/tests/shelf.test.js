@@ -170,6 +170,53 @@ test("a full card and a guest have no stamps to go", () => {
   assert.equal(Shelf.stampsText(0), "");
 });
 
+test("the banner counts the stamps to go and says 1 stamp in the singular", () => {
+  assert.equal(Shelf.bannerText(7), "7 stamps to go — finish your card");
+  assert.equal(Shelf.bannerText(1), "1 stamp to go — finish your card");
+  assert.equal(Shelf.bannerText(0), "");
+});
+
+test("the number of stamps to go follows onboarding_target, not a fixed 10", () => {
+  assert.equal(Shelf.stampsToGo({ n_ratings: 3, onboarding_target: 5 }), 2);
+  assert.equal(Shelf.stampsToGo({ n_ratings: 5, onboarding_target: 5 }), 0);
+});
+
+test("a member with a full card and liked films gets Staff picks for you", () => {
+  const titles = Shelf.shelfTitles({ member: CARLA, likedCount: 8 });
+  assert.deepEqual(titles, { personal: true, subtitle: "Curated for Carla", picks: "Staff picks for you", more: "Also worth a look" });
+});
+
+test("a member with no liked films gets the popular films and a title that says so", () => {
+  const titles = Shelf.shelfTitles({ member: CARLA, likedCount: 0 });
+  assert.equal(titles.personal, false);
+  assert.equal(titles.picks, "Popular tonight — your picks will appear as you rate");
+  assert.equal(titles.subtitle, "Popular tonight");
+});
+
+test("below the card target nothing is presented as your picks, even with liked films", () => {
+  const titles = Shelf.shelfTitles({ member: { ...CARLA, n_ratings: 3 }, likedCount: 5 });
+  assert.equal(titles.personal, false);
+  assert.equal(titles.picks, "Popular tonight — your picks will appear as you rate");
+});
+
+test("a guest gets Popular tonight", () => {
+  assert.equal(Shelf.shelfTitles({ member: null, likedCount: 0 }).picks, "Popular tonight");
+});
+
+test("below the card target the shelf is one popular shelf with all 20 films", () => {
+  const shelves = Shelf.shelvesFor(answer(20), { ...CARLA, n_ratings: 3 });
+  assert.deepEqual(shelves.map((s) => [s.id, s.title, s.movies.length]), [
+    ["popular", "Popular tonight — your picks will appear as you rate", 20],
+  ]);
+});
+
+test("a full card with only popular films in the answer shows the popular shelf", () => {
+  const data = answer(20);
+  data.recommendations.forEach((rec) => (rec.source = "popular"));
+  const shelves = Shelf.shelvesFor(data, CARLA);
+  assert.deepEqual(shelves.map((s) => s.id), ["popular"]);
+});
+
 // ---------- Surprise me ----------
 
 test("Surprise me picks a box between the first and the last", () => {

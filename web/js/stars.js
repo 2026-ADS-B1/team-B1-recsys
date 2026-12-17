@@ -9,6 +9,8 @@
  *              markRated() called after a rating is saved or removed (the shelf
  *                          restocks when the overlay closes)
  *              onChange(value)  the new rating (or null) after it is saved
+ *              compact      smaller stars and no "Your rating" line (the onboarding posters)
+ *              quiet        no toast after saving (the page says it its own way)
  *              seenButton   true adds "I've seen it" (members only). It saves nothing:
  *                           it focuses the stars and asks for a rating
  *
@@ -52,7 +54,7 @@
     let pending = current;
     let busy = false;
 
-    const box = el("div", "stars");
+    const box = el("div", options.compact ? "stars stars--compact" : "stars");
     const label = el("p", "stars__label", "Your rating");
     label.id = `stars-label-${movie.movie_id}`;
     const row = el("div", "stars__row");
@@ -117,7 +119,7 @@
         note.textContent = "";
         if (typeof options.markRated === "function") options.markRated();
         if (typeof options.onChange === "function") options.onChange(next);
-        toast(next === null ? "Rating removed" : C.ratedToast(next));
+        if (!options.quiet) toast(next === null ? "Rating removed" : C.ratedToast(next));
       } catch (e) {
         pending = current;
         note.textContent = "Your rating could not be saved. Try again.";

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Videoclub Disco Loco · Your card</title>
+    <script>
+      /* Room and mode before the CSS paints, so there is no colour flash.
+         Same rules as js/theme.js; the room list = ready rooms of js/rooms.js (a test checks it). */
+      (function () {
+        var rooms = ["walnut", "ebony", "cherry", "linen", "lavender"];
+        var room = null, mode = null;
+        try {
+          room = new URLSearchParams(location.search).get("room");
+          if (!room) {
+            /* a signed-in member: the room of their card (Dídac's session) */
+            var session = JSON.parse(localStorage.getItem("recsys.session") || "null");
+            room = (session && session.user && session.user.card_style) || localStorage.getItem("disco.room");
+          }
+          mode = localStorage.getItem("disco.mode");
+        } catch (e) {}
+        room = String(room || "").trim().toLowerCase();
+        if (rooms.indexOf(room) < 0) room = "walnut";
+        if (mode !== "dark" && mode !== "light") {
+          mode = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-room", room);
+        document.documentElement.setAttribute("data-mode", mode);
+      })();
+    </script>
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.19" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.19" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.19" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.19" />
+  </head>
+  <body>
+    <header id="site-header" class="site-header"></header>
+
+    <main class="container page onboarding-page">
+      <h1 class="onboarding__title">Get your card stamped</h1>
+      <p id="ob-step-label" class="onboarding__step"></p>
+      <div id="ob-state" role="status"></div>
+
+      <!-- Step 1 · Pick your aisles -->
+      <section id="ob-step1" class="onboarding__step1" aria-labelledby="ob-step1-title" hidden>
+        <h2 id="ob-step1-title">Pick your aisles</h2>
+        <p class="hint">Choose 1 to 5 genres you like. We start your shelf there.</p>
+        <div id="ob-genres"></div>
+        <p id="ob-genres-error" class="field__error" role="alert" hidden></p>
+        <p class="onboarding__actions">
+          <button id="ob-next" class="button button--primary" type="button" disabled>Next</button>
+        </p>
+      </section>
+
+      <!-- Step 2 · Rate what you've seen -->
+      <div id="ob-step2" class="ob-layout" hidden>
+        <section class="ob-films" aria-labelledby="ob-step2-title">
+          <h2 id="ob-step2-title">Rate what you've seen</h2>
+          <p id="ob-hint" class="hint"></p>
+
+          <div id="ob-films-body">
+            <div class="ob-search" role="search">
+              <label for="ob-search" class="visually-hidden">Search a film you've seen</label>
+              <div class="ob-search__field">
+                <input id="ob-search" class="ob-search__input" type="search" placeholder="Search a film you've seen…" autocomplete="off" autocapitalize="none" spellcheck="false" />
+                <button id="ob-search-clear" class="ob-search__clear" type="button" aria-label="Clear the search" hidden>×</button>
+              </div>
+              <button id="ob-search-back" class="button button--secondary button--sm" type="button" hidden>Back to suggestions</button>
+            </div>
+
+            <ul id="ob-grid" class="ob-grid" aria-label="Films to rate"></ul>
+            <div id="ob-grid-state" role="status"></div>
+            <ul id="ob-results" class="ob-grid ob-results" aria-label="Search results" hidden></ul>
+            <div id="ob-results-state" role="status" hidden></div>
+            <p class="onboarding__actions">
+              <button id="ob-more" class="button button--secondary" type="button">Load more films</button>
+            </p>
+          </div>
+
+          <div id="ob-done" class="ob-done" hidden>
+            <p class="ob-done__title" role="status">Card complete!</p>
+            <p class="ob-done__text">Your shelf is ready, picked for you.</p>
+            <button id="ob-go" class="button button--primary" type="button">Go to your shelf</button>
+          </div>
+        </section>
+
+        <!-- The stamp card is the progress bar up to 10 (#192). -->
+        <aside id="ob-card" class="ob-card" aria-label="Your member card">
+          <p class="ob-card__title">Your stamp card</p>
+          <div id="ob-boxes" class="ob-boxes" role="progressbar" aria-label="Stamps on your card" aria-valuemin="0"></div>
+          <p id="ob-count" class="ob-card__count"></p>
+        </aside>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script src="js/config.js?v=6.10.19"></script>
+    <script src="js/rooms.js?v=6.10.19"></script>
+    <script src="js/theme.js?v=6.10.19"></script>
+    <script src="js/sheet.js?v=6.10.19"></script>
+    <script src="js/session.js?v=6.10.19"></script>
+    <script src="js/member.js?v=6.10.19"></script>
+    <script src="js/store.js?v=6.10.19"></script>
+    <script src="js/shell.js?v=6.10.19"></script>
+    <script src="js/states.js?v=6.10.19"></script>
+    <script src="js/logic.js?v=6.10.19"></script>
+    <script src="js/poster.js?v=6.10.19"></script>
+    <script src="js/box.js?v=6.10.19"></script>
+    <script src="js/counter.js?v=6.10.19"></script>
+    <script src="js/case-logic.js?v=6.10.19"></script>
+    <script src="js/stars.js?v=6.10.19"></script>
+    <script src="js/genres-picker.js?v=6.10.19"></script>
+    <script src="js/onboarding-logic.js?v=6.10.19"></script>
+    <script src="onboarding.js?v=6.10.19"></script>
+  </body>
+</html>

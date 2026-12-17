@@ -13,7 +13,7 @@
  *   catalogueShelfView  the Shelf view of the catalogue (PR14); Grid until then.
  *   themedRooms  themed rooms (Coquette, Noir, Haunted…), PR12.
  *   pages.*      pages that exist yet: shelf (PR05, on), members (PR06, on),
- *                films (PR09, on), onboarding (PR11).
+ *                films (PR09, on), onboarding (US6.12, on).
  *
  * Works in the browser as window.DiscoConfig (the flags plus the helpers below)
  * and in Node with require() for the tests.
@@ -29,7 +29,7 @@
     music: false,
     themedRooms: false,
     catalogueShelfView: false,
-    pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: false }),
+    pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: true }),
   });
 
   /** The store asked for in the address (?store=api), or null if none or not valid. */

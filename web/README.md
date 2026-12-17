@@ -35,12 +35,14 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | The catalogue as aisles: filter bar, aisle sign, a grid of DVD boxes, `Shelf N of M` pages, Surprise me |
+| `onboarding.html` | Onboarding: pick your aisles, rate 12 posters at a time, fill the 10-stamp card (`Card complete!` → the shelf) |
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=` |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js` |
 | `catalogue.js` | Catalogue behaviour: `GET /movies`, filters (bottom sheet on a phone), "Seen" stickers through the store, the DVD case, Surprise me |
+| `onboarding.js` | Onboarding behaviour: genres step, poster grid (hover stars / tap sheet), stamp card, all through `js/store.js` |
 | `films.js` | Your films behaviour, all member data through `js/store.js` |
 | `profile.js` | Page script of the old My profile page; no page loads it any more |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
@@ -48,7 +50,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `catalogueShelfView`, `pages.*`: `shelf`, `members` and `films` are on, `onboarding` off), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `catalogueShelfView`, `pages.*`: `shelf`, `members`, `films` and `onboarding` are all on), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
 | `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
@@ -59,12 +61,13 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`; catalogue: `aisleTitle`, `genreButtonText`, `shelfText`, `ratingsById`, `seenSticker`), tested with Node |
-| `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
+| `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go, banner text, shelf titles), tested with Node |
 | `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `ratingSticker` is the member's mustard sticker; `frontParts` is the front shared with the case in the hand |
 | `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
 | `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
 | `js/case-logic.js` | `DiscoCaseLogic`: the case size (always 135 : 190), the disc label (poster or printed), rating stats and histogram, the "your rating" helpers; tested with Node |
 | `js/stars.js` | `DiscoStars`: the single place that draws rating stars (half-star slider for members, `Members only` for guests, the optional `I've seen it` button) |
+| `js/onboarding-logic.js` | `DiscoOnboarding`: stamps, next poster (no repeats), stamp turn, first step; tested with Node |
 | `js/genres-picker.js` | `DiscoGenresPicker`: favourite-genre cards with line icons, 1 to 5 (`render`, `toggleGenre`), tested with Node |
 | `js/surprise.js` | `DiscoSurprise`: Surprise me roulette; `pickSurprise` and `rouletteSteps` tested with Node |
 | `js/poster.js` | Poster of a movie, or a generated cover when there is none |
@@ -121,7 +124,7 @@ empty `<div id="street3d" hidden>` and the flag `DiscoConfig.street3d` (off) wai
   page checks first (`DiscoCounter.validateApplication`, the same rules as the store) and
   then shows the store's `{status, detail, field}` (`That username is taken.` for a 409).
   After sign-up the card prints (`DiscoCard.print`) and **Start your card** goes to
-  onboarding (the shelf until onboarding exists, PR11).
+  onboarding (`onboarding.html`).
 - Signing in as somebody else signs out the current member first, so a demo session is
   reset by the API.
 - Only in mock mode (`?store=mock`): `Demo mode: new accounts are saved in this browser only.`
@@ -250,8 +253,16 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
   (`onClose({ratedSomething})`) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
-- **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
-  ("finish your card" links to `onboarding.html` when `pages.onboarding` is on, PR11).
+- **Stamps banner (#193):** members below `onboarding_target` ratings (10) see
+  `N stamps to go — finish your card or browse the catalogue` (`1 stamp to go` in the
+  singular) above the shelf. "finish your card" links to `onboarding.html`, which resumes
+  where they left (step 2 and the stamps already filled). The **×** button hides it for
+  this session only (`sessionStorage`, key `disco.stampsBannerDismissed`).
+- **Below the target nothing is "your pick":** the films are the popular ones, in one shelf
+  titled `Popular tonight — your picks will appear as you rate`, and the line under the
+  header says `Popular tonight`. The same happens with a full card but 0 liked films
+  (no `personal` film in `/recommend`). `Staff picks for you` and `Also worth a look`
+  only appear with a full card and personal films (`DiscoShelfLogic.shelfTitles`).
 - **Restock:** `DiscoShelfPage.refreshShelf({toast: true})` asks again and shows the toast
   `Your shelf has been restocked` (PR08 calls it after rating). The old shelf stays on
   screen until the new one arrives.
@@ -481,11 +492,48 @@ that opened it.
   knows a film was seen. For a rated film it reads `Seen ★4`.
 - When the case closes after any rating change, the shelf says `Your shelf has been restocked` once.
 - **Favourite genres** (`js/genres-picker.js`): 1 to 5 cards, used on Your films and
-  saved with `DiscoStore.setGenres` (`PUT /me/genres`). The onboarding will reuse it:
+  saved with `DiscoStore.setGenres` (`PUT /me/genres`). The onboarding (step 1) reuses it:
 
 ```js
 slot.appendChild(DiscoGenresPicker.render({ genres, selected, min: 1, max: 5, onChange }));
 ```
+
+## Onboarding (`onboarding.html`, US6.12 #192)
+
+**Finish later** (top right, always visible) goes to `shelf.html`; the shelf then shows
+the stamps banner. Coming back resumes: step 2 if the member has favourite genres (step 1
+otherwise), with the stamps from `n_ratings` already filled.
+
+A new member comes here from **Start your card** on the counter; the shelf banner
+(`N stamps to go — finish your card`) links here too. A guest is sent to `members.html`.
+
+1. **Pick your aisles**: the genres picker (1 to 5) and **Next** → `DiscoStore.setGenres`.
+   A member who already has genres starts at step 2 (`DiscoOnboarding.stepFor`).
+2. **Rate what you've seen**: 12 posters from `DiscoStore.onboardingMovies({n: 12, exclude})`.
+   - Desktop: hover or keyboard focus shows the stars (`DiscoStars`, `compact` and `quiet`
+     options: the stars are sliders) and **I haven't seen it**, which replaces that poster with
+     the next one (never a repeat: `DiscoOnboarding.nextPoster`).
+   - Touch or under 640 px: tap the poster → a bottom sheet with the stars and the same button.
+   - **Load more films** adds 12 more. A clicked poster does not open the DVD case.
+   - **Search to rate**: the box above the grid (`Search a film you've seen…`) starts at 2
+     characters, waits 300 ms and calls `GET /movies?search=` (up to 12). The results replace
+     the suggestions until you press **×**, **Back to suggestions** or Esc; the suggestions then
+     come back as they were. Films already rated show their sticker and can be re-rated
+     without a second stamp (`mergeRated`, `newStamps`). No "I haven't seen it" in results;
+     only the latest query draws.
+   - **The grid never moves under the pointer**: each tile has a fixed box (poster ratio, two
+     lines of title), the overlay is `position: absolute` inside it and appears with CSS only
+     (`:hover`, keyboard `:focus-visible`). A rating repaints its own tile and the stamp card,
+     never the grid. In the overlay Delete removes a rating (no Remove button).
+3. **Stamp card**: sticky on the right on desktop, fixed at the bottom on mobile. Each rating
+   stamps the next box (a slight turn from `stampRotation`, the same every time; no animation
+   with *Reduce motion*). Low ratings count. The card is the progress bar up to the target
+   (`onboarding_target` of `/me`, 10): `role="progressbar"` with `aria-valuenow` and
+   `aria-valuemax`, and the text `7 of 10`. Ratings the member already had start as stamps.
+4. At the target: **`Card complete!`** (Shrikhand) and **Go to your shelf** → `shelf.html` with
+   the toast `Your shelf has been restocked`.
+
+"Finish later" and resuming come with #193.
 
 ## Look: rooms, modes and fonts
 
@@ -563,7 +611,7 @@ Grace. Technical data (year, rank, score, pages): Special Elite. Body text: the 
 and `<footer id="site-footer">` placeholders and loads `js/shell.js` after them; the script
 builds both by itself, so they never depend on the page script. `data-active` (`shelf`,
 `catalogue`, `films`, or nothing) marks the link of the current page.
-Links to pages that do not exist yet (onboarding) stay hidden until their
+Links to pages that do not exist yet stay hidden until their
 flag in `js/config.js` (`pages.films`, `pages.onboarding`) is turned on. `pages.members`
 is on since PR06 (Sign in, Become a member, Switch member). `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the shelf, the model in use (`Model: <name> v<version>`).

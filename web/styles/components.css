@@ -1300,10 +1300,26 @@ html.sheet-open {
   background: var(--accent-soft);
   color: var(--text);
   font-family: var(--font-tech);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .stamps-banner a {
   color: var(--accent-text);
+}
+
+.stamps-banner__close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* Guest sign: a post-it on the shelf. */
@@ -3819,4 +3835,485 @@ html.dvd-open {
 
 .stars__seen {
   min-height: 44px;
+}
+
+/* ---------- onboarding: pick your aisles, rate films, stamp card (onboarding.js) ---------- */
+
+.onboarding__title {
+  margin: 0 0 4px;
+}
+
+.onboarding__step {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-family: var(--font-tech);
+}
+
+.onboarding__later {
+  margin-left: auto;
+}
+
+.onboarding__actions {
+  margin: 18px 0 0;
+}
+
+.ob-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 28px;
+  align-items: start;
+}
+
+.ob-layout[hidden] {
+  display: none;
+}
+
+/* Posters */
+.ob-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 20px 16px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-grid[hidden] {
+  display: none;
+}
+
+.ob-film {
+  min-width: 0;
+}
+
+/* The box of a tile never changes: the frame has the poster ratio, the title area has
+   two lines. Overlay, sticker and a poster that loads sit inside and cannot move the grid. */
+.ob-film__frame {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.ob-film__frame > .poster {
+  width: 100%;
+  height: 100%;
+}
+
+.ob-film__title {
+  height: 2.5em; /* two lines of 1.25 */
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ob-film--rated .ob-film__frame {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ob-film__sticker {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+/* Desktop: the stars and "I haven't seen it" fade in over the bottom of the poster
+   (position: absolute inside the tile, so showing them changes no layout). Only CSS
+   decides: hover on the tile, or keyboard focus inside it (not a mouse click).
+   The panel is always dark, so it sets its own colours (AA in every room and mode). */
+.ob-film__actions {
+  --text: #efe5d3;
+  --muted: #d3c2a6;
+  --accent: #d9a441;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 26px 32px; /* fixed rows: the stars never move */
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  background: rgba(20, 14, 10, 0.92);
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.ob-film:hover .ob-film__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ob-film:has(:focus-visible) .ob-film__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@supports not selector(:has(*)) {
+  .ob-film:focus-within .ob-film__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.ob-film__skip {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid rgba(239, 229, 211, 0.55);
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: #efe5d3;
+  font-family: var(--font-tech);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.ob-film__skip:hover {
+  border-color: #d9a441;
+}
+
+.ob-film__skip:focus-visible {
+  outline: 3px solid #d9a441;
+  outline-offset: 2px;
+}
+
+/* Rated: the button stays in its place (so the stars do not move) but is switched off. */
+.ob-film__skip--off {
+  visibility: hidden;
+}
+
+/* A swapped-in poster fades in inside the same box. */
+.ob-film--new .ob-film__frame {
+  animation: ob-fade-in 0.25s ease both;
+}
+
+@keyframes ob-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Compact stars (stars.js, option compact). */
+.stars--compact .stars__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.stars--compact .stars__row {
+  display: block;
+}
+
+.stars--compact .stars__control {
+  margin-left: 0;
+}
+
+.stars--compact .stars__star,
+.stars--compact .stars__star::before,
+.stars--compact .stars__glyph {
+  width: 26px;
+  height: 26px;
+}
+
+.stars--compact .stars__star::before,
+.stars--compact .stars__glyph {
+  font-size: 1.15rem;
+}
+
+/* The value, Remove and the note would change the size of the row: the poster already
+   shows the sticker, Delete removes a rating, and the note is only for screen readers. */
+.stars--compact .stars__value,
+.stars--compact .stars__remove {
+  display: none;
+}
+
+.stars--compact .stars__note {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Touch and small screens: a tap on the poster opens the sheet. */
+.ob-film__open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ob-film__open:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.ob-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+.ob-sheet__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+}
+
+.ob-sheet__skip {
+  min-height: 44px;
+}
+
+/* The stamp card */
+.ob-card {
+  position: sticky;
+  top: 88px;
+  padding: var(--space-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.ob-card__title {
+  margin: 0 0 10px;
+  font-family: var(--font-tech);
+  color: var(--muted);
+}
+
+.ob-boxes {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.ob-box {
+  position: relative;
+  aspect-ratio: 1;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+}
+
+.ob-stamp {
+  position: absolute;
+  inset: 3px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--accent-text);
+  border-radius: 50%;
+  color: var(--accent-text);
+  font-size: 1.1rem;
+  line-height: 1;
+  transform: rotate(var(--turn, 0deg));
+}
+
+.ob-stamp--new {
+  animation: ob-stamp 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes ob-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(var(--turn, 0deg)) scale(2.4);
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--turn, 0deg)) scale(1);
+  }
+}
+
+.ob-card__count {
+  margin: 10px 0 0;
+  font-family: var(--font-tech);
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+/* Card complete! */
+.ob-done {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 24px;
+  padding: var(--space-panel);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.ob-done[hidden] {
+  display: none;
+}
+
+.ob-done__title {
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-logo);
+  font-size: clamp(2rem, 6vw, 3rem);
+  line-height: 1.1;
+}
+
+.ob-done__text {
+  margin: 0;
+}
+
+@media (max-width: 639px) {
+  .ob-layout {
+    display: block;
+    padding-bottom: 130px; /* room for the card fixed at the bottom */
+  }
+
+  .ob-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+
+  .ob-card {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .ob-layout[hidden] .ob-card {
+    display: none;
+  }
+
+  .ob-card__title {
+    display: none;
+  }
+
+  .ob-boxes {
+    grid-template-columns: repeat(10, 1fr);
+    gap: 4px;
+  }
+
+  .ob-box {
+    border-width: 1px;
+  }
+
+  .ob-stamp {
+    inset: 1px;
+    border-width: 1px;
+    font-size: 0.7rem;
+  }
+
+  .ob-card__count {
+    margin-top: 6px;
+    font-size: 1rem;
+  }
+}
+
+/* Search to rate */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ob-search {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ob-search__field {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.ob-search__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 40px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ob-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ob-search__input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ob-search__clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.ob-search__clear:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.ob-search__clear[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-stamp--new,
+  .ob-film--new .ob-film__frame {
+    animation: none !important;
+  }
+
+  .ob-film__actions {
+    transition: none !important;
+  }
 }

@@ -17,7 +17,9 @@
  *
  * Everything about members and ratings goes through js/store.js. The rules (stamps,
  * next poster, stamp turn, step) are in js/onboarding-logic.js.
- * "Finish later" and the resume logic come in #193.
+ * "Finish later" (always visible) goes to the shelf, which shows how many stamps are
+ * left. Coming back resumes: step 2 when there are favourite genres, the stamps
+ * start from n_ratings (#193).
  */
 (function () {
   "use strict";
@@ -589,6 +591,9 @@
     if (!state.busy) addFilms(O.POSTERS_AT_ONCE);
   });
   els.go.addEventListener("click", goToShelf);
+  byId("ob-later").addEventListener("click", () => {
+    window.location.assign(Counter.carryParams("shelf.html", search));
+  });
   els.search.addEventListener("input", onSearchInput);
   els.search.addEventListener("keydown", (event) => {
     if (event.key === "Enter") event.preventDefault(); // not a form: nothing to submit

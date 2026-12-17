@@ -61,7 +61,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `js/states.js` | `DiscoStates`: loading (VHS rewinding), empty and "shop closed" states; the copy is tested with Node |
 | `js/sheet.js` | `DiscoSheet`: bottom sheet (mobile menu, the DVD overlay on mobile); focus order tested with Node |
 | `js/logic.js` | Page logic without HTML (payload, cards, messages, TOP sticker rule `hasTopSticker`, DVD overlay helpers `formatRuntime`, `trailerUrl`, `firstSentence`, `neighbourIndex`, `pickDetails`, `mergeDetails`, `factsOf`, `toBoxMovie`; catalogue: `aisleTitle`, `genreButtonText`, `shelfText`, `ratingsById`, `seenSticker`), tested with Node |
-| `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go), tested with Node |
+| `js/shelf-logic.js` | `DiscoShelfLogic`: Your shelf without HTML (request from the filters, 8 + 12 shelves, subtitle, stamps to go, banner text, shelf titles), tested with Node |
 | `js/box.js` | `DiscoBox`: the DVD box, a real 3D case (six faces, 135 : 190), title on hover / focus, TOP sticker; `ratingSticker` is the member's mustard sticker; `frontParts` is the front shared with the case in the hand |
 | `js/dvd.js` | `DiscoDVD`: the DVD case, the movie page: one 3D object that zooms out of its shelf slot, turns in place, opens on its hinge with the film printed inside, poster disc for the trailer; bottom sheet on mobile |
 | `js/physics.js` | `DiscoPhysics`: small pure physics for the case, rotations only (friction, `springAngle`, coast-then-spring, click or drag, tilt limit, disc angle, release speed), frame-rate independent, tested with Node |
@@ -253,8 +253,16 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
   (`onClose({ratedSomething})`) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
-- **Stamps banner:** members with fewer than 10 ratings see `N stamps to go — finish your card`
-  ("finish your card" links to `onboarding.html` when `pages.onboarding` is on, PR11).
+- **Stamps banner (#193):** members below `onboarding_target` ratings (10) see
+  `N stamps to go — finish your card or browse the catalogue` (`1 stamp to go` in the
+  singular) above the shelf. "finish your card" links to `onboarding.html`, which resumes
+  where they left (step 2 and the stamps already filled). The **×** button hides it for
+  this session only (`sessionStorage`, key `disco.stampsBannerDismissed`).
+- **Below the target nothing is "your pick":** the films are the popular ones, in one shelf
+  titled `Popular tonight — your picks will appear as you rate`, and the line under the
+  header says `Popular tonight`. The same happens with a full card but 0 liked films
+  (no `personal` film in `/recommend`). `Staff picks for you` and `Also worth a look`
+  only appear with a full card and personal films (`DiscoShelfLogic.shelfTitles`).
 - **Restock:** `DiscoShelfPage.refreshShelf({toast: true})` asks again and shows the toast
   `Your shelf has been restocked` (PR08 calls it after rating). The old shelf stays on
   screen until the new one arrives.
@@ -491,6 +499,10 @@ slot.appendChild(DiscoGenresPicker.render({ genres, selected, min: 1, max: 5, on
 ```
 
 ## Onboarding (`onboarding.html`, US6.12 #192)
+
+**Finish later** (top right, always visible) goes to `shelf.html`; the shelf then shows
+the stamps banner. Coming back resumes: step 2 if the member has favourite genres (step 1
+otherwise), with the stamps from `n_ratings` already filled.
 
 A new member comes here from **Start your card** on the counter; the shelf banner
 (`N stamps to go — finish your card`) links here too. A guest is sent to `members.html`.

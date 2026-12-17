@@ -1300,10 +1300,26 @@ html.sheet-open {
   background: var(--accent-soft);
   color: var(--text);
   font-family: var(--font-tech);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .stamps-banner a {
   color: var(--accent-text);
+}
+
+.stamps-banner__close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* Guest sign: a post-it on the shelf. */
@@ -3828,9 +3844,17 @@ html.dvd-open {
 }
 
 .onboarding__step {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   margin: 0 0 18px;
   color: var(--muted);
   font-family: var(--font-tech);
+}
+
+.onboarding__later {
+  margin-left: auto;
 }
 
 .onboarding__actions {

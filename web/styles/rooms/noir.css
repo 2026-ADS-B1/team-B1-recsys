@@ -1,0 +1,66 @@
+/*
+ * Room: Noir (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room is shown.
+ * Titles use Special Elite (already in fonts.css). Posters are black and white; colour
+ * comes back on hover and focus.
+ */
+
+[data-room="noir"] {
+  --font-title: "Special Elite", "Courier New", Courier, monospace;
+  --blind: rgba(0, 0, 0, 0.4);
+}
+
+[data-room="noir"][data-mode="light"] {
+  --blind: rgba(0, 0, 0, 0.12);
+}
+
+/* Posters, boxes, covers: black and white, colour on hover / focus (and in the open case). */
+[data-room="noir"] .poster {
+  filter: grayscale(1);
+  transition: filter 0.25s ease;
+}
+
+[data-room="noir"] .dvd:hover .poster,
+[data-room="noir"] .dvd:focus-visible .poster,
+[data-room="noir"] .dvd--lit .poster,
+[data-room="noir"] .card:hover .poster,
+[data-room="noir"] .card:focus-within .poster,
+[data-room="noir"] .film-row:hover .poster,
+[data-room="noir"] .film-row:focus-within .poster,
+[data-room="noir"] .catalogue-tile:hover .poster,
+[data-room="noir"] .catalogue-tile:focus-within .poster,
+[data-room="noir"] .dvd-obj .poster {
+  filter: none;
+}
+
+/* Header and card: shadows of venetian blinds. They are light on the left, where the logo is,
+   and stronger on the right, so the text stays easy to read. */
+[data-room="noir"] .site-header::before,
+.member-card[data-room="noir"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 5px, var(--blind) 5px 8px);
+  -webkit-mask-image: linear-gradient(100deg, transparent 25%, #000 90%);
+  mask-image: linear-gradient(100deg, transparent 25%, #000 90%);
+}
+
+[data-room="noir"] .site-header__inner {
+  position: relative;
+}
+
+/* Shelf: dark metal, with a thin bright top edge. */
+[data-room="noir"] .shelf__slot::after {
+  background: linear-gradient(
+    to bottom,
+    #8a8a8a 0 1px,
+    var(--shelf-top) 1px 5px,
+    var(--shelf-front) 5px 11px,
+    var(--shelf-edge) 11px
+  );
+}
+
+/* Member card: the avatar is black and white. */
+.member-card[data-room="noir"] .member-card__avatar {
+  filter: grayscale(1);
+}

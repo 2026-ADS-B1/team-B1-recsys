@@ -12,7 +12,9 @@
  *   logoFont    font family of the logo
  *   titleFont   font family of the titles and section headings
  *   ready       true when its tokens exist in tokens.css (and its decorations)
- *   themed      true for the themed rooms (PR12), offered only with DiscoConfig.themedRooms
+ *   themed      true for the themed rooms (PR12), offered only with DiscoConfig.themedRooms.
+ *               A themed room has its decorations and fonts in styles/rooms/<id>.css,
+ *               which js/theme.js loads only while the room is shown (cssPath).
  *
  * To add a room: write its two blocks (dark, light) in tokens.css, add its id
  * to the inline <script> in the <head> of every page, then set ready: true here.
@@ -34,20 +36,20 @@
       { id: "cherry", name: "Cherry", logoFont: LOGO, titleFont: TITLE, ready: true, themed: false },
       { id: "linen", name: "Linen", logoFont: LOGO, titleFont: TITLE, ready: true, themed: false },
       { id: "lavender", name: "Lavender", logoFont: LOGO, titleFont: TITLE, ready: true, themed: false },
-      { id: "coquette", name: "Coquette", logoFont: LOGO, titleFont: "Playfair Display", ready: false, themed: true },
-      { id: "noir", name: "Noir", logoFont: LOGO, titleFont: "Special Elite", ready: false, themed: true },
-      { id: "haunted", name: "Haunted", logoFont: LOGO, titleFont: "Creepster", ready: false, themed: true },
-      { id: "punk", name: "Punk", logoFont: "Metal Mania", titleFont: "Metal Mania", ready: false, themed: true },
-      { id: "cottage", name: "Cottage", logoFont: LOGO, titleFont: "Cormorant Garamond", ready: false, themed: true },
+      { id: "coquette", name: "Coquette", logoFont: LOGO, titleFont: "Playfair Display", ready: true, themed: true },
+      { id: "noir", name: "Noir", logoFont: LOGO, titleFont: "Special Elite", ready: true, themed: true },
+      { id: "haunted", name: "Haunted", logoFont: LOGO, titleFont: "Creepster", ready: true, themed: true },
+      { id: "punk", name: "Punk", logoFont: "Metal Mania", titleFont: "Metal Mania", ready: true, themed: true },
+      { id: "cottage", name: "Cottage", logoFont: LOGO, titleFont: "Cormorant Garamond", ready: true, themed: true },
       {
         id: "retro-platformer",
         name: "Retro · Platformer",
         logoFont: "Press Start 2P",
         titleFont: "Press Start 2P",
-        ready: false,
+        ready: true,
         themed: true,
       },
-      { id: "retro-maze", name: "Retro · Maze", logoFont: "Silkscreen", titleFont: "Silkscreen", ready: false, themed: true },
+      { id: "retro-maze", name: "Retro · Maze", logoFont: "Silkscreen", titleFont: "Silkscreen", ready: true, themed: true },
     ].map((room) => Object.freeze(room))
   );
 
@@ -90,12 +92,18 @@
     return (find(id) || find(DEFAULT_ROOM)).name;
   }
 
+  /** Path (from web/) of the CSS file of a themed room that is ready, or null for the others. */
+  function cssPath(id) {
+    const room = find(id);
+    return room && room.ready && room.themed ? `styles/rooms/${room.id}.css` : null;
+  }
+
   /** Ids of the ready rooms (the list the inline script in each page also has). */
   function readyIds() {
     return ROOMS.filter((room) => room.ready).map((room) => room.id);
   }
 
-  const api = { DEFAULT_ROOM, ROOMS, list, resolveRoom, displayName, readyIds };
+  const api = { DEFAULT_ROOM, ROOMS, list, resolveRoom, displayName, readyIds, cssPath };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

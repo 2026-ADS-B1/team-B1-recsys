@@ -107,3 +107,23 @@ test("the inline script of every page knows the same ready rooms as rooms.js", (
     assert.deepEqual(inlineRooms(html), R.readyIds(), name);
   });
 });
+
+test("the inline script of every page loads the CSS of the finished themed rooms, and only those", () => {
+  const themedReady = R.ROOMS.filter((room) => room.ready && room.themed).map((room) => room.id);
+  pages.forEach((name) => {
+    const html = fs.readFileSync(path.join(WEB, name), "utf8");
+    const match = html.match(/var themed = \[([^\]]*)\]/);
+    assert.ok(match, `${name} has no themed room list`);
+    const ids = Array.from(match[1].matchAll(/"([^"]+)"/g)).map((m) => m[1]);
+    assert.deepEqual(ids, themedReady, name);
+    assert.ok(html.includes("styles/rooms/"), name);
+  });
+});
+
+test("every page loads js/rooms-deco.js (the cobweb of the Haunted room) after js/theme.js", () => {
+  pages.forEach((name) => {
+    const html = fs.readFileSync(path.join(WEB, name), "utf8");
+    assert.ok(html.includes("js/rooms-deco.js"), name);
+    assert.ok(html.indexOf("js/theme.js") < html.indexOf("js/rooms-deco.js"), name);
+  });
+});

@@ -9,17 +9,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Videoclub Disco Loco · Room preview (dev)</title>
-    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/base.css?v=6.10.20" />
-    <link rel="stylesheet" href="../styles/components.css?v=6.10.20" />
-    <link rel="stylesheet" href="rooms.css?v=6.10.20" />
+    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/base.css?v=6.10.24" />
+    <link rel="stylesheet" href="../styles/components.css?v=6.10.24" />
+    <!-- dev only: every room at once, so all the room files are linked here -->
+    <link rel="stylesheet" data-room-css="coquette" data-room-card href="../styles/rooms/coquette.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="noir" data-room-card href="../styles/rooms/noir.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="retro-platformer" data-room-card href="../styles/rooms/retro-platformer.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="retro-maze" data-room-card href="../styles/rooms/retro-maze.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="haunted" data-room-card href="../styles/rooms/haunted.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="punk" data-room-card href="../styles/rooms/punk.css?v=6.10.24" />
+    <link rel="stylesheet" data-room-css="cottage" data-room-card href="../styles/rooms/cottage.css?v=6.10.24" />
+    <link rel="stylesheet" href="rooms.css?v=6.10.24" />
   </head>
   <body>
     <main class="preview">
       <h1>Room preview</h1>
       <p class="hint">
-        Dev page: every ready room in dark and light. The table under each room gives the
+        Dev page: every ready room in dark and light, with its header, shelf boxes, TOP sticker,
+        banner and member card. The table under each room gives the
         contrast of <code>--text</code> and <code>--muted</code> on <code>--bg</code> and
         <code>--surface</code> (AA needs 4.5:1).
       </p>
@@ -55,7 +64,9 @@
             <p class="postit">Ask Carla about this one!</p>
             <span class="sticker">TOP</span>
           </div>
-          <div class="tile__shelf" aria-hidden="true"></div>
+          <ul class="shelf__row tile__boxes"></ul>
+          <p class="stamps-banner">3 stamps to go on your member card. <a href="#">Keep stamping</a></p>
+          <div class="tile__card"></div>
           <table class="tile__contrast">
             <thead>
               <tr><th></th><th>on --bg</th><th>on --surface</th></tr>
@@ -66,7 +77,15 @@
       </section>
     </template>
 
-    <script src="../js/rooms.js?v=6.10.20"></script>
-    <script src="rooms.js?v=6.10.20"></script>
+    <script src="../js/config.js?v=6.10.24"></script>
+    <script src="../js/rooms.js?v=6.10.24"></script>
+    <script src="../js/theme.js?v=6.10.24"></script>
+    <script src="../js/rooms-deco.js?v=6.10.24"></script>
+    <script src="../js/logic.js?v=6.10.24"></script>
+    <script src="../js/poster.js?v=6.10.24"></script>
+    <script src="../js/box.js?v=6.10.24"></script>
+    <script src="../js/member.js?v=6.10.24"></script>
+    <script src="../js/card.js?v=6.10.24"></script>
+    <script src="rooms.js?v=6.10.24"></script>
   </body>
 </html>

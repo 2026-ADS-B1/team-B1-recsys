@@ -29,19 +29,24 @@
         document.documentElement.setAttribute("data-mode", mode);
         /* a themed room's CSS is loaded here, before the first paint (js/theme.js removes it if the room changes) */
         if (themed.indexOf(room) >= 0) {
-          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.24" />');
+          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.29" />');
         }
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.24" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.24" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.24" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.24" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.29" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.29" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.29" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.29" />
   </head>
   <body class="entry-page">
+    <!-- Only shown by the 3D street (js/street3d.js); the 2D entry has no header. -->
+    <header id="site-header" class="site-header" hidden></header>
+
     <main class="entry">
-      <!-- The 3D street goes here in PR13 (DiscoConfig.street3d, desktop only). -->
-      <div id="street3d" hidden></div>
+      <!-- The 3D street (DiscoConfig.street3d, desktop, WebGL): entry.js shows it and js/street3d.js fills it. -->
+      <div id="street3d" class="street3d" hidden>
+        <p class="street3d__loading" role="status">Opening the store…</p>
+      </div>
 
       <section class="entry-sign" aria-labelledby="entry-title">
         <div class="entry-sign__board">
@@ -53,13 +58,13 @@
         <!-- Guest (also without JavaScript). -->
         <div id="entry-guest" class="entry-sign__actions">
           <div class="entry-sign__buttons">
-            <a class="button button--primary" href="members.html" data-carry>Come in</a>
-            <a class="button button--secondary" href="shelf.html" data-carry>Just browsing</a>
+            <a class="button button--primary" href="members.html" data-carry data-street="come-in">Come in</a>
+            <a class="button button--secondary" href="shelf.html" data-carry data-street="browse">Just browsing</a>
           </div>
           <p class="entry-sign__links">
-            <a href="members.html#sign-in" data-carry>Sign in</a>
+            <a href="members.html#sign-in" data-carry data-street="sign-in">Sign in</a>
             <span aria-hidden="true">·</span>
-            <a href="shelf.html" data-carry>Continue as guest</a>
+            <a href="shelf.html" data-carry data-street="guest">Continue as guest</a>
           </p>
         </div>
 
@@ -67,10 +72,10 @@
         <div id="entry-member" class="entry-sign__actions" hidden>
           <p id="entry-welcome" class="entry-sign__welcome"></p>
           <div class="entry-sign__buttons">
-            <a class="button button--primary" href="shelf.html" data-carry>Go to your shelf</a>
+            <a class="button button--primary" href="shelf.html" data-carry data-street="shelf">Go to your shelf</a>
           </div>
           <p class="entry-sign__links">
-            <a href="members.html" data-carry>Switch member</a>
+            <a href="members.html" data-carry data-street="switch">Switch member</a>
           </p>
         </div>
       </section>
@@ -78,15 +83,23 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.24"></script>
-    <script src="js/rooms.js?v=6.10.24"></script>
-    <script src="js/theme.js?v=6.10.24"></script>
-    <script src="js/rooms-deco.js?v=6.10.24"></script>
-    <script src="js/session.js?v=6.10.24"></script>
-    <script src="js/member.js?v=6.10.24"></script>
-    <script src="js/store.js?v=6.10.24"></script>
-    <script src="js/shell.js?v=6.10.24"></script>
-    <script src="js/counter.js?v=6.10.24"></script>
-    <script src="entry.js?v=6.10.24"></script>
+    <script src="js/config.js?v=6.10.29"></script>
+    <script src="js/rooms.js?v=6.10.29"></script>
+    <script src="js/theme.js?v=6.10.29"></script>
+    <script src="js/rooms-deco.js?v=6.10.29"></script>
+    <script src="js/sheet.js?v=6.10.29"></script>
+    <script src="js/session.js?v=6.10.29"></script>
+    <script src="js/member.js?v=6.10.29"></script>
+    <script src="js/store.js?v=6.10.29"></script>
+    <script src="js/shell.js?v=6.10.29"></script>
+    <!-- Used by the 3D street (the counter and the shop-window posters); harmless in the 2D entry. -->
+    <script src="js/states.js?v=6.10.29"></script>
+    <script src="js/card.js?v=6.10.29"></script>
+    <script src="js/counter.js?v=6.10.29"></script>
+    <script src="js/avatar-picker.js?v=6.10.29"></script>
+    <script src="js/logic.js?v=6.10.29"></script>
+    <script src="js/street-logic.js?v=6.10.29"></script>
+    <script src="members.js?v=6.10.29"></script>
+    <script src="entry.js?v=6.10.29"></script>
   </body>
 </html>

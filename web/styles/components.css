@@ -4329,6 +4329,10 @@ html.dvd-open {
   background: #0b0e14;
 }
 
+.entry--3d .street3d {
+  pointer-events: auto; /* .entry lets clicks through to the page; the scene itself takes them */
+}
+
 .street3d__canvas {
   position: absolute;
   inset: 0;
@@ -4378,7 +4382,7 @@ html.dvd-open {
 .street3d__hud {
   position: fixed;
   right: 18px;
-  bottom: 74px;
+  bottom: 48px;
   z-index: 8;
   display: flex;
   gap: 10px;
@@ -4414,12 +4418,7 @@ html.dvd-open {
   display: none;
 }
 
-/* top left, in the free space beside the sheet of the counter */
-.street3d__back {
-  position: fixed;
-  top: 76px;
-  left: 18px;
-}
+
 
 /* While the 3D street is on, the page is the scene. */
 .entry--3d-loading,
@@ -4436,7 +4435,7 @@ html.dvd-open {
 .entry--3d .entry {
   position: fixed;
   inset: 0;
-  padding: 0 var(--page-gutter) 92px;
+  padding: 0 var(--page-gutter) 50px;
   z-index: 5;
   align-items: end;
   pointer-events: none;
@@ -4444,8 +4443,8 @@ html.dvd-open {
 
 .entry--3d .entry-sign {
   pointer-events: auto;
-  gap: 10px;
-  padding: 18px 28px 16px;
+  gap: 4px;
+  padding: 9px 16px 7px;
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -4470,15 +4469,36 @@ html.dvd-open {
 }
 
 .entry--3d .entry-sign__tagline {
-  font-size: 1.1rem;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .entry--3d .entry-sign__actions {
   margin-top: 0;
+  gap: 4px;
+}
+
+.entry--3d .entry-sign__buttons .button {
+  min-width: 0;
+  padding: 7px 20px;
+  font-size: 0.95rem;
+}
+
+.entry--3d .entry-sign__links {
+  font-size: 0.85rem;
+}
+
+.entry--3d .entry-sign__welcome {
+  font-size: 1.05rem;
 }
 
 .entry--3d-busy .entry-sign,
-.entry--3d-counter .entry-sign {
+.entry--3d-counter .entry-sign,
+.entry--3d-shelf .entry-sign {
   opacity: 0;
   transform: translateY(18px);
   pointer-events: none;
@@ -4527,20 +4547,20 @@ html.dvd-open {
   margin: 0;
 }
 
-/* The counter: the markup of members.html, lying on the desk. The 3D desk (wood, edges,
-   bell, lamp) stays visible around it. The cards are small and fanned on the left; Sign in
-   and the paper application form are on the right. When the window is not tall enough
-   the sheet scrolls inside itself; it never covers the whole view. */
+/* The counter: the markup of members.html, lying on the desk seen from above. The layout is
+   drawn for 1280 x 800 (1080 x 640 here) and js/street3d.js scales the whole of it to the window
+   (--s, DiscoStreetLogic.deskScale), so nothing is ever cut or scrolled. The six cards lie on the
+   left at a size where all their text fits (the card font follows its width); the application
+   form (a sheet of paper) and the Sign in slip lie on the right, one on top of the other; the bell,
+   the lamp and the pen are props. */
 .street-counter {
   position: fixed;
   inset: 0;
   z-index: 6;
-  display: grid;
-  place-items: center;
-  padding: 96px 190px 64px;
-  pointer-events: none;
   opacity: 0;
   transition: opacity 0.7s ease;
+  pointer-events: none;
+  --s: 1;
 }
 
 .street-counter.is-on {
@@ -4548,103 +4568,477 @@ html.dvd-open {
 }
 
 .street-counter .counter-page {
-  pointer-events: auto;
-  width: 100%;
-  max-width: 980px;
-  max-height: 100%;
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 6px);
+  width: 1080px;
+  height: 660px;
+  max-width: none;
   margin: 0;
-  padding: 6px 10px 18px;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  gap: 18px 28px;
-  align-items: start;
-  background: transparent;
-  scrollbar-width: thin;
+  padding: 0;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transform-origin: center;
+  background: none;
+  pointer-events: none;
 }
 
-/* a title card, like a name plate on the desk */
+.street-counter .counter-page > *,
+.street-counter .counter-team > *,
+.street-counter .counter-desk > * {
+  pointer-events: auto;
+}
+
+/* --- the cards --- */
+.street-counter .counter-team {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 580px;
+  height: 100%;
+  pointer-events: none;
+}
+
 .street-counter .counter-page__title {
-  display: inline-block;
+  position: absolute;
+  left: 8px;
+  top: 0;
   margin: 0;
-  padding: 6px 16px;
-  font-size: 1.5rem;
+  padding: 5px 16px;
+  font-size: 1.4rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
 }
 
-.street-counter .counter-page__intro,
-.street-counter .counter-signed-in,
-.street-counter .counter-fan__caption {
-  display: block;
-  margin: 8px 0 0;
-  padding: 3px 10px;
-  width: fit-content;
-  max-width: 100%;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+.street-counter .counter-page__intro {
+  position: absolute;
+  left: 8px;
+  top: 40px;
+  margin: 0;
+  width: max-content;
+  padding: 2px 10px;
+  font-size: 0.82rem;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   border-radius: 6px;
-  font-size: 0.9rem;
+}
+
+.street-counter .counter-signed-in {
+  position: absolute;
+  left: 300px;
+  top: 6px;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 0.82rem;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: 6px;
+}
+
+.street-counter .counter-fan {
+  position: absolute;
+  left: 8px;
+  top: 84px;
+  width: 570px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 270px);
+  gap: 8px 22px;
+}
+
+/* a card dropped on the table: a slight turn, and it lifts a little when you point at it */
+.street-counter .counter-fan__item {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 270px;
+  z-index: 1;
+  transform: rotate(calc(var(--r, 0deg) * 0.4));
+  transform-origin: 50% 50%;
+  transition: transform 0.2s ease;
+  pointer-events: auto;
+}
+
+.street-counter .counter-fan__item:hover,
+.street-counter .counter-fan__item:focus-within {
+  z-index: 5;
+  transform: translateY(-8px) rotate(calc(var(--r, 0deg) * 0.4));
+}
+
+/* the same card as in 2D, only smaller: the text scales with the card, nothing is cut */
+.street-counter .counter-fan__item .member-card {
+  width: 270px;
+  font-size: calc(270px / 24);
+}
+
+.street-counter .counter-fan__caption {
+  position: absolute;
+  left: 300px;
+  top: 46px;
+  min-height: 0;
+  margin: 0;
+  text-align: left;
+  font-size: 0.85rem;
+  padding: 2px 10px;
+  width: fit-content;
+  max-width: 270px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-radius: 6px;
 }
 
 .street-counter .counter-fan__caption:empty {
   display: none;
 }
 
-.street-counter .counter-fan__caption {
-  min-height: 0;
+#fan-state:not(:empty) {
+  pointer-events: auto;
 }
 
-/* the six cards, smaller and closer together */
-.street-counter .counter-fan {
-  height: 215px;
-  margin: 6px 0 0 24px;
-}
-
-.street-counter .counter-fan__item {
-  top: 20px;
-  width: 196px;
-  transform: translateX(calc(-50% + var(--x, 0%) * 0.55)) translateY(var(--y, 0px)) rotate(var(--r, 0deg));
-}
-
-.street-counter .counter-fan__item:hover,
-.street-counter .counter-fan__item:focus-within {
-  transform: translateX(calc(-50% + var(--x, 0%) * 0.55)) translateY(calc(var(--y, 0px) - 18px)) rotate(var(--r, 0deg));
-}
-
-/* Sign in and the application form: papers on the desk, one under the other */
-.street-counter .counter-desk {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 0;
-}
-
-.street-counter .counter-signin {
-  box-shadow: var(--shadow);
-}
-
-.street-counter .counter-join {
-  padding: 14px 16px;
+.street-counter #fan-state {
+  position: absolute;
+  left: 8px;
+  top: 100px;
+  padding: 8px 14px;
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: var(--shadow);
+}
+
+/* the sign for guests, standing on the desk next to the bell */
+.desk-browse {
+  position: absolute;
+  left: 60px;
+  top: 616px;
+  display: grid;
+  gap: 1px;
+  padding: 6px 16px 7px;
+  text-align: left;
+  font-family: var(--font-tech);
+  color: #2b2a22;
+  background: linear-gradient(#f4ecd6, #e9dfc3);
+  border: 1px solid #b59b62;
+  border-bottom: 4px solid #b59b62;
+  border-radius: 4px 4px 2px 2px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  transform: rotate(-1.5deg);
+  cursor: pointer;
+}
+
+.desk-browse[hidden] {
+  display: none;
+}
+
+.desk-browse:hover {
+  transform: rotate(-1.5deg) translateY(-3px);
+}
+
+.desk-browse:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.desk-browse__kicker {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.desk-browse__text {
+  font-size: 0.8rem;
+}
+
+/* --- the papers --- */
+.street-counter .counter-desk {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 500px;
+  height: 100%;
+  display: block;
+  margin: 0;
+  pointer-events: none;
+}
+
+.paper-tabs {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+}
+
+.paper-tab {
+  padding: 5px 14px 6px;
+  font: inherit;
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+  color: #2b2a22;
+  background: #e6dcc0;
+  border: 1px solid #b59b62;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+
+.paper-tab[aria-pressed="true"] {
+  background: #f7f1e1;
+  font-weight: 700;
+}
+
+.paper-tab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.street-counter .counter-join,
+.street-counter .counter-signin {
+  position: absolute;
+  margin: 0;
+  transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Become a member: the application form, a sheet of paper */
+.street-counter .counter-join {
+  left: 0;
+  top: 30px;
+  width: 500px;
+  padding: 0;
+  gap: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  display: block;
+}
+
+.street-counter .counter-join > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.street-counter .counter-join__demo {
+  margin: 0;
+  padding: 2px 10px;
+  position: absolute;
+  top: 640px;
+  left: 0;
+  font-size: 0.75rem;
+  background: var(--surface);
+  border-radius: 4px;
 }
 
 .street-counter .counter-join__desk {
-  grid-template-columns: minmax(0, 1fr);
+  display: block;
 }
 
 .street-counter .counter-join__preview {
-  position: static;
+  display: none;
 }
 
-@media (max-width: 1180px) {
-  .street-counter {
-    padding-left: 90px;
-    padding-right: 90px;
-  }
+.street-counter .application {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  padding: 12px 20px 12px;
+  font-size: 0.84rem;
+  background-image: repeating-linear-gradient(transparent 0 27px, rgba(43, 42, 34, 0.08) 27px 28px),
+    radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.5), transparent 60%);
+  border-radius: 2px;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
+}
+
+.street-counter .application__head,
+.street-counter .application__row,
+.street-counter .application__choice,
+.street-counter .application__notice,
+.street-counter .application > .application__error,
+.street-counter .application__submit {
+  grid-column: 1 / -1;
+}
+
+.street-counter .application__head {
+  margin: 0;
+}
+
+.street-counter .application__shop {
+  font-size: 1.05rem;
+}
+
+.street-counter .application__field input {
+  padding: 3px 4px;
+  min-height: 0;
+}
+
+.street-counter .application__row {
+  gap: 12px;
+}
+
+.street-counter .application__choice {
+  padding: 3px 8px 6px;
+}
+
+.street-counter .room-options,
+.street-counter .avatar-options {
+  gap: 5px;
+}
+
+.street-counter .avatar-options {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.street-counter .avatar-option__img {
+  max-height: 38px;
+  width: auto;
+  margin: 0 auto;
+}
+
+.street-counter .room-option {
+  padding: 1px 8px 1px 4px;
+  font-size: 0.74rem;
+}
+
+.street-counter .room-option__swatch {
+  width: 15px;
+  height: 15px;
+}
+
+.street-counter .application__notice {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.street-counter .application__submit {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+/* Sign in: a small index card */
+.street-counter .counter-signin {
+  left: 250px;
+  top: 40px;
+  width: 310px;
+  gap: 8px;
+  padding: 14px 20px 18px;
+  color: #2b2a22;
+  font-family: var(--font-tech);
+  background-color: #f1ead6;
+  background-image: linear-gradient(transparent 38px, #c4574f 38px 40px, transparent 40px),
+    repeating-linear-gradient(transparent 0 25px, rgba(60, 90, 140, 0.18) 25px 26px);
+  border: 0;
+  border-radius: 2px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+.street-counter .counter-signin h2 {
+  font-family: var(--font-tech);
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.street-counter .counter-signin label {
+  color: #5c5646;
+  font-size: 0.8rem;
+}
+
+.street-counter .counter-signin .field {
+  gap: 2px;
+}
+
+.street-counter .counter-signin input {
+  padding: 2px 2px;
+  min-height: 0;
+  color: #2b2a22;
+  font-family: var(--font-tech);
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid rgba(43, 42, 34, 0.55);
+  border-radius: 0;
+}
+
+.street-counter .counter-signin .field__error {
+  color: #a3201b;
+  font-size: 0.8rem;
+}
+
+/* the Sign in button, a rubber stamp */
+.street-counter .counter-signin .button {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 5px 18px;
+  color: #b3261e;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  background: transparent;
+  border: 3px double #b3261e;
+  border-radius: 4px;
+  box-shadow: none;
+  transform: rotate(-4deg);
+}
+
+.street-counter .counter-signin .button:hover:not(:disabled) {
+  background: rgba(179, 38, 30, 0.1);
+}
+
+/* which paper is on top (js/street3d.js sets data-front) */
+.street-counter .counter-desk[data-front="join"] .counter-join {
+  z-index: 3;
+  transform: rotate(0.7deg);
+}
+
+.street-counter .counter-desk[data-front="join"] .counter-signin {
+  z-index: 2;
+  transform: translateX(8px) rotate(4deg);
+}
+
+.street-counter .counter-desk[data-front="signin"] .counter-signin {
+  z-index: 3;
+  left: 120px;
+  top: 90px;
+  transform: rotate(-2deg);
+}
+
+.street-counter .counter-desk[data-front="signin"] .counter-join {
+  z-index: 2;
+  transform: translate(-8px, 6px) rotate(1.6deg);
+}
+
+.desk-pen {
+  position: absolute;
+  left: 420px;
+  top: 520px;
+  z-index: 4;
+  transform: rotate(80deg) scale(0.8);
+  filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+
+/* --- at the shop window: Step inside / Back to the street --- */
+.window-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  z-index: 9;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.window-bar[hidden] {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4652,4 +5046,77 @@ html.dvd-open {
   .entry--3d .entry-sign {
     transition-duration: 0.01s !important;
   }
+}
+
+/* ---------- the 3D shelf wall: the bar over the scene ---------- */
+
+.shop-bar {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+  width: min(980px, calc(100% - 40px));
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  pointer-events: none;
+}
+
+.shop-bar[hidden] {
+  display: none;
+}
+
+.shop-bar > * {
+  pointer-events: auto;
+}
+
+.shop-bar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.shop-bar__title {
+  margin: 0 6px 0 0;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+
+.shop-bar__status {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.shop-bar .shelf-filters {
+  width: 100%;
+  max-width: 640px;
+}
+
+.shop-bar__stamps {
+  margin: 0;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border-radius: 8px;
+}
+
+/* where the DVD case flies out of: placed over the box of the 3D wall by js/street3d.js */
+.shop-anchor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
 }

@@ -42,6 +42,8 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=`, and the switch to the 3D street when `canUse3D` says yes (falls back to the 2D sign on any error) |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js`. `DiscoCounterPage.mount(root, hooks)` wires the same markup inside another page (the 3D street); on `members.html` it mounts itself |
 | `js/street-logic.js` | `DiscoStreetLogic`: pure helpers of the 3D street (`canUse3D`, `entryPlan`, `afterCounter`, `twoDHref`, `neonLevel`, `rainSettings`, `windowPosterSlots`, `pixelRatioFor`), tested with Node |
+| `js/street3d-shop.js` | The DVD boxes of the shelf wall (texture atlas, hover, picking, where the DVD case flies out of); loaded by `js/street3d.js` |
+| `js/shop-redirect.js` | `shelf.html` on desktop with the 3D street on: goes to `index.html?shop=shelf` (the 3D shelf) |
 | `js/street3d.js` | The 3D street (ES module, Three.js from `vendor/`): facade, doors, shop window, hall and desk, day/night, rain, camera walks. Loaded with `import()` only when 3D is allowed |
 | `vendor/` | Libraries served from our own origin (Three.js r152, MIT licence), see `vendor/README.md` |
 | `catalogue.js` | Catalogue behaviour: `GET /movies`, filters (bottom sheet on a phone), "Seen" stickers through the store, the DVD case, Surprise me |
@@ -126,33 +128,73 @@ For a test, add `?street3d=on` (or `?street3d=off`) to the address of `index.htm
 **2D view** button over the scene goes to `index.html?street3d=off` (to `members.html` when you
 are at the counter).
 
-**What you can do (Phase 1).**
-- **Come in** (and **Sign in**): the doors swing open and the camera walks in to the desk and
-  ends looking down at it. The counter of `members.html` (team cards, Sign in, Become a member)
-  is shown over the desk. It is the same markup and the same code (`members.js`,
-  `DiscoCounterPage.mount`), so signing in works exactly as in 2D. **← Back to the street**
-  walks back out.
-- **Just browsing**: walk along the pavement to the shop window, then fade to `shelf.html` as
-  a guest. The window shows the posters of the popular films (from `DiscoStore.recommend`);
-  plain covers stand there until they arrive and stay if they fail.
-- A member with a session sees **Go to your shelf**: a short version (about 1.5 s) to `shelf.html`.
+**What you can do.**
+- **Come in** (and **Sign in**): the doors swing open and the camera walks in, turns to the reception
+  desk and glides to a view straight down at it, like at a table top. The counter of `members.html` lies
+  on the desk as HTML: the six cards (full size text, slightly turned like cards dropped on a table; hover
+  lifts one), the application form as a sheet of paper (Special Elite labels, lines to write on) with a
+  fountain pen next to it, and Sign in as a smaller index card with a rubber-stamp button. The tabs (or a
+  press on the paper that lies behind) bring the other paper to the front with a short slide; errors
+  appear on the paper. A bell and a lamp stand on the desk. It is the same markup and code (`members.js`,
+  `DiscoCounterPage.mount`), so signing in works exactly as in 2D. The whole desk is drawn for 1280 x 800
+  and scaled to the window (`DiscoStreetLogic.deskScale`), so it never scrolls or gets cut.
+  **← Back to the street** plays the walk in reverse and the doors close behind you.
+- **Signed in at the counter**: `Welcome back, <name>`, the inside takes the colours of the member's room, and
+  the camera walks along the shop to the **shelf wall** (the built-in library of the reference scene).
+  A **new member** (just signed up) walks to the "New members" corner instead, then `onboarding.html` (2D).
+- **Just browsing**: the camera walks along the pavement to the shop window and **stops** (the popular posters are
+  in view). Nothing happens by itself: **Step inside** opens the doors and walks in to the counter (the same view
+  as Come in), **← Back to the street** walks back. At the counter a guest also has a small sign next to the bell,
+  *Just browsing — show me tonight's popular films*, which walks to the shelf wall with *Popular tonight*. A small
+  yellow sign on that shelf invites guests to become a member: click it and the camera walks back to the counter.
+- A member with a session sees **Go to your shelf**: through the door and to the shelf wall.
+- **The shelf wall** (`js/street3d-shop.js`): *Staff picks for you* on the upper board, *Also worth a look*
+  below (a guest or a thin card gets one *Popular tonight* list split over both boards). Stroll with the
+  scroll wheel / trackpad, the ← → keys or by dragging (smooth, with inertia, it stops at the ends). A box
+  tilts out when you point at it; a click opens the usual DVD case (`DiscoDVD.open`), which flies out of
+  the box. When you close it after rating, the wall is restocked (`Your shelf has been restocked`). A hidden
+  list of buttons (one per film) lets the keyboard and screen readers reach every film.
+- **The bar** over the shelf: the subtitle (`Curated for Carla` / `Popular tonight`), **Filters** (the six moods and
+  the genre list, from `js/shelf-logic.js`; a change restocks the wall with a short animation), the active
+  filter chip, **Catalogue**, and (for a member with a thin card) the stamps reminder that walks to the corner.
+- **Catalogue**: the aisle sign (or the bar button) walks to the Catalogue aisle, then fades to `catalogue.html`.
 - **Click anywhere or press any key** while the camera moves: it jumps to the end.
 - **Day / night is the theme**: the sun/moon button of the header changes it live (`data-mode`).
-- The header (logo, member chip and menu, sun/moon) stays over the scene; the footer shows
-  `3D street made with Three.js`.
+- The header (logo, member chip and menu, sun/moon) stays over the scene. *Switch member* and
+  *Become a member* walk to the counter; *Sign out* reloads the page as a guest on the 3D shelf;
+  *Your films* and *Edit your card* open the 2D pages (for now). Every "Your shelf" link brings you back to
+  the 3D shelf at the same spot on the wall (`js/shop-redirect.js` sends `shelf.html` to
+  `index.html?shop=shelf`; where you stood and the filter are kept in `sessionStorage` "disco.spot").
+- The footer shows `3D street made with Three.js`.
+- **2D view** (always there): the 2D counter or the 2D shelf or the 2D sign, and it turns the 3D street off for the
+  rest of the tab (`?street3d=off` is kept in `sessionStorage`; `?street3d=on` turns it on again).
 
-**Reduced motion** keeps the 3D street (rain, lamps and neon stay) but nothing flies: the screen
-fades, the camera is put at the end, the rain is sparser and slower and the neon only glows.
-The neon never flashes more than 3 times a second (a test checks it).
+**The inside follows the room (Phase 2a).** The counter, floor, walls, ceiling, shelves and the warm light take the
+colours of the member's room, dark or light, all 12 rooms; guests get Walnut. The colours are read from the
+custom properties of `styles/tokens.css` with a probe element (`<div data-room data-mode>`), never copied into the
+JavaScript; `DiscoStreetLogic.roomLook(tokens, mode)` (tested for every room) turns them into material colours.
+It updates live when the room (*Edit your card*) or the theme changes. The street and the facade stay the same
+for everybody.
 
-**Performance choices.** Pixel ratio capped at 1.5, no shadow maps, static geometry merged into one
-mesh per material, 7 point lights, small canvas textures, no image files for the building, the loop
-stops while the tab is hidden and after the fade, and the renderer is disposed when you leave.
+**Day and night.** Day uses ACES tone mapping at exposure 0.82, a low sky light and one warm, low sun from the side (so the
+facade has light and shade) plus soft blob shadows; the shop windows have a slight tint and a faint reflection, the shop
+seen through them is darker and warmer than the street, and the "Open" neon is off (crisp pale letters). Inside the shop the sky
+light is dimmed. Night is unchanged.
+
+**Reduced motion** keeps the 3D street and **every walk and door animation**, along the same paths, only 25% shorter
+(`DiscoStreetLogic.flightSeconds`), and there is no idle sway of the camera. Rain, lamps, neon and the cat stay
+(rain sparser and slower, the neon only glows, never more than 3 flashes a second, a test checks it).
+
+**Performance choices.** Pixel ratio capped at 1.5, no shadow maps, static geometry merged into one mesh per material,
+8 point lights, the street built from small canvas textures, **one texture atlas for all the posters** (cells of
+256 × 384, drawn as the posters arrive and uploaded at most 6 times a second) and one material and one draw call
+per DVD box, the loop stops while the tab is hidden, while the DVD case is open and after the fade, and
+the renderer is disposed when you leave. The DVD case and the shelf logic load only when the shelf is needed.
 
 **Hooks.** `window.DiscoStreet.onAmbience(trackId, { mode })` is called with `"street"` outside and
 `"shop"` inside (PR15 sets it for the street sound; there is no audio here).
-`window.DiscoStreet.applyRoomAccent(roomId)` does nothing yet; later it colours the neon, the sign
-and the interior with the member's room.
+`window.DiscoStreet.applyRoomAccent(roomId)` is the single entry point that puts a room on the inside of the
+shop (`null` goes back to the member's room); Phase 2b hangs the signature props of the themed rooms on it.
 
 **Counter (`members.html`)**:
 

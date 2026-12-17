@@ -14,7 +14,8 @@
  * window at least 900 px wide, WebGL), js/street3d.js is loaded (import(), only
  * then) and the same buttons walk through the street. If anything fails, the 2D
  * sign stays (the error goes to the console only). Reduced motion keeps the 3D
- * street: the camera cuts instead of flying (see js/street-logic.js).
+ * street and every walk (25% shorter, see js/street-logic.js).
+ * index.html?shop=shelf starts at the 3D shelf wall (js/shop-redirect.js sends shelf.html here).
  */
 (function () {
   "use strict";
@@ -63,6 +64,19 @@
     document.getElementById("street3d").hidden = true;
   }
 
+  // index.html?shop=shelf: shelf.html sends you here when the 3D street is on (js/shop-redirect.js).
+  const shopEntry = new URLSearchParams(search).get("shop") === "shelf";
+
+  /** Back to the 2D shelf for good (this tab): used when the 3D shelf cannot start. */
+  function goTo2DShelf() {
+    try {
+      window.sessionStorage.setItem("disco.street3d", "off");
+    } catch (e) {
+      /* the flag stays as it is */
+    }
+    window.location.replace(Counter.carryParams("shelf.html", search));
+  }
+
   async function startStreet() {
     const container = document.getElementById("street3d");
     container.hidden = false;
@@ -75,16 +89,19 @@
         search,
         member,
         reducedMotion: reducedMotion(),
+        startAt: shopEntry ? "shelf" : null,
       });
     } catch (error) {
       console.warn("The 3D street could not start, using the 2D sign.", error);
-      show2D();
+      if (shopEntry) goTo2DShelf();
+      else show2D();
       return;
     }
     street.onFail = (error) => {
       console.warn("The 3D street stopped, using the 2D sign.", error);
       street.dispose();
-      show2D();
+      if (shopEntry) goTo2DShelf();
+      else show2D();
     };
 
     container.querySelector(".street3d__loading").hidden = true;
@@ -117,10 +134,12 @@
     Logic.canUse3D({
       width: window.innerWidth,
       reducedMotion: reducedMotion(),
-      webgl: webglAvailable(),
+      webgl: config.street3d === true && webglAvailable(), // no test context when the flag is off
       flag: config.street3d === true,
     })
   ) {
     startStreet();
+  } else if (shopEntry) {
+    goTo2DShelf(); // asked for the 3D shelf where 3D is not possible
   }
 })();

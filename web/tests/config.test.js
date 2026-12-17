@@ -42,3 +42,12 @@ test("?street3d=on or off in the address switches the 3D street for a test", () 
   assert.equal(C.street3dFromSearch("?street3d=maybe"), null);
   assert.equal(C.build("?street3d=maybe").street3d, false);
 });
+
+test("the choice of the 3D street is kept for the tab, and the address wins over it", () => {
+  assert.equal(C.build("", "on").street3d, true);
+  assert.equal(C.build("", "off").street3d, false);
+  assert.equal(C.build("", null).street3d, false);
+  assert.equal(C.build("?street3d=off", "on").street3d, false);
+  assert.equal(C.build("?street3d=on", "off").street3d, true);
+  assert.equal(C.build("", "maybe").street3d, false);
+});

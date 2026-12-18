@@ -14,6 +14,9 @@
  *   shouldSearch(text)               true from 2 characters
  *   mergeRated(results, ratings)     search results with my_rating filled in
  *   newStamps(rated, prior)          ratings made on this visit (not the old ones)
+ *   shouldSwapAfterRating(value)     the 3D corner replaces a rated film with the next one (not when a rating is removed)
+ *   swapDelay(reducedMotion)         how long the rating stays on the box before it is swapped (ms)
+ *   swapCandidate(pool, onShelf, rated)  the next film for the swap: not on the shelf, not rated (null: none left)
  *
  * Works in the browser as window.DiscoOnboarding and in Node with require().
  */
@@ -133,7 +136,32 @@
     return n;
   }
 
+  const SWAP_MS = 600; // the member sees the rating was saved, then the box changes
+  const SWAP_MS_REDUCED = 300; // reduced motion: the same swap, shorter
+
+  /** True when a rating (0.5 to 5) was saved. Removing a rating (null) swaps nothing. */
+  function shouldSwapAfterRating(value) {
+    return typeof value === "number" && Number.isFinite(value) && value > 0;
+  }
+
+  function swapDelay(reducedMotion) {
+    return reducedMotion ? SWAP_MS_REDUCED : SWAP_MS;
+  }
+
+  /**
+   * The next film for a swapped box, from a list of films (the queue, or the rest of the search results): the first one
+   * that is not on the shelf already and not rated. Returns null when there is none.
+   */
+  function swapCandidate(pool, onShelf, rated) {
+    return nextPoster(pool, onShelf, [], rated);
+  }
+
   const api = {
+    SWAP_MS,
+    SWAP_MS_REDUCED,
+    shouldSwapAfterRating,
+    swapDelay,
+    swapCandidate,
     MIN_QUERY,
     cleanQuery,
     shouldSearch,

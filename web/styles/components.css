@@ -164,8 +164,40 @@ button.site-nav__link:focus-visible {
   color: inherit;
 }
 
-.site-footer__tmdb {
+.site-footer__tmdb,
+.site-footer__music {
   font-size: 0.78rem;
+}
+
+.site-footer__music[hidden],
+.music-button[hidden] {
+  display: none;
+}
+
+/* Speaker (js/shell.js): pressed = music on. When the browser blocks the sound, it pulses gently until clicked. */
+.music-button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.music-button.is-pulsing {
+  animation: music-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes music-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .music-button.is-pulsing {
+    animation: none;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
 }
 
 .site-footer__model {
@@ -4440,6 +4472,29 @@ html.dvd-open {
   gap: 10px;
 }
 
+/* The brass bell on the desk: a round button placed over the 3D bell by js/street3d.js. */
+.street3d__bell {
+  position: fixed;
+  z-index: 9;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.street3d__bell:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.street3d__bell:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .street3d__pill {
   display: inline-flex;
   align-items: center;
@@ -4552,7 +4607,8 @@ html.dvd-open {
 .entry--3d-counter .entry-sign,
 .entry--3d-shelf .entry-sign,
 .entry--3d-aisle .entry-sign,
-.entry--3d-corner .entry-sign {
+.entry--3d-corner .entry-sign,
+.entry--3d-welcome .entry-sign {
   opacity: 0;
   transform: translateY(18px);
   pointer-events: none;
@@ -4589,7 +4645,8 @@ html.dvd-open {
 
 .entry--3d-counter .site-footer,
 .entry--3d-aisle .site-footer,
-.entry--3d-corner .site-footer {
+.entry--3d-corner .site-footer,
+.entry--3d-welcome .site-footer {
   background: color-mix(in srgb, var(--bg) 94%, transparent);
 }
 
@@ -5554,4 +5611,125 @@ html.dvd-open {
   .shop-bar__title {
     font-size: 1.1rem;
   }
+}
+
+/* ---------- the New members corner: onboarding in 3D (js/street3d-welcome.js) ---------- */
+.welcome3d__step,
+.welcome3d__count {
+  font-family: var(--font-tech);
+  font-size: 0.9rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.welcome3d__count {
+  color: var(--text);
+}
+
+.welcome3d__count:not(:empty)::before {
+  content: "· ";
+  color: var(--muted);
+}
+
+.welcome3d__count:empty {
+  display: none;
+}
+
+.welcome3d__search {
+  position: relative;
+  flex: 1 1 230px;
+  min-width: 200px;
+  max-width: 300px;
+}
+
+.welcome3d__search[hidden],
+.welcome3d .button[hidden] {
+  display: none;
+}
+
+.welcome3d__input {
+  min-height: 36px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.welcome3d__search .ob-search__clear {
+  height: 36px;
+}
+
+/* "Pick your aisles": a sheet of paper over the scene, the same cream in every room and mode */
+.welcome3d__paper {
+  --surface: #fbf7ea;
+  --bg: #fbf7ea;
+  color-scheme: light;
+  --text: #2b2a22;
+  --muted: #5c5646;
+  --border: #cfc6ab;
+  position: fixed;
+  z-index: 8;
+  top: 160px;
+  left: 50%;
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100vh - 200px);
+  overflow: auto;
+  padding: 18px 22px 20px;
+  transform: translateX(-50%) rotate(-0.8deg);
+  color: var(--text);
+  background: #f4eedb;
+  border: 1px solid #cfc6ab;
+  border-radius: 4px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+.welcome3d__paper[hidden] {
+  display: none;
+}
+
+.welcome3d__paper h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-title);
+  font-weight: 400;
+}
+
+.welcome3d__paper .hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+/* The stars and "I haven't seen it" over the box you point at. Fixed position set by the script: nothing moves. */
+.welcome3d__rate {
+  --text: #efe5d3;
+  --muted: #d3c2a6;
+  --accent: #d9a441;
+  position: fixed;
+  z-index: 9;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 26px 32px; /* fixed rows: the stars never move */
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  background: rgba(20, 14, 10, 0.94);
+  color: var(--text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.welcome3d__rate[hidden] {
+  display: none;
+}
+
+.welcome3d--paper .welcome3d__search {
+  display: none;
+}
+
+@media (max-width: 1399.98px) {
+  .welcome3d .shop-bar__title {
+    display: none;
+  }
+}
+
+/* without "I haven't seen it" (a search result, a film you rated) the panel is only the stars */
+.welcome3d__rate--solo {
+  grid-template-rows: 26px;
 }

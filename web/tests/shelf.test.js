@@ -189,14 +189,14 @@ test("a member with a full card and liked films gets Staff picks for you", () =>
 test("a member with no liked films gets the popular films and a title that says so", () => {
   const titles = Shelf.shelfTitles({ member: CARLA, likedCount: 0 });
   assert.equal(titles.personal, false);
-  assert.equal(titles.picks, "Popular tonight — your picks will appear as you rate");
+  assert.equal(titles.picks, "Popular tonight");
   assert.equal(titles.subtitle, "Popular tonight");
 });
 
 test("below the card target nothing is presented as your picks, even with liked films", () => {
   const titles = Shelf.shelfTitles({ member: { ...CARLA, n_ratings: 3 }, likedCount: 5 });
   assert.equal(titles.personal, false);
-  assert.equal(titles.picks, "Popular tonight — your picks will appear as you rate");
+  assert.equal(titles.picks, "Popular tonight");
 });
 
 test("a guest gets Popular tonight", () => {
@@ -206,7 +206,7 @@ test("a guest gets Popular tonight", () => {
 test("below the card target the shelf is one popular shelf with all 20 films", () => {
   const shelves = Shelf.shelvesFor(answer(20), { ...CARLA, n_ratings: 3 });
   assert.deepEqual(shelves.map((s) => [s.id, s.title, s.movies.length]), [
-    ["popular", "Popular tonight — your picks will appear as you rate", 20],
+    ["popular", "Popular tonight", 20],
   ]);
 });
 

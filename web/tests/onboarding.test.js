@@ -125,3 +125,26 @@ test("re-rating a film from before adds no second stamp", () => {
   assert.equal(O.newStamps(new Map([[5, 3], [6, 2]]), prior), 0);
   assert.equal(O.newStamps(new Map(), prior), 0);
 });
+
+// ---------- the swap after a rating (the New members corner of the 3D shop) ----------
+
+test("a saved rating swaps the box, a removed rating does not", () => {
+  [0.5, 1, 3.5, 5].forEach((value) => assert.equal(O.shouldSwapAfterRating(value), true, String(value)));
+  [null, undefined, 0, -1, NaN, "4", Infinity * 0].forEach((value) => assert.equal(O.shouldSwapAfterRating(value), false, String(value)));
+});
+
+test("the box keeps the rated film for about 0.6 s, a bit less with reduced motion, and still swaps", () => {
+  assert.equal(O.swapDelay(false), 600);
+  assert.equal(O.swapDelay(true), 300);
+  assert.ok(O.swapDelay(true) > 0 && O.swapDelay(true) < O.swapDelay(false));
+});
+
+test("the film that takes the place is never one on the shelf or one already rated", () => {
+  const pool = [{ movie_id: 1 }, { movie_id: 2 }, { movie_id: 3 }, { movie_id: 4 }];
+  assert.equal(O.swapCandidate(pool, [1], new Map([[2, 4]])).movie_id, 3);
+  assert.equal(O.swapCandidate(pool, new Set([1, 2]), []).movie_id, 3);
+  assert.equal(O.swapCandidate(pool, [], [{ movie_id: 1, rating: 5 }].map((r) => r.movie_id)).movie_id, 2);
+  assert.equal(O.swapCandidate(pool, [1, 2, 3, 4], []), null, "nothing left: the box stays empty");
+  assert.equal(O.swapCandidate([], [], []), null);
+  assert.equal(O.swapCandidate(undefined, [], []), null);
+});

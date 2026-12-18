@@ -9,7 +9,7 @@ test("by default the store is the real accounts API, the shelf and the counter a
   assert.equal(config.street3d, true);
   assert.equal(config.street3dDefault, "3d");
   assert.equal(config.view, "3d");
-  assert.equal(config.music, false);
+  assert.equal(config.music, true);
   assert.equal(config.themedRooms, true);
   assert.deepEqual(config.pages, { shelf: true, films: true, members: true, onboarding: true });
 });

@@ -47,6 +47,24 @@ It asks for recommendations as a known user or as a guest, by genre or mood, sho
 and explains errors (unknown user, service not available, service too slow). See
 [web/README.md](web/README.md) for its pages and tests.
 
+### Web app: Videoclub Disco Loco
+
+Since US6.10 the web app is a neighbourhood video store. You walk in through an entry (a 3D street on
+desktop, a 2D entry everywhere else; the header switch changes between them), sign in at the counter
+with one of the six team cards or as a new member, and then browse your shelf of DVD boxes, open a
+movie to rate it and see similar films, wander the catalogue aisles, and keep track of your own films.
+New members get a short onboarding with a 10-stamp card. There are twelve rooms (colour themes, dark
+and light, following the system) and optional lo-fi music, made in the browser.
+
+![Videoclub Disco Loco](reports/figures/disco-loco.png)
+
+*(Screenshot placeholder: `reports/figures/disco-loco.png`, to be added by the team.)*
+
+It is plain HTML, CSS and JavaScript (no build step, no CDN: fonts and Three.js are served from `web/`).
+Open it at `http://127.0.0.1:8000/` with the API running. Web tests: `node --test web/tests/*.test.js`.
+After changing any CSS or JS file, bump the `?v=` version in every HTML page (see *Browser cache* in
+[web/README.md](web/README.md)).
+
 It replaces the first Streamlit app of Sprint 1 (US 7.2, removed in v1.0; it is still in the git
 history and in the Sprint 2 release on `main`). The **analyst dashboard** (`dashboard/`) still uses
 Streamlit, see *Analyst Dashboard* below.

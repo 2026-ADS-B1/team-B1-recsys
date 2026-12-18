@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  window.DiscoStore = { rate: async () => {}, unrate: async () => {} };
+  window.DiscoStore = { rate: async () => {}, unrate: async () => {}, onChange: () => () => {} };
 
   const movie = { movie_id: 1, title: "Toy Story (1995)", my_rating: null };
   window.DiscoStars.render(document.getElementById("stars-member"), movie, { canRate: true, seenButton: true });

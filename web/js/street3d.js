@@ -11,6 +11,7 @@
  *     controller.comeIn({ focus })   doors open, the camera walks in to the desk (the counter)
  *     controller.browse()            walk to the shop window and stop (Step inside, or Back to the street)
  *     controller.goToShelf()         short version for a member with a session
+ *     controller.goTo(place, opts)   walk to "street" | "counter" | "shelf" | "aisle" | "corner" (opts.edit: your card at the counter)
  *     controller.skip()              jump to the end of the animation
  *     controller.dispose()
  *     controller.onFail = fn         called if WebGL breaks later (entry.js goes back to the 2D sign)
@@ -18,7 +19,8 @@
  *   window.DiscoStreet (set by this file)
  *     onAmbience(trackId, { mode })  hook for the street sound (PR15 sets it; no audio here).
  *                                    Called with "street" outside and "shop" inside.
- *     applyRoomAccent(roomId)        hook for the colours of the room (neon, sign, interior). No-op for now.
+ *     applyRoomAccent(roomId)        puts a room on the inside of the shop: its colours and, for the themed
+ *                                    rooms, one signature detail (js/street3d-props.js, js/street-logic.js roomProps).
  *
  * Performance: pixel ratio capped at 1.5, no shadows, static geometry merged by
  * material, 7 point lights, the loop stops while the tab is hidden and after the
@@ -27,12 +29,14 @@
  * The counter is the markup of members.html, wired by members.js (DiscoCounterPage),
  * shown as HTML over the desk. Nothing about signing in is written here.
  *
- * The walk-through (Phase 2): street -> door -> counter -> your shelf wall, or Just browsing:
- * window -> door -> shelf wall. The wall (js/street3d-shop.js) shows the films of
- * DiscoStore.recommend as DVD boxes; the stroll, the filters bar and the DVD case (DiscoDVD)
- * work inside the scene. The inside takes the colours of the member's room (applyRoom).
- * Only these go to a 2D page: the "2D view" button, onboarding for new members, the
- * Catalogue aisle, and Your films / Edit your card (for now; you come back to the same spot).
+ * The walk-through: street -> door -> counter -> your shelf wall -> the catalogue aisle -> your films corner, or Just
+ * browsing: window -> door -> shelf wall. Any place walks to any other (goTo, the navigation bar, the header links;
+ * the stops of a walk are DiscoStreetLogic.routeSteps). The wall (js/street3d-shop.js) shows the films of
+ * DiscoStore.recommend as DVD boxes; the aisle (js/street3d-aisle.js) and the corner (js/street3d-corner.js) are made
+ * the first time you go there. The stroll, the filter bars and the DVD case (DiscoDVD) work inside the scene. The
+ * inside takes the colours of the member's room (applyRoom) and one detail of a themed room (js/street3d-props.js);
+ * Noir is black and white in the shaders (js/street3d-gray.js). Editing your card is the desk showing your card and
+ * its tools (js/card-editor.js). Only these go to a 2D page: the header 2D switch and onboarding for new members.
  * One renderer for the whole walk; reduced motion keeps every walk (25% shorter).
  */
 import * as THREE from "../vendor/three/three.module.min.js";
@@ -79,6 +83,7 @@ export async function start(options) {
 
   let disposed = false;
   let state = "street"; // "street" | "flying" | "window" | "counter" | "leaving"
+  let place = "street"; // the last place you stood: "street" | "counter" | "shelf" (the header 2D / 3D switch goes to its 2D page)
   let member = opts.member || null;
 
   /* =====================================================================
@@ -234,23 +239,6 @@ export async function start(options) {
       ctx.fillRect(p * pw, ((p * 137) % 380) + 60, pw, 2);
     }
   }, 4, 4);
-  const spinesTex = makeTexture(512, 128, (ctx, w, h) => {
-    ctx.fillStyle = "#1b1814";
-    ctx.fillRect(0, 0, w, h);
-    const colours = ["#7a2e2a", "#2c4a5e", "#4a3b6b", "#35603f", "#7a5a22", "#5a2f4f", "#2f4f55", "#6a3a20", "#9a8f78", "#3a3a3e"];
-    let x = 4;
-    let n = 0;
-    while (x < w - 4) {
-      const bw = 7 + ((n * 13) % 9);
-      ctx.fillStyle = colours[(n * 7) % colours.length];
-      ctx.fillRect(x, 10 + ((n * 5) % 8), bw, h - 20 - ((n * 5) % 8));
-      ctx.fillStyle = "rgba(255,255,255,0.2)";
-      ctx.fillRect(x + 2, 24, 2, 26);
-      x += bw + 2;
-      n++;
-    }
-  }, 1, 1, true);
-
   /** The signboard: "Videoclub Disco Loco" in a Shrikhand-like script (the demo's brass and cream). */
   function createSignTexture(emissive) {
     return makeTexture(2048, 160, (ctx, w, h) => {
@@ -370,7 +358,6 @@ export async function start(options) {
   const matInteriorCeiling = new THREE.MeshStandardMaterial({ color: 0x1e1a16, roughness: 0.9 });
   const matInteriorFloor = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.42, metalness: 0.08 });
   const matInteriorWood = new THREE.MeshStandardMaterial({ map: grainTex, roughness: 0.56, metalness: 0.06 });
-  const matSpines = new THREE.MeshStandardMaterial({ map: spinesTex, roughness: 0.6, emissive: new THREE.Color(0xffffff), emissiveMap: spinesTex, emissiveIntensity: 0.18 });
   const matShelfWood = new THREE.MeshStandardMaterial({ map: grainTex, roughness: 0.48, metalness: 0.05 });
   const matCounterTop = new THREE.MeshStandardMaterial({ map: grainTex, roughness: 0.85, metalness: 0.0 });
 
@@ -869,21 +856,40 @@ export async function start(options) {
     I(0.03, 0.018, 4.65, matShelfLed, lx + 0.2, sy - 0.04, lz);
   });
   I(0.03, 0.02, 4.65, matShelfLed, lx + 0.2, 3.04, lz);
-  // framed prints on the right wall
-  [-2.8, -4.5, -6.2].forEach((rz) => {
-    I(0.05, 1.35, 0.96, matBrass, 5.3, 1.88, rz);
-    I(0.06, 1.24, 0.85, matDarkTrim, 5.29, 1.88, rz);
+  // The aisle (the catalogue): two facing units along z in the right half of the shop. The camera walks
+  // between them, between the door and the desk (js/street3d-aisle.js puts the boxes and the signs on them).
+  const A = L.AISLE;
+  const aisleMid = (A.zNear + A.zFar) / 2;
+  const aisleLen = A.zNear - A.zFar + 0.1;
+  [
+    { bx: A.westFront - 0.21, back: A.westFront - 0.42, dir: 1 },
+    { bx: A.eastFront + 0.21, back: A.eastFront + 0.42, dir: -1 },
+  ].forEach(({ bx, back, dir }) => {
+    I(0.56, 0.86, aisleLen, matInteriorWood, bx, 0.43, aisleMid); // the cabinet under the boards
+    A.rowY.forEach((y) => {
+      I(0.42, 0.065, aisleLen - 0.08, matShelfWood, bx, y - 0.0325, aisleMid);
+      I(0.03, 0.018, aisleLen - 0.2, matShelfLed, bx + dir * 0.19, y - 0.075, aisleMid);
+    });
+    I(0.06, 2.55, aisleLen, matInteriorWood, back - dir * 0.03, 1.55, aisleMid); // back panel
+    [A.zNear - 0.05, A.zFar + 0.05].forEach((z) => I(0.44, 2.55, 0.09, matInteriorWood, bx, 1.55, z)); // the two ends
+    I(0.52, 0.34, aisleLen + 0.08, matInteriorWood, bx, 2.36, aisleMid); // the header the sign hangs on
+    [A.zNear - 0.2, A.zFar + 0.2].forEach((z) => I(0.012, 1.1, 0.012, matBrass, bx, 3.0, z)); // wires to the ceiling
   });
-  // The Catalogue aisle: a free-standing unit with plain spines, and its hanging sign
-  I(0.5, 2.3, 3.6, matInteriorWood, 3.0, 1.15, -4.5);
-  [0.45, 1.05, 1.65, 2.25].forEach((y) => I(0.58, 0.05, 3.66, matShelfWood, 3.0, y, -4.5));
-  [-1, 1].forEach((side) => {
-    [0.7, 1.3, 1.9].forEach((y) =>
-      inside.add(new THREE.PlaneGeometry(3.4, 0.46), matSpines, 3.0 + side * 0.262, y, -4.5, 0, side === -1 ? -Math.PI / 2 : Math.PI / 2, 0)
-    );
+
+  // The member's corner (js/street3d-corner.js): your films on the right wall behind the aisle, your framed card
+  // and a chalkboard on the back wall.
+  const C = L.CORNER;
+  I(0.56, 0.86, 2.5, matInteriorWood, C.filmsFront + 0.21, 0.43, -7.2);
+  C.rowY.forEach((y) => {
+    I(0.42, 0.065, 2.42, matShelfWood, C.filmsFront + 0.21, y - 0.0325, -7.2);
+    I(0.03, 0.018, 2.3, matShelfLed, C.filmsFront + 0.02, y - 0.075, -7.2);
   });
-  I(0.012, 0.9, 0.012, matBrass, 2.4, 3.2, -4.0);
-  I(0.012, 0.9, 0.012, matBrass, 2.4, 3.2, -5.0);
+  [-5.98, -8.42].forEach((z) => I(0.44, 2.55, 0.09, matInteriorWood, C.filmsFront + 0.21, 1.55, z));
+  I(0.06, 2.55, 2.5, matInteriorWood, 5.35, 1.55, -7.2);
+  I(1.3, 0.95, 0.06, matBrass, 2.85, 1.55, C.backZ + 0.03); // the frame of your card
+  I(1.2, 0.85, 0.03, matDarkTrim, 2.85, 1.55, C.backZ + 0.05);
+  I(1.3, 1.06, 0.06, matInteriorWood, 4.2, 1.55, C.backZ + 0.03); // the frame of the chalkboard
+  I(0.9, 0.05, 0.14, matInteriorWood, 4.2, 1.0, C.backZ + 0.1); // its chalk ledge
   inside.build(scene);
 
   /** A flat sign with a canvas texture, facing -x (towards the camera that looks at the right side of the shop). */
@@ -896,24 +902,6 @@ export async function start(options) {
     mesh.rotation.y = -Math.PI / 2;
     return mesh;
   }
-  const catalogueSign = signPlane(1.5, 0.46, 768, (ctx, w, h) => {
-    ctx.fillStyle = "#1c1612";
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "#c8a76e";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-    ctx.fillStyle = "#e8d3a2";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = '84px "DM Serif Display", Georgia, serif';
-    ctx.fillText("Catalogue", w / 2, h * 0.46);
-    ctx.font = '26px "Special Elite", "Courier New", monospace';
-    ctx.fillStyle = "#b99d6a";
-    ctx.fillText("every film in the shop", w / 2, h * 0.8);
-  });
-  catalogueSign.position.set(2.4, 2.65, -4.5);
-  scene.add(catalogueSign);
-
   const cornerBoard = signPlane(1.7, 1.05, 768, (ctx, w, h) => {
     ctx.fillStyle = "#cdb98d";
     ctx.fillRect(0, 0, w, h);
@@ -940,7 +928,9 @@ export async function start(options) {
       ctx.fillText(String(i + 1), x + 55, y + 58);
     }
   });
-  cornerBoard.position.set(5.3, 1.75, -6.1);
+  // The "New members" board hangs by the door now (the corner at the back is your films).
+  cornerBoard.position.set(5.3, 1.75, -1.1);
+  cornerBoard.scale.setScalar(0.75);
   scene.add(cornerBoard);
 
   // Inside lights: one in the hall, one over the desk, one on the library wall
@@ -1085,33 +1075,52 @@ export async function start(options) {
 
   // The posters never block the scene: the plain covers stand there first, a cover with the
   // title replaces it when the list arrives (the API can be slow when it wakes up), and the
-  // real poster replaces that when it has loaded. No time limit; a failure is only logged.
+  // real poster replaces that when it has loaded. No time limit; a failure is logged with
+  // "street3d:" and tried again the next time you stand in the street.
+  // The window shows tonight's popular films, the same for everybody: the list is asked for as a
+  // guest (a member's own recommendations are often films without a poster).
+  let windowState = "idle"; // "idle" | "loading" | "done" | "failed"
   async function loadWindowPosters() {
-    if (!Store || !window.RecsysLogic) return;
-    let cards = [];
-    try {
-      const data = await Store.recommend({ n: L.MAX_WINDOW_POSTERS });
-      cards = window.RecsysLogic.toCards(data).slice(0, L.MAX_WINDOW_POSTERS);
-    } catch (e) {
-      console.warn("street3d: no posters for the shop window, plain covers stay", e);
+    if (windowState === "loading" || windowState === "done" || disposed) return;
+    if (!Store || !window.RecsysLogic) {
+      console.warn("street3d: no posters for the shop window (the store or the card logic is missing), plain covers stay");
+      windowState = "failed";
       return;
     }
-    cards.forEach(async (card, i) => {
-      if (disposed || !posterMeshes[i]) return;
-      setPosterTexture(posterMeshes[i], coverTexture(card, i));
-      if (!card.posterUrl) return;
-      try {
-        const img = await posterImage(card.posterUrl);
-        if (disposed) return;
-        const tex = new THREE.Texture(img);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = maxAniso;
-        tex.needsUpdate = true;
-        setPosterTexture(posterMeshes[i], tex);
-      } catch (e) {
-        console.warn(`street3d: poster of "${card.title}" did not load, its cover stays`, e);
-      }
-    });
+    windowState = "loading";
+    let cards = [];
+    try {
+      const data = await Store.recommend({ n: 20, guest: true });
+      cards = L.windowPicks(window.RecsysLogic.toCards(data), L.MAX_WINDOW_POSTERS);
+      if (!cards.length) throw new Error("the list of popular films is empty");
+    } catch (e) {
+      console.warn("street3d: no posters for the shop window, plain covers stay", e);
+      windowState = "failed";
+      return;
+    }
+    if (disposed) return;
+    windowState = "done";
+    let loaded = 0;
+    await Promise.all(
+      cards.map(async (card, i) => {
+        if (disposed || !posterMeshes[i]) return;
+        setPosterTexture(posterMeshes[i], coverTexture(card, i));
+        if (!card.posterUrl) return;
+        try {
+          const img = await posterImage(card.posterUrl);
+          if (disposed) return;
+          const tex = new THREE.Texture(img);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = maxAniso;
+          tex.needsUpdate = true;
+          setPosterTexture(posterMeshes[i], tex);
+          loaded += 1;
+        } catch (e) {
+          console.warn(`street3d: poster of "${card.title}" did not load, its cover stays`, e);
+        }
+      })
+    );
+    if (!disposed && !loaded && cards.some((card) => card.posterUrl)) windowState = "failed"; // none arrived: try again later
   }
 
   /* =====================================================================
@@ -1191,6 +1200,12 @@ export async function start(options) {
   probe.hidden = true;
   document.body.appendChild(probe);
   let roomOverride = null;
+  let props = null; // the signature details of the themed rooms (js/street3d-props.js), made after the shop
+  let aisle = null; // the catalogue aisle (js/street3d-aisle.js), made the first time you go there
+  let corner = null; // your films corner (js/street3d-corner.js), the same
+  let nav = null; // the navigation bar over the scene
+  let navPlace = "street"; // the place the navigation bar marks (where you are, or where you are walking to)
+  let editing = false; // the desk shows your card and its tools instead of the demo cards
   const WOOD_BOOST = 1.4; // the neutral wood textures are mid grey: the room colour is multiplied by this
 
   function tokensFor(roomId, mode) {
@@ -1220,7 +1235,9 @@ export async function start(options) {
     matInteriorCeiling.color.copy(c(look.ceiling));
     matInteriorFloor.color.copy(c(look.floor, WOOD_BOOST));
     matInteriorWood.color.copy(c(look.wood, WOOD_BOOST));
-    matShelfWood.color.copy(c(look.shelf, WOOD_BOOST));
+    // Punk: brushed steel instead of wood (the props set shelfColor); every other room: its own wood
+    const steel = props && props.shelfColor;
+    matShelfWood.color.copy(c(steel || look.shelf, steel ? 1 : WOOD_BOOST));
     matCounterTop.color.copy(c(look.counter, 1.15));
     lights.inside.forEach(({ light, base }) => {
       light.color.set(look.light);
@@ -1233,7 +1250,10 @@ export async function start(options) {
   function applyRoom() {
     if (disposed) return;
     const mode = html.getAttribute("data-mode") === "light" ? "light" : "dark";
-    lastLook = L.roomLook(tokensFor(shopRoom(), mode), mode);
+    const room = shopRoom();
+    const tokens = tokensFor(room, mode);
+    lastLook = L.roomLook(tokens, mode);
+    if (props) props.apply(room, tokens, mode); // before the colours: the steel shelves change them
     paintInterior();
     needsFrame();
   }
@@ -1265,7 +1285,7 @@ export async function start(options) {
   const P = (x, y, z) => new THREE.Vector3(x, y, z);
   const COUNTER = { pos: v3(POSES.counter.pos), look: v3(POSES.counter.look) };
   const STREET = { pos: v3(POSES.street.pos), look: v3(POSES.street.look) };
-  const shelfPose = (z) => ({ pos: P(-2.7, 1.64, z), look: P(-5.0, 1.9, z) });
+  const shelfPose = (z) => ({ pos: P(-2.35, 1.74, z), look: P(-5.0, 2.0, z) });
 
   /* The path through the door to the desk (from the street; the demo's goLoginInside). */
   const TO_COUNTER_POS = [P(0.0, 1.72, 4.6), P(0.0, 1.68, 1.2), P(0.0, 1.68, -0.8), P(0.1, 1.68, -3.2), P(0.0, 2.4, -5.0), COUNTER.pos];
@@ -1349,20 +1369,13 @@ export async function start(options) {
 
   const hud = document.createElement("div");
   hud.className = "street3d__hud";
-  const twoD = document.createElement("a");
-  twoD.className = "street3d__pill";
-  twoD.textContent = "2D view";
-  twoD.setAttribute("aria-label", "Switch to the 2D view");
   const backPill = document.createElement("button");
   backPill.type = "button";
   backPill.className = "street3d__pill street3d__back";
   backPill.textContent = "← Back to the street";
   backPill.hidden = true;
-  hud.append(backPill, twoD);
+  hud.append(backPill);
   document.body.appendChild(hud); // on the page, above the papers of the counter
-  function refreshTwoD() {
-    twoD.href = L.twoDHref(state === "counter" ? "counter" : state === "shelf" ? "shelf" : "street", search);
-  }
 
   // At the shop window the guest decides: nothing happens by itself.
   const windowBar = document.createElement("div");
@@ -1390,10 +1403,18 @@ export async function start(options) {
     body.classList.toggle("entry--3d-busy", next === "flying" || next === "leaving");
     body.classList.toggle("entry--3d-counter", next === "counter");
     body.classList.toggle("entry--3d-shelf", next === "shelf");
-    backPill.hidden = next !== "counter";
+    body.classList.toggle("entry--3d-aisle", next === "aisle");
+    body.classList.toggle("entry--3d-corner", next === "corner");
+    if (aisle && next !== "aisle") aisle.hide();
+    if (corner && next !== "corner") corner.hide();
+    backPill.hidden = next !== "counter" || editing;
     windowBar.hidden = next !== "window";
     if (bar) bar.root.hidden = next !== "shelf";
-    refreshTwoD();
+    if ((next === "street" || next === "window") && windowState === "failed") loadWindowPosters();
+    if (next === "street" || next === "window") place = "street";
+    else if (next === "counter" || next === "shelf" || next === "aisle" || next === "corner") place = next;
+    if (next !== "flying" && next !== "leaving") navPlace = L.placeOfState(next);
+    syncNav();
     canvas.style.cursor = "";
     needsFrame();
   }
@@ -1403,7 +1424,7 @@ export async function start(options) {
     try {
       const keep = new URLSearchParams();
       ["store", "api"].forEach((key) => new URLSearchParams(search).has(key) && keep.set(key, new URLSearchParams(search).get(key)));
-      if (shop) keep.set("shop", "shelf");
+      if (shop) keep.set("shop", shop === true ? "shelf" : shop);
       const text = keep.toString();
       window.history.replaceState(null, "", `index.html${text ? `?${text}` : ""}`);
     } catch (e) {
@@ -1545,6 +1566,7 @@ export async function start(options) {
       await prepareCounter(focus);
     } catch (e) {
       console.warn("street3d: the counter could not be shown here, using the 2D counter", e);
+      if (window.DiscoView) window.DiscoView.forceTwoD(); // else members.html would send us back here
       leave("members.html");
       return;
     }
@@ -1553,7 +1575,7 @@ export async function start(options) {
     counterBox.hidden = false;
     requestAnimationFrame(() => counterBox.classList.add("is-on"));
     setState("counter");
-    setUrl(false);
+    setUrl("counter");
     ambience("shop");
     if (focus && counterApi) counterApi.focus(focus);
     else {
@@ -1572,7 +1594,14 @@ export async function start(options) {
      14. THE SHELF WALL: stock, stroll, hover, DVD case
      ===================================================================== */
   const { createShop } = await import(new URL(`./street3d-shop.js${VERSION_QUERY}`, import.meta.url).href);
-  const shop = createShop({ THREE, scene, camera, L, maxAniso });
+  // Noir: black and white inside, in the shaders of the scene only (the HTML over it keeps its colours)
+  const { createGray } = await import(new URL(`./street3d-gray.js${VERSION_QUERY}`, import.meta.url).href);
+  const gray = createGray(THREE);
+  const shop = createShop({ THREE, scene, camera, L, maxAniso, gray });
+  const { createProps } = await import(new URL(`./street3d-props.js${VERSION_QUERY}`, import.meta.url).href);
+  props = createProps({ THREE, scene, L, shelfMaterial: matShelfWood, reduced, grayable: (object) => gray.patchObject(object) });
+  props.restyle = (style) => shop.setPlaqueStyle(style);
+  applyRoom(); // puts the details of the room on (and the plaque style)
 
   let rows = [];
   let movies = [];
@@ -1584,6 +1613,7 @@ export async function start(options) {
   let dvdOpen = false;
   let filter = { mood: "", genre: "" };
   let stockRequest = 0;
+  let firstStock = true;
   let stockFor = null; // id of the member the wall is stocked for ("guest" for none)
   const API_BASE = (new URLSearchParams(search).get("api") || "").replace(/\/$/, "");
 
@@ -1664,7 +1694,8 @@ export async function start(options) {
     catalogue.type = "button";
     const status = el("span", "shop-bar__status");
     status.setAttribute("role", "status");
-    row.append(title, filtersButton, chip, catalogue, status);
+    row.append(title, filtersButton, chip, catalogue);
+    status.classList.add("shop-bar__note"); // messages go under the row, so that the row never grows
 
     const panel = el("div", "panel shelf-filters");
     panel.hidden = true;
@@ -1687,7 +1718,7 @@ export async function start(options) {
 
     const stamps = el("p", "stamps-banner shop-bar__stamps");
     stamps.hidden = true;
-    root.append(row, panel, stamps);
+    root.append(row, status, panel, stamps);
     document.body.appendChild(root);
 
     filtersButton.addEventListener("click", () => {
@@ -1697,7 +1728,7 @@ export async function start(options) {
     });
     select.addEventListener("change", () => setFilter("genre", select.value));
     chipClear.addEventListener("click", () => setFilter("none", ""));
-    catalogue.addEventListener("click", () => walkToCatalogue());
+    catalogue.addEventListener("click", () => goTo("aisle"));
     return { root, title, chip, chipText, status, pills, select, stamps, panel };
   }
 
@@ -1772,8 +1803,12 @@ export async function start(options) {
       shop.setStock(rows, { guestSign });
       slotOf = [];
       rows.forEach((row, r) => row.movies.forEach((m, i) => slotOf.push(L.slotZ(i + (guestSign && r === 1 ? 1 : 0)))));
-      range = L.strollRange(Math.max(1, ...rows.map((row, r) => row.movies.length + (guestSign && r === 1 ? 1 : 0))));
-      strollTarget = L.clampStroll(strollTarget, range);
+      const widest = Math.max(1, ...rows.map((row, r) => row.movies.length + (guestSign && r === 1 ? 1 : 0)));
+      range = L.strollRange(widest);
+      // the first time the 10 staff picks are all in view; later you stay where you stood
+      strollTarget = firstStock ? L.startStroll(widest, range) : L.clampStroll(strollTarget, range);
+      if (firstStock) strollZ = strollTarget;
+      firstStock = false;
       bar.status.textContent = movies.length ? "" : "This shelf is empty. Try another mood or genre.";
       buildKeyboardList();
       stockFor = member ? member.id : "guest";
@@ -1804,8 +1839,10 @@ export async function start(options) {
       button.type = "button";
       button.addEventListener("focus", () => {
         strollTarget = L.clampStroll(slotOf[i] + 0.5, range);
+        shop.setHover({ type: "box", index: i, movie: movies[i] }); // the focused box shows its poster in colour (Noir)
         needsFrame();
       });
+      button.addEventListener("blur", () => shop.setHover(null));
       button.addEventListener("click", () => openFilm(i));
       item.appendChild(button);
       keyList.appendChild(item);
@@ -1817,15 +1854,21 @@ export async function start(options) {
   anchor.setAttribute("aria-hidden", "true");
   document.body.appendChild(anchor);
 
-  function placeAnchor(index) {
-    const rect = shop.screenRect(index);
+  function placeAnchor(index, where) {
+    const rect = (where || shop).screenRect(index);
     if (!rect) return anchor;
     Object.assign(anchor.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     return anchor;
   }
 
-  async function openFilm(index) {
-    if (dvdOpen || !movies[index]) return;
+  /**
+   * Opens the DVD case over a box of any wall (the shelf, the aisle, your films): the case flies out of the box,
+   * nothing moves behind it, and it flies back when it closes.
+   *   options: { shop, list (the films, in the order of the boxes), index, canRate, onRated() }
+   */
+  async function openCase(options) {
+    const { shop: where, list, index, canRate, onRated } = options;
+    if (dvdOpen || !list[index]) return;
     try {
       await ensureShelfScripts();
     } catch (e) {
@@ -1833,42 +1876,63 @@ export async function start(options) {
       return;
     }
     dvdOpen = true;
-    shop.setHover(null);
-    placeAnchor(index);
-    shop.setHidden(index, true);
+    where.setHover(null);
+    placeAnchor(index, where);
+    where.setHidden(index, true);
     renderOnce(); // the box is gone from the shelf before the case flies out of it
     stopLoop(); // nothing moves behind the case
-    window.DiscoDVD.open(movies, index, {
-      canRate: Boolean(member),
-      boxFor: (i) => placeAnchor(i),
+    window.DiscoDVD.open(list, index, {
+      canRate,
+      boxFor: (i) => placeAnchor(i, where),
       onClose: async ({ ratedSomething }) => {
         dvdOpen = false;
-        shop.setHidden(index, false);
+        where.setHidden(index, false);
         startLoop();
-        if (ratedSomething) {
-          await refreshMember();
-          renderStamps();
-          await loadStock();
-          if (Shell) Shell.toast("Your shelf has been restocked");
-        }
+        if (ratedSomething && onRated) await onRated();
+      },
+    });
+  }
+
+  function openFilm(index) {
+    return openCase({
+      shop,
+      list: movies,
+      index,
+      canRate: Boolean(member),
+      onRated: async () => {
+        await refreshMember();
+        renderStamps();
+        await loadStock();
+        if (Shell) Shell.toast("Your shelf has been restocked");
       },
     });
   }
 
   /* ---------- the stroll: scroll, trackpad, arrow keys, drag ---------- */
-  const inUi = (target) => Boolean(target && target.closest && target.closest(".shop-bar, .street-counter, .site-header, dialog, .dvd-overlay"));
+  const inUi = (target) =>
+    Boolean(target && target.closest && target.closest(".shop-bar, .shop-nav, .street-counter, .street-edit, .corner-card, .site-header, dialog, .dvd-overlay"));
+
+  /** The aisle and your films have their own wall: the stroll, the turn and the boxes go to them. */
+  const roamer = () => (state === "aisle" ? aisle : state === "corner" ? corner : null);
 
   const onWheel = (event) => {
-    if (state !== "shelf" || dvdOpen || inUi(event.target)) return;
+    const roam = roamer();
+    if ((state !== "shelf" && !roam) || dvdOpen || inUi(event.target)) return;
     event.preventDefault();
     const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-    strollTarget = L.clampStroll(strollTarget - delta * 0.004, range);
+    if (roam) roam.moveRight(delta * 0.004);
+    else strollTarget = L.clampStroll(strollTarget - delta * 0.004, range);
     needsFrame();
   };
   const onKey = (event) => {
-    if (state !== "shelf" || dvdOpen) return;
+    const roam = roamer();
+    if ((state !== "shelf" && !roam) || dvdOpen) return;
     if (event.target && /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
-    if (event.key === "ArrowRight") strollTarget = L.clampStroll(strollTarget - 0.45, range);
+    if (roam && (event.key === "ArrowUp" || event.key === "ArrowDown")) roam.turn(); // look at the other wall
+    else if (roam && event.key === "ArrowRight") roam.moveRight(0.45);
+    else if (roam && event.key === "ArrowLeft") roam.moveRight(-0.45);
+    else if (state !== "shelf") return;
+    else if (event.key === "ArrowRight") strollTarget = L.clampStroll(strollTarget - 0.45, range);
     else if (event.key === "ArrowLeft") strollTarget = L.clampStroll(strollTarget + 0.45, range);
     else return;
     event.preventDefault();
@@ -1877,7 +1941,7 @@ export async function start(options) {
 
   let drag = null;
   const onPointerDown = (event) => {
-    if (state !== "shelf" || dvdOpen || event.button > 0 || inUi(event.target) || event.target !== canvas) return;
+    if ((state !== "shelf" && !roamer()) || dvdOpen || event.button > 0 || inUi(event.target) || event.target !== canvas) return;
     drag = { x: event.clientX, t: performance.now(), moved: false, vel: 0 };
   };
   const onPointerMove = (event) => {
@@ -1890,7 +1954,8 @@ export async function start(options) {
         const now = performance.now();
         const dt = Math.max(1, now - drag.t) / 1000;
         drag.vel = (dx * 0.004) / dt;
-        strollTarget = L.clampStroll(strollTarget + dx * 0.004, range);
+        if (roamer()) roamer().moveRight(-dx * 0.004);
+        else strollTarget = L.clampStroll(strollTarget + dx * 0.004, range);
         drag.x = event.clientX;
         drag.t = now;
         canvas.style.cursor = "grabbing";
@@ -1898,19 +1963,15 @@ export async function start(options) {
       }
       return;
     }
-    if (state === "shelf" && !dvdOpen && event.target === canvas) hoverAt(event.clientX, event.clientY);
+    if ((state === "shelf" || roamer()) && !dvdOpen && event.target === canvas) hoverAt(event.clientX, event.clientY);
   };
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  function hitCatalogue(x, y) {
-    ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
-    return raycaster.intersectObject(catalogueSign, false).length > 0;
-  }
   function hoverAt(x, y) {
-    const hit = shop.pick(x, y);
-    shop.setHover(hit);
-    canvas.style.cursor = hit || hitCatalogue(x, y) ? "pointer" : "";
+    const where = roamer() ? roamer().shop : shop;
+    const hit = where.pick(x, y);
+    where.setHover(hit);
+    canvas.style.cursor = hit ? "pointer" : "";
     needsFrame();
   }
   const onPointerUp = (event) => {
@@ -1919,15 +1980,19 @@ export async function start(options) {
     drag = null;
     canvas.style.cursor = "";
     if (was.moved) {
-      strollVel = Math.max(-3, Math.min(3, was.vel)); // inertia
+      if (!roamer()) strollVel = Math.max(-3, Math.min(3, was.vel)); // inertia
       needsFrame();
       return;
     }
-    if (state !== "shelf" || dvdOpen) return;
-    const hit = shop.pick(event.clientX, event.clientY);
+    const roam = roamer();
+    if ((state !== "shelf" && !roam) || dvdOpen) return;
+    const hit = (roam ? roam.shop : shop).pick(event.clientX, event.clientY);
+    if (roam) {
+      if (hit && hit.type === "box") roam.open(hit.index);
+      return;
+    }
     if (hit && hit.type === "box") openFilm(hit.index);
     else if (hit && hit.type === "sign") walkShelfToCounter();
-    else if (hitCatalogue(event.clientX, event.clientY)) walkToCatalogue();
   };
 
   /* =====================================================================
@@ -2029,26 +2094,16 @@ export async function start(options) {
     if (bar) bar.root.hidden = true;
   }
 
-  function walkToCatalogue() {
-    if (state !== "shelf") return;
-    hideBar();
-    walk({
-      pos: [P(-1.4, 1.7, -4.5), P(0.9, 1.7, -4.45)],
-      look: [P(0.6, 1.9, -4.5), P(3.0, 2.1, -4.5)],
-      seconds: 2.4,
-      onDone: () => leave("catalogue.html", { saveSpot: true }),
-    });
-  }
-
   function walkToCorner() {
     if (state !== "counter" && state !== "shelf") return;
     const fromCounter = state === "counter";
     hideCounter();
     hideBar();
     walk({
-      pos: fromCounter ? [P(1.8, 2.3, -6.2), P(3.0, 1.75, -6.1)] : [P(-0.8, 1.72, -4.8), P(1.8, 1.72, -5.8), P(3.0, 1.75, -6.1)],
-      look: fromCounter ? [P(3.6, 1.6, -6.5), P(5.3, 1.75, -6.1)] : [P(2.0, 1.7, -5.8), P(5.3, 1.75, -6.1)],
-      seconds: fromCounter ? 2.2 : 3.0,
+      // to the "New members" board by the door (right wall), through the hall
+      pos: fromCounter ? [P(0.4, 2.3, -4.5), P(1.3, 1.8, -2.3), P(3.0, 1.72, -1.1)] : [P(-0.8, 1.72, -3.4), P(1.3, 1.72, -2.2), P(3.0, 1.72, -1.1)],
+      look: fromCounter ? [P(2.0, 1.6, -2.6), P(4.0, 1.7, -1.3), P(5.3, 1.75, -1.1)] : [P(1.0, 1.7, -2.6), P(4.0, 1.7, -1.4), P(5.3, 1.75, -1.1)],
+      seconds: fromCounter ? 3.0 : 3.2,
       fov: FOV.street,
       onDone: () => {
         setState("flying");
@@ -2160,25 +2215,26 @@ export async function start(options) {
       event.preventDefault();
       return;
     }
-    const page = (link.getAttribute("href") || "").split(/[?#]/)[0].split("/").pop();
+    const href = link.getAttribute("href") || "";
+    const page = href.split(/[?#]/)[0].split("/").pop();
     if (page === "shelf.html") {
       event.preventDefault();
       if (state === "shelf") return;
-      if (state === "counter") {
-        hideCounter();
-        walkCounterToShelf();
-      } else if (member) goToShelf();
-      else if (state === "street") browse();
+      // a guest in the street only looks in at the window; everywhere else the shelf is one walk away
+      if (state === "street" && !member) browse();
       else if (state === "window") comeIn();
+      else goTo("shelf");
     } else if (page === "members.html") {
       event.preventDefault();
-      if (state === "shelf") walkShelfToCounter();
-      else if (state === "street" || state === "window") comeIn({ focus: link.getAttribute("href").includes("#sign-in") ? "signin-username" : undefined });
-    } else if (page === "catalogue.html" && state === "shelf") {
+      if (state === "street" || state === "window") comeIn({ focus: href.includes("#sign-in") ? "signin-username" : undefined });
+      else goTo("counter", { focus: href.includes("#sign-in") ? "signin-username" : undefined });
+    } else if (page === "catalogue.html") {
       event.preventDefault();
-      walkToCatalogue();
-    } else if (page === "films.html" && state === "shelf") {
-      saveSpot(); // you come back to the same place on the wall
+      goTo("aisle");
+    } else if (page === "films.html") {
+      event.preventDefault();
+      if (href.includes("#edit-card")) goTo("counter", { edit: true });
+      else goTo("corner");
     }
   };
   document.addEventListener("click", onHeaderClick, true);
@@ -2188,13 +2244,410 @@ export async function start(options) {
     ? Store.onChange(async (who) => {
         const before = member ? member.id : null;
         member = who;
-        applyRoom();
+        if (!editing) applyRoom(); // while you edit your card the room follows the form, until you save or cancel
+        renderNav();
+        if (aisle) aisle.memberChanged();
+        if (corner) corner.memberChanged();
         if ((who ? who.id : null) === before || state !== "shelf") return;
         await refreshMember();
         renderStamps();
         loadStock();
       })
     : null;
+
+  /* =====================================================================
+     15b. FREE MOVEMENT: the navigation bar, walks between any two places, your card at the counter
+     The stops of a walk are named by DiscoStreetLogic.routeSteps (tested); here they become points.
+     Every walk goes the same way with reduced motion, only 25% shorter (walk() / flightSeconds).
+     ===================================================================== */
+  const HALL = { pos: P(0.1, 1.68, -3.2), look: P(0.0, 1.7, -4.6) };
+  const DOOR_IN = [
+    { pos: P(0.0, 1.72, 4.6), look: P(0.0, 1.78, -1.5) },
+    { pos: P(0.0, 1.68, 1.2), look: P(0.0, 1.72, -4.2) },
+    { pos: P(0.0, 1.68, -0.8), look: P(0.0, 1.6, -5.5) },
+  ];
+  const FROM_WINDOW = { pos: P(-1.7, 1.72, 3.8), look: P(-0.4, 1.78, -0.4) };
+  // From the hall into the aisle: along the front of the shop, then in between the two units.
+  const AISLE_WAY = [
+    { pos: P(0.9, 1.68, -1.5), look: P(2.2, 1.7, -2.0) },
+    { pos: P(2.7, 1.66, -1.3), look: P(3.46, 1.66, -2.6) },
+    { pos: P(3.46, 1.64, -2.1), look: P(3.46, 1.64, -3.6) },
+  ];
+  // Down the aisle and round the end of it into the corner.
+  const CORNER_TAIL = [
+    { pos: P(3.46, 1.64, -4.9), look: P(3.6, 1.64, -6.2) },
+    { pos: P(3.65, 1.66, -6.2), look: P(3.7, 1.64, -7.6) },
+  ];
+
+  /** The last point of a walk into each place (where the camera stands when it arrives). */
+  const approaches = {
+    counter: () => [
+      { pos: P(0.0, 2.4, -5.0), look: P(0.0, 1.3, -6.3) },
+      { pos: COUNTER.pos, look: COUNTER.look },
+    ],
+    shelf: () => {
+      const end = shelfPose(L.clampStroll(strollTarget, range));
+      return [
+        { pos: P(-1.5, 1.68, -4.0), look: P(-3.2, 1.72, -4.9) },
+        { pos: end.pos, look: end.look },
+      ];
+    },
+    aisle: () => {
+      const pose = L.aislePose(aisle.arrivalZ(), 0);
+      return [...AISLE_WAY, { pos: v3(pose.pos), look: v3(pose.look) }];
+    },
+    corner: () => {
+      const pose = L.cornerPose(1);
+      return [...AISLE_WAY, ...CORNER_TAIL, { pos: v3(pose.pos), look: v3(pose.look) }];
+    },
+  };
+
+  function framesFor(steps, from) {
+    const frames = [];
+    steps.forEach((step) => {
+      if (step === "door-in") frames.push(...(from.fromWindow ? [FROM_WINDOW] : []), ...DOOR_IN);
+      else if (step === "door-out") frames.push(...DOOR_IN.slice().reverse(), { pos: STREET.pos, look: STREET.look });
+      else if (step === "hall") frames.push(HALL);
+      else if (step === "aisle-to-corner") frames.push(...CORNER_TAIL, { pos: v3(L.cornerPose(1).pos), look: v3(L.cornerPose(1).look) });
+      else if (step === "corner-to-aisle") {
+        const pose = L.aislePose(aisle.arrivalZ(), 0);
+        frames.push(...CORNER_TAIL.slice().reverse(), { pos: v3(pose.pos), look: v3(pose.look) });
+      } else if (step.startsWith("in:")) frames.push(...approaches[step.slice(3)]());
+      else if (step.startsWith("out:")) frames.push(...approaches[step.slice(4)]().slice(0, -1).reverse());
+    });
+    return frames;
+  }
+
+  let placesReady = null;
+  /** The aisle and your films are made the first time you need them (one more texture atlas each). */
+  function ensurePlaces() {
+    if (placesReady) return placesReady;
+    placesReady = (async () => {
+      await ensureShelfScripts();
+      const [{ createAisle }, { createCorner }] = await Promise.all([
+        import(new URL(`./street3d-aisle.js${VERSION_QUERY}`, import.meta.url).href),
+        import(new URL(`./street3d-corner.js${VERSION_QUERY}`, import.meta.url).href),
+      ]);
+      const common = {
+        THREE,
+        scene,
+        camera,
+        L,
+        Store,
+        logic: window.RecsysLogic,
+        stats: window.DiscoStats,
+        makeShop: (layout) => createShop({ THREE, scene, camera, L, maxAniso, gray, layout }),
+        getJson,
+        getMember: () => member,
+        openCase,
+        needsFrame,
+        grayable: (object) => gray.patchObject(object),
+        reduced,
+        el,
+        goTo: (target) => goTo(target),
+        editCard: (options) => goTo("counter", { edit: true, ...(options || {}) }),
+        refreshMember,
+      };
+      aisle = createAisle(common);
+      corner = createCorner(common);
+      gray.patchObject(scene);
+    })();
+    placesReady.catch((e) => {
+      placesReady = null;
+      console.warn("street3d: the aisle and your films could not be made", e);
+    });
+    return placesReady;
+  }
+
+  function leavePlace() {
+    hideCounter();
+    hideEdit();
+    hideBar();
+  }
+
+  /** What has to be ready when the camera arrives (it loads while the camera walks). */
+  function prepareFor(target) {
+    if (target === "counter") return prepareCounter().catch(() => {});
+    if (target === "shelf") return prepareShelf().catch((e) => console.warn("street3d: the shelf could not be prepared", e));
+    if (target === "aisle") return aisle.prepare().catch((e) => console.warn("street3d: the aisle could not be prepared", e));
+    if (target === "corner") {
+      return refreshMember()
+        .then(() => corner.prepare())
+        .catch((e) => console.warn("street3d: your films could not be prepared", e));
+    }
+    return Promise.resolve();
+  }
+
+  /** The camera has arrived: the bars and the keyboard of the place come on. */
+  function arrive(target, options) {
+    if (target === "street") {
+      setState("street");
+      setUrl(false);
+      ambience("street");
+    } else if (target === "counter") {
+      if (options && options.edit && member) showEdit(options);
+      else showCounter(options && options.focus);
+    } else if (target === "shelf") {
+      strollZ = L.clampStroll(strollTarget, range);
+      enterShelfState();
+    } else if (target === "aisle") {
+      setState("aisle");
+      setUrl("aisle");
+      ambience("shop");
+      aisle.show();
+    } else if (target === "corner") {
+      setState("corner");
+      setUrl("corner");
+      ambience("shop");
+      corner.show();
+    }
+    needsFrame();
+  }
+
+  /**
+   * Walks to a place of the shop, from wherever you are: the street (doors close behind you), the counter,
+   * your shelf, the catalogue aisle or your films. options: { edit: true } at the counter shows your card and
+   * its tools; { focus } a field of the counter.
+   */
+  async function goTo(target, options) {
+    const opts = options || {};
+    if (state === "flying" || state === "leaving" || dvdOpen) return;
+    if (target === "corner" && !member) target = "counter"; // a guest has no corner
+    if (target === "counter" && opts.edit && !member) delete opts.edit;
+    const fromWindow = state === "window";
+    const from = L.placeOfState(state);
+    if (fromWindow && target === "street") return backFromWindow();
+    if (from === target) {
+      if (target === "counter" && opts.edit && !editing) {
+        hideCounter();
+        showEdit(opts);
+      } else if (target === "counter" && !opts.edit && editing) {
+        hideEdit();
+        showCounter(opts.focus);
+      }
+      return;
+    }
+    try {
+      await ensurePlaces();
+    } catch (e) {
+      // no aisle or corner in this browser: the 2D page does the same job
+      if (target === "aisle" || target === "corner") {
+        if (window.DiscoView) window.DiscoView.forceTwoD();
+        leave(target === "aisle" ? "catalogue.html" : "films.html");
+        return;
+      }
+    }
+    if (state === "flying" || state === "leaving") return; // another walk started while the files loaded
+    editReturn = from === "street" ? "street" : from;
+    leavePlace();
+    navPlace = target;
+    syncNav();
+    // the aisle and the corner start on their own side, so that the walk ends where the camera will stand
+    if (target === "aisle") aisle.setCamera(aisle.arrivalZ(), 0);
+    if (target === "corner") corner.setCamera(1);
+    const route = L.routeSteps(from, target);
+    const frames = framesFor(route.steps, { fromWindow });
+    const ready = prepareFor(target);
+    walk({
+      pos: frames.map((f) => f.pos),
+      look: frames.map((f) => f.look),
+      seconds: Math.max(2.2, Math.min(5.2, 0.8 + 0.55 * frames.length)),
+      doors: route.doors,
+      closeAt: 0.62,
+      delay: route.doors === "open" ? 0.26 : 0,
+      fov: target === "street" || target === "shelf" ? FOV.street : FOV.counter,
+      onDone: async () => {
+        await ready;
+        arrive(target, opts);
+      },
+    });
+  }
+
+  /* ---------- the navigation bar ---------- */
+  // The 3D navigation lives IN the header: its buttons take the place of the links of the header (same place, same
+  // style, the current place marked active) while the 3D shop runs, and the links come back when it stops.
+  let navSaved = null;
+  function buildNav() {
+    const root = document.querySelector("#site-header .site-nav");
+    if (!root) return null;
+    navSaved = Array.from(root.childNodes);
+    const header = document.getElementById("site-header");
+    if (header) header.classList.add("site-header--3d"); // one row, like the 2D header (components.css)
+    return root;
+  }
+
+  function restoreNav() {
+    if (!nav || !navSaved) return;
+    nav.textContent = "";
+    navSaved.forEach((node) => nav.appendChild(node));
+    nav.classList.remove("is-busy");
+    const header = document.getElementById("site-header");
+    if (header) header.classList.remove("site-header--3d");
+    navSaved = null;
+  }
+
+  function renderNav() {
+    if (!nav) return;
+    nav.textContent = "";
+    L.navItems(member, navPlace).forEach((item) => {
+      const button = el("button", "site-nav__link");
+      // the long label on a wide window, the short one on a narrower one (css); the full name is always the accessible name
+      button.append(el("span", "nav-long", item.label), el("span", "nav-short", item.short));
+      if (item.short !== item.label) {
+        button.setAttribute("aria-label", item.label);
+        button.title = item.label;
+      }
+      button.type = "button";
+      button.dataset.place = item.id;
+      button.addEventListener("click", () => goTo(item.id));
+      nav.appendChild(button);
+    });
+    syncNav();
+  }
+
+  function syncNav() {
+    if (!nav) return;
+    const busy = state === "flying" || state === "leaving";
+    nav.classList.toggle("is-busy", busy);
+    const items = L.navItems(member, navPlace);
+    nav.querySelectorAll("button").forEach((button) => {
+      const item = items.find((i) => i.id === button.dataset.place);
+      const on = Boolean(item && item.active);
+      button.classList.toggle("site-nav__link--active", on);
+      if (on) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  /* ---------- your card at the counter: the desk shows your card big and its tools as paper ---------- */
+  let editBox = null;
+  let editReturn = "shelf";
+  let editCleanup = null;
+
+  function hideEdit() {
+    if (editCleanup) editCleanup();
+    editCleanup = null;
+    if (!editBox) return;
+    editBox.remove();
+    editBox = null;
+    const was = editing;
+    editing = false;
+    if (was) {
+      body.classList.remove("entry--3d-edit");
+      roomOverride = null; // the shop goes back to the room of your card
+      applyRoom();
+    }
+  }
+
+  /** Leaves the desk after Save or Cancel: back to where you came from (the counter itself stays at the counter). */
+  function finishEdit() {
+    hideEdit();
+    if (editReturn === "counter") showCounter();
+    else goTo(editReturn || "shelf");
+  }
+
+  async function showEdit(options) {
+    const Editor = window.DiscoCardEditor;
+    const Card = window.DiscoCard;
+    const who = await refreshMember();
+    if (!who || !Editor || !Card) {
+      showCounter();
+      return;
+    }
+    hideCounter();
+    hideEdit();
+    editing = true;
+    body.classList.add("entry--3d-edit");
+    setState("counter");
+    setUrl("counter");
+    ambience("shop");
+
+    editBox = el("div", "street-edit");
+    editBox.setAttribute("role", "region");
+    editBox.setAttribute("aria-label", "Edit your card at the counter");
+    const desk = el("div", "edit-desk");
+    const middle = el("div", "edit-desk__card");
+    const paperCard = el("section", "edit-desk__paper edit-desk__paper--card");
+    const paperGenres = el("section", "edit-desk__paper edit-desk__paper--genres");
+    desk.append(paperGenres, middle, paperCard);
+    editBox.appendChild(desk);
+    document.body.appendChild(editBox);
+    layoutEdit();
+
+    const drawCard = (form) => {
+      middle.textContent = "";
+      const shown = window.DiscoCardEditor.previewMember(who, form || {}, null);
+      middle.appendChild(Card.render(shown, { size: "big" }));
+    };
+    drawCard(null);
+
+    const cardForm = Editor.createCardForm({
+      member: who,
+      mode: html.getAttribute("data-mode") === "light" ? "light" : "dark",
+      preview: false,
+      titleId: "edit-card-title",
+      onPreview: (form) => {
+        drawCard(form);
+        if (window.DiscoStreet) window.DiscoStreet.applyRoomAccent(form.card_style); // the whole shop changes room, live
+      },
+      onSaved: async () => {
+        await refreshMember();
+        if (Shell) Shell.toast("Your card is updated");
+        finishEdit();
+      },
+      onCancel: () => finishEdit(),
+    });
+    paperCard.appendChild(cardForm.element);
+
+    function showGenresSummary() {
+      paperGenres.textContent = "";
+      const box = el("div", "dialog__body");
+      box.appendChild(el("h2", "dialog__title", "Favourite genres"));
+      const list = who.favourite_genres || [];
+      box.appendChild(el("p", "", list.length ? list.join(" · ") : "No favourite genres yet."));
+      const edit = el("button", "button button--secondary", "Edit favourite genres");
+      edit.type = "button";
+      edit.addEventListener("click", showGenresForm);
+      box.appendChild(edit);
+      paperGenres.appendChild(box);
+      return edit;
+    }
+    function showGenresForm() {
+      const form = Editor.createGenresForm({
+        member: who,
+        apiBase: API_BASE,
+        titleId: "edit-genres-title",
+        onSaved: async (genres) => {
+          who.favourite_genres = genres;
+          await refreshMember();
+          if (Shell) Shell.toast("Favourite genres saved");
+          showGenresSummary();
+        },
+        onCancel: () => showGenresSummary(),
+      });
+      paperGenres.textContent = "";
+      paperGenres.appendChild(form.element);
+      form.load();
+    }
+    showGenresSummary();
+    if (options && options.genres) showGenresForm();
+
+    const onKeyEdit = (event) => {
+      if (event.key === "Escape" && editBox) {
+        event.stopPropagation();
+        finishEdit();
+      }
+    };
+    document.addEventListener("keydown", onKeyEdit, true);
+    editCleanup = () => document.removeEventListener("keydown", onKeyEdit, true);
+
+    requestAnimationFrame(() => editBox && editBox.classList.add("is-on"));
+    if (!(options && options.genres)) cardForm.focus();
+  }
+
+  function layoutEdit() {
+    if (editBox) editBox.style.setProperty("--s", String(L.deskScale(window.innerWidth, window.innerHeight)));
+  }
 
   /* =====================================================================
      16. THE LOOP (stops while the tab is hidden, the DVD case is open and after the fade)
@@ -2258,6 +2711,13 @@ export async function start(options) {
       strollZ += (strollTarget - strollZ) * Math.min(1, dt * 7);
     }
     shop.update(dt);
+    if (aisle) aisle.update(dt);
+    if (corner) corner.update(dt);
+    if (props) {
+      // Noir: black and white while you are inside (the street stays as it is for everybody)
+      gray.uniform.value = props.grayscale ? indoor : 0;
+      props.update(neonClock);
+    }
 
     // camera
     smoothX += (mouseX - smoothX) * Math.min(1, dt * 3.5);
@@ -2287,6 +2747,12 @@ export async function start(options) {
       lookAt.copy(pose.look);
       if (!reduced) lookAt.z -= smoothX * 0.18;
       camera.lookAt(lookAt);
+    } else if ((state === "aisle" && aisle) || (state === "corner" && corner)) {
+      const pose = (state === "aisle" ? aisle : corner).pose();
+      camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+      lookAt.set(pose.look[0], pose.look[1], pose.look[2]);
+      camera.lookAt(lookAt);
+      if (state === "corner") corner.layoutCard(); // the framed card follows the camera, after it moved
     }
   }
 
@@ -2336,6 +2802,7 @@ export async function start(options) {
     comeIn,
     browse,
     goToShelf,
+    goTo,
     skip,
     dispose,
     get state() {
@@ -2367,7 +2834,13 @@ export async function start(options) {
     window.removeEventListener("keydown", onSkip, true);
     if (typeof stopStore === "function") stopStore();
     if (counterApi) counterApi.destroy();
+    hideEdit();
+    if (aisle) aisle.dispose();
+    if (corner) corner.dispose();
+    window.removeEventListener("resize", layoutEdit);
+    restoreNav();
     [counterBox, bar && bar.root, windowBar, keyList, anchor, probe].forEach((node) => node && node.remove());
+    if (props) props.dispose();
     shop.dispose();
     scene.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
@@ -2380,14 +2853,17 @@ export async function start(options) {
     renderer.dispose();
     renderer.forceContextLoss();
     [fadeEl, vignette, hud, canvas].forEach((node) => node.remove());
-    body.classList.remove("entry--3d-busy", "entry--3d-counter", "entry--3d-shelf");
+    body.classList.remove("entry--3d-busy", "entry--3d-counter", "entry--3d-shelf", "entry--3d-aisle", "entry--3d-corner", "entry--3d-edit");
     if (header) header.hidden = true;
     if (credit) credit.hidden = true;
+    document.dispatchEvent(new CustomEvent("disco:view", { detail: { mode: "2d" } }));
   }
 
   /* ---------- the hooks other parts use ---------- */
   window.DiscoStreet = Object.assign(window.DiscoStreet || {}, {
     onAmbience: (window.DiscoStreet && window.DiscoStreet.onAmbience) || null,
+    /** Where you are while the 3D shop runs ("street" | "counter" | "shelf"), null when it does not (js/view.js). */
+    place: () => (disposed ? null : place),
     /** The single entry point that puts a room on the inside of the shop (null: the member's room again). */
     applyRoomAccent(roomId) {
       roomOverride = roomId || null;
@@ -2396,9 +2872,47 @@ export async function start(options) {
   });
 
   // The first picture, then the loop. The posters load in the background.
+  gray.patchObject(scene); // every material of the scene gets the Noir switch before the first picture
+  nav = buildNav();
+  renderNav();
   loopReady = true;
-  refreshTwoD();
-  if (opts.startAt === "shelf") {
+  document.dispatchEvent(new CustomEvent("disco:view", { detail: { mode: "3d" } }));
+  loadWindowPosters(); // every way in: the window is there when you walk back to the street
+  const startAt = opts.startAt === "corner" && !member ? "counter" : opts.startAt; // a guest has no corner
+  /** Stand inside the shop with the doors open (a reload, or back from a 2D page). */
+  const stepInside = (pose) => {
+    doorTarget = 1;
+    doorAngle = 1.54;
+    applyDoors();
+    camera.position.copy(pose.pos);
+    lookAt.copy(pose.look);
+    camera.lookAt(lookAt);
+    indoor = 1;
+  };
+  if (startAt === "counter") {
+    // Back from the 2D counter or a reload: stand over the desk, the doors open.
+    stepInside({ pos: v3(POSES.counter.pos), look: v3(POSES.counter.look) });
+    setFov(FOV.counter);
+    if (opts.edit && member) await showEdit({});
+    else await showCounter(opts.focus);
+  } else if (startAt === "aisle" || startAt === "corner") {
+    try {
+      await ensurePlaces();
+      const place = startAt === "aisle" ? aisle : corner;
+      if (startAt === "aisle") aisle.setCamera(aisle.arrivalZ(), 0);
+      else corner.setCamera(1);
+      const pose = place.pose();
+      stepInside({ pos: v3(pose.pos), look: v3(pose.look) });
+      setFov(FOV.counter);
+      await prepareFor(startAt);
+      arrive(startAt);
+    } catch (e) {
+      console.warn("street3d: the aisle or your films could not start, the 2D page does the same", e);
+      if (window.DiscoView) window.DiscoView.forceTwoD();
+      restoreNav(); // the header gets its own links back
+      throw e;
+    }
+  } else if (startAt === "shelf") {
     // Back from a 2D page or a reload: stand at the shelf, the doors open.
     doorTarget = 1;
     doorAngle = 1.54;
@@ -2412,9 +2926,9 @@ export async function start(options) {
     strollZ = L.clampStroll(strollTarget, range);
     enterShelfState();
   } else {
-    loadWindowPosters();
     ambience("street");
   }
+  window.addEventListener("resize", layoutEdit);
   renderer.render(scene, camera);
   startLoop();
   return controller;

@@ -266,10 +266,10 @@
     return `Aisle · ${genreButtonText(list)}`;
   }
 
-  /** Text of the genre dropdown button: "Genre", "Sci-Fi" or "Sci-Fi +2". */
+  /** Text of the genre dropdown button (the label "Genre" is above it): "All genres", "Sci-Fi" or "Sci-Fi +2". */
   function genreButtonText(genres) {
     const list = Array.isArray(genres) ? genres : [];
-    if (!list.length) return "Genre";
+    if (!list.length) return "All genres";
     return list.length === 1 ? list[0] : `${list[0]} +${list.length - 1}`;
   }
 

@@ -11,6 +11,7 @@
  *   fanLayout(n)               rotation and offset of each card of the fan
  *   avatarLabel(id)            "Fox avatar", "3D glasses avatar"
  *   welcomeText(member)        "Welcome back, Carla"
+ *   entryView(member)          what the entry sign shows now: { signedIn, welcome } (read again whenever the member changes)
  *   carryParams(href, search)  a link to another page that keeps ?store= and ?api=
  *
  * Works in the browser as window.DiscoCounter and in Node with require() for the tests.
@@ -112,6 +113,11 @@
     return name ? `Welcome back, ${name}` : "Welcome back";
   }
 
+  /** What the entry sign over the street shows for the member who is signed in now (null: a guest). */
+  function entryView(member) {
+    return member ? { signedIn: true, welcome: welcomeText(member) } : { signedIn: false, welcome: "" };
+  }
+
   /**
    * A link to another page of the shop that keeps the test switches of this
    * address (?store=mock, ?api=…). Other parameters and the #hash of href stay.
@@ -138,6 +144,7 @@
     fanLayout,
     avatarLabel,
     welcomeText,
+    entryView,
     carryParams,
   };
 

@@ -8,8 +8,13 @@
  * boxes use a solid cell of the atlas. Cell and slot maths are in js/street-logic.js
  * (tested). No audio, no DOM except the canvases.
  *
- *   const shop = createShop({ THREE, scene, camera, L, maxAniso })
- *   shop.setStock(rows, { guestSign })   rows from DiscoStreetLogic.shelfRows; boxes grow in, old ones drop out
+ *   const shop = createShop({ THREE, scene, camera, L, maxAniso, gray, layout })
+ *     gray    js/street3d-gray.js: the boxes keep their colour where aSat is 1 (the box you point at or focus)
+ *     layout  where the boxes and the plaques stand (default: the library wall):
+ *               slot(row, i)    -> { x, y, z, ry }  bottom centre of box i of a row; ry turns it about y (0 faces +x)
+ *               plaque(row)     -> { x, y, z, ry } | null  where the title of a row hangs
+ *   shop.setStock(rows, { guestSign, stickerOf })   rows from DiscoStreetLogic.shelfRows; boxes grow in, old ones drop out
+ *                                         stickerOf(movie) -> { top: "4.4" | "", tag: "Seen ★4" | "" } drawn on the poster
  *   shop.update(dt)                      animations (call every frame while the wall is in view)
  *   shop.pick(clientX, clientY)          { type: "box", index, movie } | { type: "sign" } | null
  *   shop.setHover(hit)                   the hovered box tilts out a little
@@ -21,9 +26,16 @@ const BOX = { depth: 0.05, height: 0.34, width: 0.24 };
 const BOX_X = -5.05; // front of the box, against the niche of the library wall
 const SHELF_X = -4.95;
 
-export function createShop({ THREE, scene, camera, L, maxAniso }) {
+const WALL_LAYOUT = (L) => ({
+  slot: (row, i) => ({ x: BOX_X, y: L.ROW_Y[row], z: L.slotZ(i), ry: 0 }),
+  plaque: (row) => ({ x: SHELF_X + 0.002, y: row === 0 ? 2.165 : 1.355, z: L.slotZ(0) - 0.4, ry: 0 }),
+});
+
+export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) {
   const group = new THREE.Group();
   scene.add(group);
+  const where = layout || WALL_LAYOUT(L);
+  const isWall = !layout;
 
   /* ---------- the atlas ---------- */
   const SIZE = L.ATLAS_SIZE;
@@ -44,6 +56,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
     roughness: 0.55,
     metalness: 0.0,
   });
+  if (gray) gray.patch(material, { perVertex: true });
   let dirty = false;
   let sinceUpload = 1;
   let generation = 0;
@@ -93,6 +106,55 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
     dirty = true;
   }
 
+  const roundRect = (x, y, w, h, r) => (ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h));
+
+  /** The TOP sticker (a gold tag, top right) and the tag (mustard, bottom left: "Seen ★4", "4★"), drawn on a cell. */
+  function drawStickers(cell, info) {
+    if (!info || (!info.top && !info.tag)) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cell.x, cell.y, cell.w, cell.h);
+    ctx.clip();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (info.top) {
+      const cx = cell.x + cell.w - 46;
+      const cy = cell.y + 50;
+      ctx.translate(cx, cy);
+      ctx.rotate(0.12);
+      ctx.fillStyle = "#e0b43c";
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      roundRect(-34, -34, 68, 68, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1b1512";
+      ctx.font = '700 26px "Special Elite", "Courier New", monospace';
+      ctx.fillText(info.top, 0, -8);
+      ctx.font = '700 18px "Special Elite", "Courier New", monospace';
+      ctx.fillText("TOP", 0, 16);
+      ctx.rotate(-0.12);
+      ctx.translate(-cx, -cy);
+    }
+    if (info.tag) {
+      ctx.font = '600 25px "Special Elite", "Courier New", monospace';
+      const w = Math.min(cell.w - 20, ctx.measureText(info.tag).width + 26);
+      const x = cell.x + 10;
+      const y = cell.y + cell.h - 52;
+      ctx.translate(x + w / 2, y + 20);
+      ctx.rotate(-0.07);
+      ctx.fillStyle = "#d9a441";
+      ctx.beginPath();
+      roundRect(-w / 2, -20, w, 40, 6);
+      ctx.fill();
+      ctx.fillStyle = "#1b1512";
+      ctx.fillText(info.tag, 0, 2);
+    }
+    ctx.restore();
+    dirty = true;
+  }
+
   /** A poster as an image. fetch + blob (not <img crossOrigin>): Safari can reuse a cached copy that has no CORS headers. */
   async function posterImage(url) {
     let res;
@@ -138,6 +200,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
       }
     }
     uv.needsUpdate = true;
+    g.setAttribute("aSat", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); // 0 grey .. 1 colour (Noir)
     return g;
   }
 
@@ -162,9 +225,36 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
     return mesh;
   }
 
-  function addPlaque(text, rowIndex, z) {
-    const y = rowIndex === 0 ? 2.165 : 1.355;
-    const mesh = textPlane(text, 0.95, 0.075, (c, w, h, t) => {
+  // The look of the shelf titles: the dark brass plaque, or (Cottage) a wood plaque (js/street3d-props.js).
+  let plaqueStyle = { kind: "default" };
+
+  function drawWoodPlaque(c, w, h, t) {
+    const colors = plaqueStyle.colors || {};
+    c.fillStyle = colors.plaque || "#a0703f";
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      c.strokeStyle = `rgba(60,30,10,${0.08 + (i % 4) * 0.04})`;
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(0, (i * 7.3) % h);
+      c.bezierCurveTo(w * 0.3, ((i * 7.3) % h) + 3, w * 0.7, ((i * 7.3) % h) - 3, w, (i * 11.1) % h);
+      c.stroke();
+    }
+    c.strokeStyle = "#5a3a1c";
+    c.lineWidth = 5;
+    c.strokeRect(2, 2, w - 4, h - 4);
+    c.fillStyle = colors.plaqueInk || "#2b1608";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = `600 ${Math.round(h * 0.62)}px "Cormorant Garamond", Georgia, serif`;
+    c.fillText(t, w / 2, h / 2 + 1);
+  }
+
+  function addPlaque(text, rowIndex) {
+    const at = where.plaque(rowIndex);
+    if (!at) return;
+    const wood = plaqueStyle.kind === "wood";
+    const mesh = textPlane(text, 0.95, 0.075, wood ? drawWoodPlaque : (c, w, h, t) => {
       c.fillStyle = "#1c1612";
       c.fillRect(0, 0, w, h);
       c.strokeStyle = "#c8a76e";
@@ -176,9 +266,29 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
       c.font = `${Math.round(h * 0.56)}px "DM Serif Display", Georgia, serif`;
       c.fillText(t, w / 2, h / 2 + 1);
     });
-    mesh.position.set(SHELF_X + 0.002, y, z);
+    mesh.position.set(at.x, at.y, at.z);
+    mesh.rotation.y = Math.PI / 2 + at.ry;
+    mesh.userData.plaque = { text, rowIndex };
     group.add(mesh);
     decor.push(mesh);
+  }
+
+  /** Changes the look of the shelf titles now ({ kind: "default" | "wood", colors }). */
+  function setPlaqueStyle(style) {
+    const next = style && style.kind === "wood" ? style : { kind: "default" };
+    if (next.kind === plaqueStyle.kind && next.kind === "default") return;
+    plaqueStyle = next;
+    decor
+      .filter((m) => m.userData.plaque)
+      .forEach((m) => {
+        const { text, rowIndex } = m.userData.plaque;
+        group.remove(m);
+        decor.splice(decor.indexOf(m), 1);
+        m.geometry.dispose();
+        m.material.map.dispose();
+        m.material.dispose();
+        addPlaque(text, rowIndex);
+      });
   }
 
   function addGuestSign(z) {
@@ -234,27 +344,32 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
       const offset = guestSign && r === 1 ? 1 : 0;
       row.movies.forEach((movie, i) => {
         const cell = L.atlasCell(flat, generation);
+        const stickers = options && options.stickerOf ? options.stickerOf(movie) : null;
         drawCover(cell, movie);
+        drawStickers(cell, stickers);
         const mesh = new THREE.Mesh(boxGeometry(cell), material);
-        mesh.position.set(BOX_X, L.ROW_Y[r], L.slotZ(i + offset));
-        mesh.rotation.z = 0.05;
+        const at = where.slot(r, i + offset);
+        mesh.position.set(at.x, at.y, at.z);
+        mesh.rotation.set(0, at.ry, 0.05);
         mesh.scale.y = 0.001;
         group.add(mesh);
-        const box = { mesh, index: flat, movie, hover: 0, t: 0, delay: 0.2 + flat * 0.02, leaving: false, hidden: false };
+        const box = { mesh, base: at, index: flat, movie, hover: 0, sat: 0, t: 0, delay: 0.2 + flat * 0.02, leaving: false, hidden: false };
         boxes.push(box);
         if (movie.poster_url) {
           const mine = generation;
           posterImage(movie.poster_url)
             .then((img) => {
-              if (mine === generation) drawPoster(cell, img);
+              if (mine !== generation) return;
+              drawPoster(cell, img);
+              drawStickers(cell, stickers);
             })
             .catch((e) => console.warn(`street3d: poster of "${movie.title}" did not load, its cover stays`, e));
         }
         flat += 1;
       });
-      addPlaque(row.title, r, L.slotZ(0) - 0.4);
+      addPlaque(row.title, r);
     });
-    if (guestSign) addGuestSign(L.slotZ(0));
+    if (guestSign && isWall) addGuestSign(L.slotZ(0));
     return flat;
   }
 
@@ -286,8 +401,15 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
       const want = hovered && hovered.type === "box" && hovered.index === b.index ? 1 : 0;
       b.hover += (want - b.hover) * Math.min(1, dt * 10);
       b.mesh.rotation.z = 0.05 - b.hover * 0.3;
-      b.mesh.position.x = BOX_X + b.hover * 0.035;
+      b.mesh.position.x = b.base.x + Math.cos(b.base.ry) * b.hover * 0.035;
+      b.mesh.position.z = b.base.z - Math.sin(b.base.ry) * b.hover * 0.035;
       b.mesh.visible = !b.hidden;
+      if (Math.abs(b.sat - b.hover) > 0.01 || (b.hover === 0 && b.sat !== 0)) {
+        b.sat = b.hover < 0.01 ? 0 : b.hover; // the box you point at shows its poster in colour (Noir)
+        const attribute = b.mesh.geometry.attributes.aSat;
+        attribute.array.fill(b.sat);
+        attribute.needsUpdate = true;
+      }
       return true;
     });
     if (signMesh) {
@@ -361,5 +483,5 @@ export function createShop({ THREE, scene, camera, L, maxAniso }) {
     scene.remove(group);
   }
 
-  return { group, setStock, update, pick, setHover, screenRect, setHidden, count, dispose };
+  return { group, setStock, setPlaqueStyle, update, pick, setHover, screenRect, setHidden, count, dispose };
 }

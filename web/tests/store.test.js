@@ -389,6 +389,17 @@ test("api: a guest asks for recommendations without a token", async () => {
   assert.equal(call.headers.Authorization, undefined);
 });
 
+test("api: guest: true asks as a guest even when a member is signed in (the shop window)", async () => {
+  const { store, fake } = apiStore();
+  await store.signInDemo("jose");
+  await store.recommend({ n: 16, guest: true });
+  const call = fake.calls[fake.calls.length - 1];
+  assert.deepEqual(call.body, { n: 16 });
+  assert.equal(call.headers.Authorization, undefined);
+  await store.recommend({ n: 5 });
+  assert.ok(fake.calls[fake.calls.length - 1].headers.Authorization);
+});
+
 test("api: onboarding films and movie details use the new endpoints when they answer", async () => {
   const { store, fake } = apiStore();
   await store.signInDemo("kairi");
@@ -585,6 +596,15 @@ test("mock: recommend sends the ratings, n, and only one of genre or mood", asyn
   assert.deepEqual(call.body.ratings[10], { movie_id: 1, rating: 3 });
   assert.equal(call.headers.Authorization, undefined);
   await rejects(store.recommend({ genre: "Comedy", mood: "relaxed" }), { status: 422 });
+});
+
+test("mock: guest: true sends no ratings for a signed-in member", async () => {
+  const { store, fake } = mockStore();
+  await store.signInDemo("carla");
+  await store.recommend({ n: 8, guest: true });
+  assert.equal(fake.calls[fake.calls.length - 1].body.ratings, undefined);
+  await store.recommend({ n: 8 });
+  assert.ok(fake.calls[fake.calls.length - 1].body.ratings.length > 0);
 });
 
 test("mock: a guest's recommend sends no ratings", async () => {

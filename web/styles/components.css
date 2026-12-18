@@ -1674,9 +1674,9 @@ html.sheet-open {
 .aisle-bar .field input,
 .aisle-bar .field select,
 .genre-drop__button {
-  min-height: 40px;
-  padding-top: 7px;
-  padding-bottom: 7px;
+  /* the five filters are exactly the same height, so that the labels and the boxes line up */
+  height: 44px;
+  min-height: 44px;
 }
 
 .aisle-bar__search {
@@ -1692,8 +1692,16 @@ html.sheet-open {
 }
 
 .genre-drop__button {
-  padding-left: 14px;
-  padding-right: 14px;
+  /* looks like the selects next to it (same height, same text size), with the label "Genre" above */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 1rem;
+  line-height: normal;
+  text-align: left;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
@@ -1703,14 +1711,18 @@ html.sheet-open {
 }
 
 .genre-drop__button::after {
-  content: " ▾";
+  content: "▾";
+}
+
+.aisle-bar__genre {
+  min-width: 150px;
 }
 
 .genre-drop__panel {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
+  z-index: 40; /* above the floating Surprise me button (z-index 20) and the header */
   display: grid;
   gap: 10px;
   justify-items: start;
@@ -5225,6 +5237,17 @@ html.dvd-open {
 
 .aisle3d .genre-drop {
   position: relative;
+}
+
+.aisle3d__genre {
+  min-width: 150px;
+}
+
+.aisle3d__filters .field input,
+.aisle3d__filters .field select,
+.aisle3d__filters .genre-drop__button {
+  height: 44px;
+  min-height: 44px;
 }
 
 .aisle3d__summary:empty {

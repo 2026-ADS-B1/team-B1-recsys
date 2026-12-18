@@ -291,7 +291,7 @@ export function createAisle(ctx) {
     });
 
     const drop = el("div", "genre-drop");
-    const genreButton = el("button", "genre-drop__button", "Genre");
+    const genreButton = el("button", "genre-drop__button", "All genres");
     genreButton.type = "button";
     genreButton.setAttribute("aria-expanded", "false");
     const genrePanel = el("div", "genre-drop__panel");
@@ -305,13 +305,24 @@ export function createAisle(ctx) {
     genrePanel.append(el("p", "hint", "Choose one or more genres: we show the movies that have at least one of them."), options, clear);
     drop.append(genreButton, genrePanel);
 
-    panel.append(field("Search by title", search, "aisle3d__search"), field("Director", director, "aisle3d__search"), field("Decade", decade), drop, field("Sort", order));
+    // the same order as the 2D catalogue bar: Search · Director · Genre · Decade · Sort (Genre has its label above, like the others)
+    const genreField = el("div", "field aisle3d__genre");
+    genreButton.id = "aisle3d-genre";
+    const genreLabel = el("label", "", "Genre");
+    genreLabel.htmlFor = genreButton.id;
+    genreField.append(genreLabel, drop);
+    panel.append(field("Search by title", search, "aisle3d__search"), field("Director", director, "aisle3d__search"), genreField, field("Decade", decade), field("Sort", order));
     root.append(row, status, panel);
     document.body.appendChild(root);
 
     function openGenres(open) {
       genrePanel.hidden = !open;
       genreButton.setAttribute("aria-expanded", String(open));
+      if (!open) return;
+      // keep the list inside the window: it scrolls inside when it is taller than what is left
+      genrePanel.style.maxHeight = "";
+      const rect = genrePanel.getBoundingClientRect();
+      genrePanel.style.maxHeight = `${Math.max(160, Math.min(rect.height, window.innerHeight - rect.top - 16))}px`;
     }
     filters.addEventListener("click", () => {
       const open = panel.hidden;
@@ -351,7 +362,8 @@ export function createAisle(ctx) {
     const shelf = getMember() ? "Your shelf" : "Popular shelf";
     setLabel(bar.back, `← ${shelf}`, "← Shelf", `Back to ${shelf.toLowerCase()}`);
     bar.genreButton.textContent = text;
-    bar.genreButton.setAttribute("aria-label", query.state.genres.length ? `${text}, genre filter: ${query.state.genres.join(", ")}` : "Genre");
+    if (query.state.genres.length) bar.genreButton.setAttribute("aria-label", `Genre: ${query.state.genres.join(", ")}`);
+    else bar.genreButton.removeAttribute("aria-label"); // the label "Genre" above names it; its text says All genres
     bar.clear.hidden = query.state.genres.length === 0;
     bar.options.querySelectorAll("input").forEach((box) => {
       box.checked = query.state.genres.includes(box.value);

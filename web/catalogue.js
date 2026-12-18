@@ -118,10 +118,9 @@
     });
     const text = L.genreButtonText(state.genres);
     els.genreButton.textContent = text;
-    els.genreButton.setAttribute(
-      "aria-label",
-      state.genres.length ? `${text}, genre filter: ${state.genres.join(", ")}` : "Genre"
-    );
+    // none chosen: the label "Genre" above the button names it (its text says All genres)
+    if (state.genres.length) els.genreButton.setAttribute("aria-label", `Genre: ${state.genres.join(", ")}`);
+    else els.genreButton.removeAttribute("aria-label");
     els.clearGenres.hidden = state.genres.length === 0;
     els.sign.textContent = L.aisleTitle(state.genres);
   }
@@ -129,6 +128,19 @@
   function openGenres(open) {
     els.genrePanel.hidden = !open;
     els.genreButton.setAttribute("aria-expanded", String(open));
+    if (open) keepInside(els.genrePanel); // inside the window: it scrolls inside when it is taller than what is left
+  }
+
+  /** Keeps a dropdown panel inside the window (not under the bottom edge, not past the right edge); phones use the sheet. */
+  function keepInside(panel) {
+    if (phone.matches) return;
+    panel.style.maxHeight = "";
+    panel.style.left = "";
+    const rect = panel.getBoundingClientRect();
+    const room = window.innerHeight - rect.top - 16;
+    panel.style.maxHeight = `${Math.max(160, Math.min(rect.height, room))}px`;
+    const over = rect.right - (window.innerWidth - 12);
+    if (over > 0) panel.style.left = `${-over}px`;
   }
 
   async function loadGenres() {

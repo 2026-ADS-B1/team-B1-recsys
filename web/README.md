@@ -591,8 +591,8 @@ The **Catalogue** link in the header opens the shop's aisles. It shows the movie
 
 - **Aisle sign** (the heading): `The whole shop`, `Aisle · Sci-Fi` or `Aisle · Sci-Fi +2`
   (`aisleTitle`).
-- **Filter bar:** search by title, director, decade, **Genre** (a dropdown with checkboxes:
-  movies with **at least one** of the chosen genres; the button says `Genre`, `Sci-Fi` or
+- **Filter bar** (in this order, the same in the 3D aisle): Search · Director · **Genre** · Decade · Sort. Search by title, director, decade, **Genre** (a dropdown with checkboxes:
+  movies with **at least one** of the chosen genres; the label `Genre` is above it like the others and the button says `All genres`, `Sci-Fi` or
   `Sci-Fi +2`; "Clear genres" inside; "(no genres listed)" is not offered), **Sort** (*Most
   rated*, *Best rated*, *Newest*, *Oldest*). All work together; changing
   one goes back to the first page. There is only the grid: the shelf view of the catalogue is the 3D aisle.

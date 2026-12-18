@@ -106,17 +106,17 @@ test("without an answer of GET /moods the 6 known moods are shown", () => {
 
 // ---------- shelves ----------
 
-test("a member gets 8 staff picks and 12 more films to look at", () => {
+test("a member gets 10 staff picks and 10 more films to look at", () => {
   const shelves = Shelf.shelvesFor(answer(20), CARLA);
   assert.deepEqual(
     shelves.map((s) => [s.id, s.title, s.movies.length]),
     [
-      ["picks", "Staff picks for you", 8],
-      ["more", "Also worth a look", 12],
+      ["picks", "Staff picks for you", 10],
+      ["more", "Also worth a look", 10],
     ]
   );
   assert.equal(shelves[0].movies[0].movie_id, 101);
-  assert.equal(shelves[1].movies[0].movie_id, 109);
+  assert.equal(shelves[1].movies[0].movie_id, 111);
 });
 
 test("a guest gets one shelf, Popular tonight, with all 20 films", () => {

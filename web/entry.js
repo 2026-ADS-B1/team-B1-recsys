@@ -10,12 +10,15 @@
  *
  * Links keep ?store= and ?api= of the address (DiscoCounter.carryParams).
  *
- * 3D street (PR13): when DiscoStreetLogic.canUse3D says yes (flag street3d on,
- * window at least 900 px wide, WebGL), js/street3d.js is loaded (import(), only
- * then) and the same buttons walk through the street. If anything fails, the 2D
- * sign stays (the error goes to the console only). Reduced motion keeps the 3D
- * street and every walk (25% shorter, see js/street-logic.js).
- * index.html?shop=shelf starts at the 3D shelf wall (js/shop-redirect.js sends shelf.html here).
+ * 3D street (PR13): when DiscoStreetLogic.shouldStart3D says yes (flag street3d on,
+ * window at least 900 px wide, WebGL, and the view is "3d": the default on desktop unless the
+ * visitor chose 2D with the header switch), js/street3d.js is loaded (import(), only
+ * then) and the same buttons walk through the street. "Opening the store…" shows at once;
+ * if the scene is not ready in 8 s or anything fails, the 2D sign stays (the error goes to
+ * the console only). Reduced motion keeps the 3D street and every walk (25% shorter, see
+ * js/street-logic.js).
+ * index.html?shop=shelf, counter, aisle or corner starts at that place of the shop (js/shop-redirect.js
+ * sends shelf.html, members.html, catalogue.html and films.html here; &edit=card shows your card at the counter). In the 2D sign, "Walk in 3D" is the way back to 3D.
  */
 (function () {
   "use strict";
@@ -30,23 +33,21 @@
     link.setAttribute("href", Counter.carryParams(link.getAttribute("href"), search));
   });
 
-  const member = Store ? Store.current() : null;
-  if (member) {
-    document.getElementById("entry-welcome").textContent = Counter.welcomeText(member);
-    document.getElementById("entry-guest").hidden = true;
-    document.getElementById("entry-member").hidden = false;
+  // The sign shows the member who is signed in NOW: it is drawn again whenever the member changes
+  // (sign in at the counter, switch member, sign out, card edits), never kept from the page load.
+  function renderMember(who) {
+    const view = Counter.entryView(who);
+    document.getElementById("entry-welcome").textContent = view.welcome;
+    document.getElementById("entry-guest").hidden = view.signedIn;
+    document.getElementById("entry-member").hidden = !view.signedIn;
   }
+  const member = Store ? Store.current() : null;
+  renderMember(member);
+  if (Store) Store.onChange(renderMember);
 
   // ---------- the 3D street ----------
 
-  function webglAvailable() {
-    try {
-      const canvas = document.createElement("canvas");
-      return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
-    } catch (e) {
-      return false;
-    }
-  }
+  const webglAvailable = () => (window.DiscoView ? window.DiscoView.webglAvailable() : false);
 
   function reducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -62,47 +63,68 @@
   function show2D() {
     document.body.classList.remove("entry--3d-loading", "entry--3d");
     document.getElementById("street3d").hidden = true;
+    const header = document.getElementById("site-header");
+    if (header) header.hidden = true; // the 2D sign has no header
+    document.dispatchEvent(new CustomEvent("disco:view", { detail: { mode: "2d" } }));
   }
 
-  // index.html?shop=shelf: shelf.html sends you here when the 3D street is on (js/shop-redirect.js).
-  const shopEntry = new URLSearchParams(search).get("shop") === "shelf";
+  // index.html?shop=shelf or ?shop=counter: the 2D pages send you here when the view is 3D
+  // (js/shop-redirect.js), and the header switch comes here from them.
+  const shopParam = new URLSearchParams(search).get("shop");
+  const shopEntry = ["shelf", "counter", "aisle", "corner"].includes(shopParam) ? shopParam : null;
+  const editCard = new URLSearchParams(search).get("edit") === "card"; // ?shop=counter&edit=card
 
-  /** Back to the 2D shelf for good (this tab): used when the 3D shelf cannot start. */
-  function goTo2DShelf() {
-    try {
-      window.sessionStorage.setItem("disco.street3d", "off");
-    } catch (e) {
-      /* the flag stays as it is */
-    }
-    window.location.replace(Counter.carryParams("shelf.html", search));
+  /** Back to the 2D page of the place for good (this tab): used when the 3D shop cannot start. */
+  function goTo2DPlace() {
+    if (window.DiscoView) window.DiscoView.forceTwoD(); // this tab only; the saved choice stays
+    const page = { counter: "members.html", aisle: "catalogue.html", corner: "films.html" }[shopEntry] || "shelf.html";
+    window.location.replace(Counter.carryParams(page, search) + (editCard ? "#edit-card" : window.location.hash));
   }
+
+  /** The 3D shop gets this long to be ready; after that the 2D page stays (first visits and slow networks). */
+  const READY_MS = 8000;
 
   async function startStreet() {
     const container = document.getElementById("street3d");
     container.hidden = false;
     document.body.classList.add("entry--3d-loading");
+    let gaveUp = false;
     let street = null;
+
+    function giveUp(why, error) {
+      if (gaveUp) return;
+      gaveUp = true;
+      console.warn(`The 3D street ${why}, using the 2D page.`, error || "");
+      if (street) street.dispose();
+      if (shopEntry) goTo2DPlace();
+      else show2D();
+    }
+
+    const timer = setTimeout(() => giveUp("was not ready in 8 seconds"), READY_MS);
     try {
       const module = await import(sibling("js/street3d.js"));
-      street = await module.start({
+      const hash = window.location.hash;
+      const created = await module.start({
         container,
         search,
         member,
         reducedMotion: reducedMotion(),
-        startAt: shopEntry ? "shelf" : null,
+        startAt: shopEntry,
+        edit: editCard,
+        focus: hash === "#sign-in" ? "signin-username" : hash === "#join" ? "join-name" : undefined,
       });
+      if (gaveUp) {
+        created.dispose(); // too late: the 2D page is already there
+        return;
+      }
+      street = created;
     } catch (error) {
-      console.warn("The 3D street could not start, using the 2D sign.", error);
-      if (shopEntry) goTo2DShelf();
-      else show2D();
+      clearTimeout(timer);
+      giveUp("could not start", error);
       return;
     }
-    street.onFail = (error) => {
-      console.warn("The 3D street stopped, using the 2D sign.", error);
-      street.dispose();
-      if (shopEntry) goTo2DShelf();
-      else show2D();
-    };
+    clearTimeout(timer);
+    street.onFail = (error) => giveUp("stopped", error);
 
     container.querySelector(".street3d__loading").hidden = true;
     document.body.classList.remove("entry--3d-loading");
@@ -128,18 +150,29 @@
     });
   }
 
+  // The 2D sign has no header: where 3D is possible it gets its own small way into the 3D street.
+  function offer3D() {
+    const button = document.getElementById("entry-view");
+    if (!button || !window.DiscoView || !window.DiscoView.available()) return;
+    button.hidden = false;
+    button.addEventListener("click", () => window.DiscoView.toggle());
+  }
+
   const config = window.DiscoConfig || {};
   if (
     Logic &&
-    Logic.canUse3D({
+    Logic.shouldStart3D({
       width: window.innerWidth,
       reducedMotion: reducedMotion(),
       webgl: config.street3d === true && webglAvailable(), // no test context when the flag is off
       flag: config.street3d === true,
+      view: config.view,
     })
   ) {
     startStreet();
   } else if (shopEntry) {
-    goTo2DShelf(); // asked for the 3D shelf where 3D is not possible
+    goTo2DPlace(); // asked for a 3D place where 3D is not wanted or possible
+  } else {
+    offer3D();
   }
 })();

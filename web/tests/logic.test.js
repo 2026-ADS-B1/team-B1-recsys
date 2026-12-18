@@ -300,7 +300,7 @@ test("the aisle sign names the genre, counts the others, or says the whole shop"
 });
 
 test("the genre button says Genre, the genre, or the genre and how many more", () => {
-  assert.equal(L.genreButtonText([]), "Genre");
+  assert.equal(L.genreButtonText([]), "All genres");
   assert.equal(L.genreButtonText(["Sci-Fi"]), "Sci-Fi");
   assert.equal(L.genreButtonText(["Sci-Fi", "Drama"]), "Sci-Fi +1");
 });

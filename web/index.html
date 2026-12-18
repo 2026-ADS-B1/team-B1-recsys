@@ -29,7 +29,7 @@
         document.documentElement.setAttribute("data-mode", mode);
         /* a themed room's CSS is loaded here, before the first paint (js/theme.js removes it if the room changes) */
         if (themed.indexOf(room) >= 0) {
-          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.39" />');
+          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.43" />');
         }
       })();
     </script>
@@ -42,7 +42,7 @@
         } catch (e) {
           if (innerWidth < 900) return;
         }
-        ["vendor/three/three.module.min.js", "js/street3d.js?v=6.10.39"].forEach(function (href) {
+        ["vendor/three/three.module.min.js", "js/street3d.js?v=6.10.43"].forEach(function (href) {
           var link = document.createElement("link");
           link.rel = "modulepreload";
           link.href = href;
@@ -50,10 +50,10 @@
         });
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.39" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.39" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.39" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.39" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.43" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.43" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.43" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.43" />
   </head>
   <body class="entry-page">
     <!-- Only shown by the 3D street (js/street3d.js); the 2D entry has no header. -->
@@ -103,30 +103,31 @@
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.39"></script>
-    <script src="js/rooms.js?v=6.10.39"></script>
-    <script src="js/theme.js?v=6.10.39"></script>
-    <script src="js/rooms-deco.js?v=6.10.39"></script>
-    <script src="js/sheet.js?v=6.10.39"></script>
-    <script src="js/session.js?v=6.10.39"></script>
-    <script src="js/member.js?v=6.10.39"></script>
-    <script src="js/store.js?v=6.10.39"></script>
-    <script src="js/street-logic.js?v=6.10.39"></script>
-    <script src="js/view.js?v=6.10.39"></script>
-    <script src="js/shell.js?v=6.10.39"></script>
+    <script src="js/config.js?v=6.10.43"></script>
+    <script src="js/rooms.js?v=6.10.43"></script>
+    <script src="js/theme.js?v=6.10.43"></script>
+    <script src="js/rooms-deco.js?v=6.10.43"></script>
+    <script src="js/sheet.js?v=6.10.43"></script>
+    <script src="js/session.js?v=6.10.43"></script>
+    <script src="js/member.js?v=6.10.43"></script>
+    <script src="js/store.js?v=6.10.43"></script>
+    <script src="js/street-logic.js?v=6.10.43"></script>
+    <script src="js/view.js?v=6.10.43"></script>
+    <script src="js/music.js?v=6.10.43"></script>
+    <script src="js/shell.js?v=6.10.43"></script>
     <!-- Used by the 3D street (the counter and the shop-window posters); harmless in the 2D entry. -->
-    <script src="js/states.js?v=6.10.39"></script>
-    <script src="js/card.js?v=6.10.39"></script>
-    <script src="js/counter.js?v=6.10.39"></script>
-    <script src="js/avatar-picker.js?v=6.10.39"></script>
-    <script src="js/logic.js?v=6.10.39"></script>
+    <script src="js/states.js?v=6.10.43"></script>
+    <script src="js/card.js?v=6.10.43"></script>
+    <script src="js/counter.js?v=6.10.43"></script>
+    <script src="js/avatar-picker.js?v=6.10.43"></script>
+    <script src="js/logic.js?v=6.10.43"></script>
     <!-- Used by the 3D aisle (catalogue), your films corner and editing your card at the counter. -->
-    <script src="js/genres-picker.js?v=6.10.39"></script>
-    <script src="js/profile.js?v=6.10.39"></script>
-    <script src="js/stats.js?v=6.10.39"></script>
-    <script src="js/catalogue-query.js?v=6.10.39"></script>
-    <script src="js/card-editor.js?v=6.10.39"></script>
-    <script src="members.js?v=6.10.39"></script>
-    <script src="entry.js?v=6.10.39"></script>
+    <script src="js/genres-picker.js?v=6.10.43"></script>
+    <script src="js/profile.js?v=6.10.43"></script>
+    <script src="js/stats.js?v=6.10.43"></script>
+    <script src="js/catalogue-query.js?v=6.10.43"></script>
+    <script src="js/card-editor.js?v=6.10.43"></script>
+    <script src="members.js?v=6.10.43"></script>
+    <script src="entry.js?v=6.10.43"></script>
   </body>
 </html>

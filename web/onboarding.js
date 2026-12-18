@@ -16,7 +16,9 @@
  * a rating only repaints its own tile and the stamp card.
  *
  * Everything about members and ratings goes through js/store.js. The rules (stamps,
- * next poster, stamp turn, step) are in js/onboarding-logic.js.
+ * next poster, stamp turn, step) are in js/onboarding-logic.js, and what is kept track of (the queue
+ * of films, what was skipped or rated, the search) is js/onboarding-session.js, shared with the
+ * New members corner of the 3D shop. This file only draws.
  * "Finish later" (always visible) goes to the shelf, which shows how many stamps are
  * left. Coming back resumes: step 2 when there are favourite genres, the stamps
  * start from n_ratings (#193).
@@ -67,27 +69,17 @@
     count: byId("ob-count"),
   };
 
-  const state = {
-    member: null,
-    target: O.DEFAULT_TARGET,
-    base: 0, // ratings the member had before this visit (they already stamp the card)
-    seed: "",
-    picked: [],
-    allGenres: [],
-    queue: [], // films from the store not on the screen yet
-    shown: new Set(), // every film put on the grid, ever
-    skipped: new Set(),
-    mine: new Map(), // movie_id -> rating, all the member's ratings known here
-    prior: new Set(), // films rated before this visit (they are already in `base`)
+  const session = window.DiscoOnboardingSession.create({ Store, apiBase: API_BASE });
+  // The data (target, base, mine, shown, ...) is the session's; this file adds what only the screen needs.
+  const state = Object.assign(session.state, {
     tiles: new Map(), // suggestions: movie_id -> { item, film, skip }
     resultTiles: new Map(), // search results: movie_id -> { item, film, skip }
     touched: new Set(), // films rated or changed while a search was open
     query: "", // the search text now on the screen ("" = suggestions)
-    exhausted: false,
     busy: false,
     stamped: 0,
     finished: false,
-  };
+  });
 
   const touchQuery = window.matchMedia ? window.matchMedia(TOUCH_QUERY) : null;
   const reduceQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -105,7 +97,7 @@
     window.location.replace(Counter.carryParams("members.html", search));
   }
 
-  const stampsNow = () => O.stampsFilled(state.base + O.newStamps(state.mine, state.prior), state.target);
+  const stampsNow = session.stampsNow;
 
   // ---------- steps ----------
 
@@ -121,11 +113,7 @@
     States.loading(els.state);
     els.step1.hidden = true;
     try {
-      if (!state.allGenres.length) {
-        const res = await fetch(`${API_BASE}/genres`, { headers: { Accept: "application/json" } });
-        if (!res.ok) throw new Error(`/genres answered ${res.status}`);
-        state.allGenres = L.filterableGenres((await res.json()).genres || []);
-      }
+      await session.loadGenres();
     } catch (e) {
       States.error(els.state, { onRetry: loadGenres });
       return;
@@ -155,7 +143,7 @@
     els.genresError.hidden = true;
     els.next.disabled = true;
     try {
-      state.member.favourite_genres = await Store.setGenres(state.picked);
+      await session.setGenres(state.picked);
     } catch (e) {
       els.genresError.textContent =
         e && e.detail && e.status !== 0 ? e.detail : "Be kind, rewind. The shop is closed for a moment.";
@@ -168,31 +156,10 @@
 
   // ---------- the films ----------
 
-  /** More films into the queue, never ones that are on the screen, skipped, rated or queued. */
-  async function refill() {
-    const exclude = new Set([...state.shown, ...state.skipped, ...state.mine.keys()]);
-    state.queue.forEach((film) => exclude.add(film.movie_id));
-    const films = await Store.onboardingMovies({ n: O.POSTERS_AT_ONCE, exclude: Array.from(exclude) });
-    const fresh = films.filter((film) => film && !exclude.has(film.movie_id));
-    if (!fresh.length) state.exhausted = true;
-    state.queue.push(...fresh);
-  }
-
-  /** The next film to put on the grid, or null when the shop has no more. */
-  async function takeFilm() {
-    let film = O.nextPoster(state.queue, state.shown, state.skipped, state.mine);
-    if (!film && !state.exhausted) {
-      await refill();
-      film = O.nextPoster(state.queue, state.shown, state.skipped, state.mine);
-    }
-    if (!film) return null;
-    state.queue = state.queue.filter((f) => f.movie_id !== film.movie_id);
-    state.shown.add(film.movie_id);
-    return film;
-  }
+  const takeFilm = session.takeFilm;
 
   function syncMore() {
-    els.more.hidden = state.exhausted && !O.nextPoster(state.queue, state.shown, state.skipped, state.mine);
+    els.more.hidden = !session.canTakeMore();
   }
 
   async function addFilms(count) {
@@ -319,26 +286,19 @@
   }
 
   function onRated(film, value) {
-    const before = stampsNow();
     const id = film.movie_id;
-    if (value === null) {
-      state.mine.delete(id);
-      if (state.prior.delete(id)) state.base = Math.max(0, state.base - 1); // an old rating is removed
-    } else {
-      state.mine.set(id, value);
-    }
+    const result = session.rate(id, value);
     if (state.query) state.touched.add(id);
     paintRating(id); // only this tile; the grid is not drawn again
     drawCard();
-    const now = stampsNow();
-    if (now > before) Shell.toast("Rating saved");
-    if (O.isComplete(now, state.target)) complete();
+    if (result.added) Shell.toast("Rating saved");
+    if (result.complete) complete();
   }
 
   async function skipFilm(film) {
     const tile = state.tiles.get(film.movie_id);
     if (!tile || state.mine.has(film.movie_id)) return;
-    state.skipped.add(film.movie_id);
+    session.skip(film.movie_id);
     state.tiles.delete(film.movie_id);
     let next = null;
     try {
@@ -438,12 +398,8 @@
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     searchAbort = controller;
     try {
-      const url = `${API_BASE}/movies?search=${encodeURIComponent(text)}&order=most_rated&page_size=${SEARCH_SIZE}`;
-      const res = await fetch(url, { headers: { Accept: "application/json" }, signal: controller ? controller.signal : undefined });
-      if (!res.ok) throw new Error(`/movies answered ${res.status}`);
-      const data = await res.json();
+      const found = await session.search(text, controller ? controller.signal : undefined);
       if (token !== searchToken) return; // an older query: ignore it
-      const found = O.mergeRated(Array.isArray(data.movies) ? data.movies : [], state.mine).slice(0, SEARCH_SIZE);
       States.clear(els.resultsState);
       if (!found.length) {
         States.empty(els.resultsState, { title: "No films found. Try another title.", hint: "" });
@@ -537,17 +493,6 @@
     showStep(2);
     States.clear(els.state);
     els.hint.textContent = `Rate the films you know to fill your card (${state.target} stamps). Low ratings count too.`;
-    state.seed = state.member.id != null ? state.member.id : state.member.username || "";
-    state.base = state.member.n_ratings || 0;
-    // The ratings from before: a film rated again from the search adds no stamp.
-    try {
-      (await Store.ratings()).forEach((r) => {
-        state.mine.set(r.movie_id, r.rating);
-        state.prior.add(r.movie_id);
-      });
-    } catch (e) {
-      /* without them the search cannot mark old ratings; stamps still count from n_ratings */
-    }
     buildBoxes();
     drawCard(true);
     if (O.isComplete(stampsNow(), state.target)) {
@@ -576,8 +521,7 @@
       toCounter();
       return;
     }
-    state.target = state.member.onboarding_target || O.DEFAULT_TARGET;
-    state.picked = (state.member.favourite_genres || []).slice();
+    await session.start(state.member); // the target, the stamps so far, the ratings from before
 
     if (O.stepFor(state.member) === 2) {
       startRating();

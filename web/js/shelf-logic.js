@@ -24,9 +24,13 @@
     picks: "Staff picks for you",
     more: "Also worth a look",
     popular: "Popular tonight",
-    // Below the card target (or with nothing liked yet) the films are the popular ones.
-    popularMember: "Popular tonight — your picks will appear as you rate",
+    // Below the card target (or with nothing liked yet) the films are the popular ones. The plaque only says
+    // "Popular tonight"; the explanation goes in the bar (a plaque is small and must never overflow).
+    popularMember: "Popular tonight",
   };
+
+  /** The longer explanation next to the plaque of a member whose card is not full yet. */
+  const POPULAR_NOTE = "Your picks will appear as you rate.";
 
   const BANNER_LINK = "finish your card";
 
@@ -114,7 +118,7 @@
           { id: "picks", title: TITLES.picks, movies: movies.slice(0, PICKS) },
           { id: "more", title: TITLES.more, movies: movies.slice(PICKS) },
         ]
-      : [{ id: "popular", title: titles.picks, movies }];
+      : [{ id: "popular", title: titles.picks, note: titles.note || "", movies }];
     return shelves.filter((shelf) => shelf.movies.length > 0);
   }
 
@@ -128,7 +132,7 @@
   function shelfTitles({ member = null, likedCount = 0 } = {}) {
     if (!member) return { personal: false, subtitle: TITLES.popular, picks: TITLES.popular, more: "" };
     if (stampsToGo(member) > 0 || !(likedCount > 0)) {
-      return { personal: false, subtitle: TITLES.popular, picks: TITLES.popularMember, more: "" };
+      return { personal: false, subtitle: TITLES.popular, picks: TITLES.popularMember, more: "", note: POPULAR_NOTE };
     }
     return { personal: true, subtitle: subtitleFor(member), picks: TITLES.picks, more: TITLES.more };
   }
@@ -162,6 +166,7 @@
 
   const api = {
     BANNER_LINK,
+    POPULAR_NOTE,
     SHELF_SIZE,
     PICKS,
     MOODS,

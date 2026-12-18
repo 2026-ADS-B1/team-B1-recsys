@@ -104,7 +104,13 @@
     }
   }
 
+  // The brass bell on the desk: the shop welcomes you (only with the music on; js/music.js).
+  function ringBell() {
+    if (window.DiscoMusic) window.DiscoMusic.counterBell();
+  }
+
   function welcomeAndGo(member) {
+    ringBell();
     if (hooks.onSignedIn) {
       hooks.onSignedIn(member, { isNew: false });
       return;
@@ -311,6 +317,7 @@
     els.joinDesk.hidden = true;
     els.printStage.hidden = false;
     els.printStatus.textContent = "Printing your card…";
+    ringBell();
     els.printCard.textContent = "";
     const card = Card.render(member);
     els.printCard.appendChild(card);

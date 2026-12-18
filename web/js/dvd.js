@@ -1464,6 +1464,7 @@
     restoreSlot(ctx);
     document.removeEventListener("keydown", onKey, true);
     document.documentElement.classList.remove("dvd-open");
+    if (root.DiscoMusic && active === null) root.DiscoMusic.duck(false);
     if (!ctx.mobile) {
       const target = returnTarget(ctx);
       if (target) target.focus({ preventScroll: true });
@@ -1514,6 +1515,7 @@
       ctx.view.swap(similar);
     };
     active = ctx;
+    if (root.DiscoMusic) root.DiscoMusic.duck(true); // the music steps back while a case is open
 
     if (ctx.mobile) {
       ctx.view = buildSheet(ctx);

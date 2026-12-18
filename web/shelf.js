@@ -224,7 +224,9 @@
         row.appendChild(slot);
       });
 
-      section.append(heading, row);
+      section.append(heading);
+      if (shelf.note) section.append(el("p", "hint shelf__note", shelf.note));
+      section.append(row);
       els.shelves.appendChild(section);
     });
     els.surprise.hidden = state.movies.length === 0;

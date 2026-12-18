@@ -37,7 +37,7 @@
     store: "api",
     street3d: true,
     street3dDefault: "3d",
-    music: false,
+    music: true,
     themedRooms: true,
     pages: Object.freeze({ shelf: true, films: true, members: true, onboarding: true }),
   });

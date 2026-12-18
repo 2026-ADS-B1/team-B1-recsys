@@ -67,6 +67,10 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, `cssPath`, tested with Node |
 | `js/rooms-deco.js` | `DiscoDeco`: `cobwebPath(size, seed)` (the Haunted cobweb: 7 threads, 5 sagging rows), `cobwebSvg`, `spiderAnchor`; in the browser it sets the `--web-*` and `--spider-*` CSS variables used by `styles/rooms/haunted.css`; tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
+| `js/street3d-welcome.js` | The New members corner of the 3D shop: the stamp board, the "Pick your aisles" paper and the tasting shelf (onboarding in 3D) |
+| `js/onboarding-session.js` | `DiscoOnboardingSession`: what the onboarding keeps track of (queue of films, skipped, rated, search, stamps), shared by `onboarding.js` and the 3D corner; tested with Node |
+| `js/music.js` | `DiscoMusic`: lo-fi music generated with Web Audio (a flavour per room, a mix per place, two bells), off by default; the pure helpers (`flavourFor`, `mixFor`, `validateTracks`, `crossfadeGains`, `rampValues`, `buildPattern`, ...) tested with Node |
+| `audio/tracks.json` | one entry per music flavour (`general` plus the 7 themed rooms): a generated preset or a royalty-free file |
 | `js/shell.js` | `DiscoShell`: shared header (theme button, member chip and its menu, Sign in / Become a member for guests, and, on mobile, the Menu button), footer, toasts and `flash` (a toast for the next page); menu items, guest actions and `takeFlash` tested with Node |
 | `js/member.js` | `DiscoMember`: member helpers without HTML (`tasteOf`, `formatSince`, `displayNameOf`, the 13 avatars, sign-up / card / rating checks), tested with Node |
 | `js/store.js` | `DiscoStore`: the only door to members and ratings (real API by default, mock for tests and plan B), tested with Node |
@@ -275,7 +279,7 @@ per DVD box, the loop stops while the tab is hidden, while the DVD case is open 
 the renderer is disposed when you leave. The DVD case and the shelf logic load only when the shelf is needed.
 
 **Hooks.** `window.DiscoStreet.onAmbience(trackId, { mode })` is called with `"street"` outside and
-`"shop"` inside (PR15 sets it for the street sound; there is no audio here).
+`"shop"` inside; the sound itself is `js/music.js` (see **Lo-fi music** below).
 `window.DiscoStreet.applyRoomAccent(roomId)` is the single entry point that puts a room on the inside of the
 shop (`null` goes back to the member's room); Phase 2b hangs the signature props of the themed rooms on it.
 
@@ -807,6 +811,91 @@ change a CSS or JS file**, so browsers load the new one.
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
 default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` forces the 3D
 shop on or off for a test (the header 2D / 3D switch is the normal way).
+
+## Walking without walls, and the New members corner
+
+**Floor plan.** Every camera walk between two places goes through `routeWalk()` in `js/street3d.js`, which asks
+`DiscoStreetLogic.navPath(from, to)` (`js/street-logic.js`) for the shortest way along a small graph of waypoints on the
+open floor (`NAV_NODES`, `NAV_EDGES`: street, door, hall, desk, shelf, aisle, end of the aisle, your films, New members).
+The walls and furniture are boxes in metres (`WALL_BOXES`, with a 0.15 m clearance; the camera flies over the desk at 2.4 m).
+`tests/walking.test.js` checks that every waypoint is on open floor and that every route between every pair of places,
+also from the shop window, stays out of every wall box. **When you add furniture, add its box to `WALL_BOXES`**; when you
+add a place, add its waypoint and edges: the test then tells you if a walk would go through something.
+
+**New members corner = onboarding in 3D** (`index.html?shop=welcome`, `js/street3d-welcome.js`). Back-left, left of the
+desk, 3.8 m from the back wall (the whole board and the shelf fit at 1100, 1280 and 1440 px wide). On the wall the
+stamp board shows the real progress (`onboarding_target` boxes, stamped = ratings; each new rating stamps the next box,
+shorter with reduced motion). Step 1 (no favourite genres yet) is the "Pick your aisles" paper; step 2 is the tasting shelf
+with 12 films: point at or focus a box and the stars and "I haven't seen it" appear over it (HTML, nothing moves), "Load more
+films" restocks the shelf, the search field finds a film you remember. At the target the board says "Card complete!",
+the desk bell rings (music on) and the camera walks to your shelf, which restocks (toast "Your shelf has been restocked").
+"Finish later" walks back to your shelf. Brand-new members from the counter and "finish your card" on the shelf come here.
+The camera is measured for the window (`welcomeView()` in `js/street-logic.js`, a real projection): the closest it can
+stand with the top of the board below the bar and its note, the lowest boxes above the footer and the unit inside the window;
+a short window makes it stand further back (tested for 1440×900, 1280×800, 1100×700 and shorter). After a rating the box keeps the
+film for 0.6 s (0.3 s with reduced motion, the stamp is on the board at once), then swaps for the next film in the same slot, never
+one already shown or rated (`swapCandidate` in `js/onboarding-logic.js`); this is only the corner, the shelf, aisle and Your
+films keep rated films. The data side is `js/onboarding-session.js`, the same code as the 2D page (`onboarding.html`), which stays for mobile,
+narrow windows and 2D. The header 2D / 3D switch maps `onboarding.html` ↔ the corner.
+
+**Plaques** only say the short title ("Popular tonight", "Staff picks for you", "Also worth a look") and always fit:
+`fitPlaqueText()` shrinks the text and, if needed, ends it with "…". The longer explanation is in the bar, next to "N stamps to go".
+
+## Lo-fi music (`js/music.js`, #254)
+
+Soft lo-fi music made in the browser with Web Audio: **no audio files, no network request for audio, no library**,
+everything original. It is **off by default**; the speaker button in the header (and in the mobile Menu) turns it on,
+the choice is kept in `sessionStorage` (`disco.music`) so the next page continues. If the browser blocks the sound
+on the next page the speaker pulses gently (static with reduced motion) until it is clicked. The tab pauses the
+music while it is hidden. One master level (about −18 dB, soft compressor, master low-pass), no slider.
+
+**Room → flavour.** The member's room decides the flavour: tempo, key, chords, voices, one texture layer. Plain rooms
+(Walnut, Ebony, Cherry, Linen, Lavender) and guests share `general`. Changing the room (Edit your card, Switch member,
+Sign out) crossfades for 2 seconds. Mood and genre filters do **not** change the music.
+
+| Flavour | BPM | Key | Voices | Texture |
+|---|---|---|---|---|
+| general | 78 | D major | e-piano chords, round bass, boom-bap | vinyl crackle |
+| coquette | 74 | F major | music-box plucks, brushed drums | glockenspiel sparkle |
+| noir | 70 | C minor | horn-like pad, walking bass, brushes and ride | rain on a window |
+| haunted | 68 | A minor | theremin-like lead, half-time drums | wind and a creak |
+| punk | 86 | E minor | overdriven chord stabs, tight drums | tape hiss |
+| cottage | 72 | G major | plucked arpeggios (Karplus–Strong), shaker | fireplace and crickets |
+| retro-platformer | 82 | C major | pulse lead and arpeggio, noise drums | soft bit-crush |
+| retro-maze | 80 | A minor | triangle bass, pulse arpeggios, chip drums | soft bit-crush |
+
+The melodies are short motifs generated from the chord tones with a seeded random generator, so each room always
+sounds the same. **To change a flavour**, edit its `preset` in `audio/tracks.json` (tempo, `progression` of 4 chords of
+2 bars, `chords`, `lead`, `arp`, `bass`, `drums`, `texture`, `seed`); a test checks the file.
+
+**Place → mix.** `DiscoMusic.setPlace(place, seconds)`:
+
+| Place | Mix |
+|---|---|
+| street | muffled (low-pass about 600 Hz, −8 dB) as if through the glass; light rain (night), traffic hum, a car now and then; birds by day |
+| window | a bit clearer (1.2 kHz) |
+| doors / walking in | the filter opens while you cross the threshold; the street fades behind you |
+| counter | full, −2 dB |
+| shelf, aisle | full |
+| Your films | −3 dB, more reverb, softer drums |
+| DVD case open | −6 dB while open, back in 0.8 s |
+
+Night is a little darker and wetter, day a touch brighter. In 3D the walks tell the place (`opts.place` of `walk()` in
+`js/street3d.js`); on 2D pages the page decides (`placeOfPage`).
+
+**Bells** (only with the music on, never more than one a second): the **door bell** (a few quick tinkles) when the doors
+open or close in 3D and on "Come in" of the 2D sign; the **counter bell** (one soft ding) when you pick a card, sign in
+or print your card. The brass bell on the 3D desk is a button too ("Ring the bell").
+
+**Swap a flavour for a royalty-free file.** Put the file in `web/audio/` (a loopable mp3, ogg, m4a or wav) and replace
+the entry of that flavour in `audio/tracks.json`:
+
+```json
+"noir": { "type": "file", "src": "audio/noir-loop.mp3", "credit": "Author, licence (CC0), https://link" }
+```
+
+The file loops and crossfades like the generated music. `credit` is required: the footer then shows it instead of
+"Music generated in your browser". Check the licence first, and never commit a file without one. No code change is needed.
 
 ## Tests
 

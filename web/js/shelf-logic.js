@@ -13,9 +13,9 @@
 
   const L = typeof module !== "undefined" && module.exports ? require("./logic.js") : root.RecsysLogic;
 
-  /** How many films the shelf asks for: 8 staff picks + 12 more. */
+  /** How many films the shelf asks for: 10 staff picks + 10 more (the model is evaluated at k = 10, NDCG@10). */
   const SHELF_SIZE = 20;
-  const PICKS = 8;
+  const PICKS = 10;
 
   /** The 6 moods of the API (GET /moods), in the order of the pills. */
   const MOODS = ["relaxed", "adventurous", "romantic", "thrilling", "scary", "thoughtful"];
@@ -101,7 +101,7 @@
 
   /**
    * The shelves of the page from the answer of POST /recommend.
-   * Member: "Staff picks for you" (first 8) and "Also worth a look" (next 12).
+   * Member: "Staff picks for you" (first 10) and "Also worth a look" (next 10).
    * Guest: one shelf "Popular tonight". Empty shelves are left out.
    */
   function shelvesFor(data, member) {

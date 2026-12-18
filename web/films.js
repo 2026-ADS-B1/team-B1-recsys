@@ -27,9 +27,7 @@
   const Card = window.DiscoCard;
   const Counter = window.DiscoCounter;
   const Member = window.DiscoMember;
-  const Pickers = window.DiscoAvatarPicker;
-  const Genres = window.DiscoGenresPicker;
-  const Messages = window.RecsysProfile;
+  const Editor = window.DiscoCardEditor; // the forms of Edit your card and Favourite genres (shared with the 3D counter)
 
   const search = window.location.search;
   const API_BASE = (new URLSearchParams(search).get("api") || "").replace(/\/$/, "");
@@ -55,17 +53,9 @@
     none: byId("films-none"),
     list: byId("films-list"),
     cardDialog: byId("card-dialog"),
-    cardForm: byId("card-form"),
-    cardName: byId("card-name"),
-    cardUsername: byId("card-username"),
-    cardSave: byId("card-save"),
-    preview: byId("card-preview"),
-    rooms: byId("room-options"),
-    avatars: byId("avatar-options"),
+    cardBody: byId("card-dialog-body"),
     genresDialog: byId("genres-dialog"),
-    genresBox: byId("genres-box"),
-    genresError: byId("genres-error"),
-    genresSave: byId("genres-save"),
+    genresBody: byId("genres-dialog-body"),
   };
 
   const state = {
@@ -78,8 +68,6 @@
     genre: "",
     sort: "recent",
     shown: [], // the films on screen, in order (the DVD case goes through them)
-    allGenres: [],
-    picked: [],
   };
 
   function el(tag, className, text) {
@@ -300,74 +288,26 @@
 
   // ---------- Edit your card ----------
 
-  const checked = (name) => {
-    const input = els.cardForm.querySelector(`input[name="${name}"]:checked`);
-    return input ? input.value : "";
-  };
   const pageMode = () => document.documentElement.getAttribute("data-mode");
-
-  function formCard() {
-    return {
-      display_name: els.cardName.value.trim(),
-      card_style: checked("card_style"),
-      avatar: checked("avatar"),
-    };
-  }
-
-  function updatePreview() {
-    const form = formCard();
-    const card = Card.render(
-      Object.assign(memberWithTaste(state.member), form, { display_name: form.display_name || state.member.username })
-    );
-    els.preview.textContent = "";
-    els.preview.appendChild(card);
-  }
-
-  function showCardErrors(errors) {
-    els.cardForm.querySelectorAll("[data-error-for]").forEach((p) => {
-      p.textContent = errors[p.dataset.errorFor] || "";
-      p.hidden = !p.textContent;
-    });
-  }
 
   function openCardDialog() {
     if (!state.member || els.cardDialog.open) return;
-    els.cardName.value = state.member.display_name;
-    els.cardUsername.textContent = state.member.username;
-    Pickers.renderRooms(els.rooms, { selected: state.member.card_style, mode: pageMode() });
-    Pickers.render(els.avatars, { selected: state.member.avatar });
-    // A room that is not ready yet is shown as Walnut; it only changes if another one is picked.
-    els.cardForm.dataset.room = checked("card_style");
-    showCardErrors({});
-    els.cardSave.disabled = false;
-    updatePreview();
+    const form = Editor.createCardForm({
+      member: state.member,
+      mode: pageMode(),
+      taste: () => Member.tasteOf(state.ratings, state.details),
+      titleId: "card-dialog-title",
+      onSaved: (saved) => {
+        state.member = saved;
+        renderCard();
+        els.cardDialog.close();
+        Shell.toast("Your card is updated");
+      },
+      onCancel: () => els.cardDialog.close(),
+    });
+    els.cardBody.textContent = "";
+    els.cardBody.appendChild(form.element);
     els.cardDialog.showModal();
-  }
-
-  async function saveCard(event) {
-    event.preventDefault();
-    const form = formCard();
-    const changes = {};
-    if (form.display_name !== state.member.display_name) changes.display_name = form.display_name;
-    if (form.card_style !== els.cardForm.dataset.room) changes.card_style = form.card_style;
-    if (form.avatar !== state.member.avatar) changes.avatar = form.avatar;
-    if (!Object.keys(changes).length) {
-      els.cardDialog.close();
-      return;
-    }
-    showCardErrors({});
-    els.cardSave.disabled = true;
-    try {
-      // The card, the header chip and the room follow by themselves (Store.onChange).
-      state.member = await Store.updateCard(changes);
-      renderCard();
-      els.cardDialog.close();
-      Shell.toast("Your card is updated");
-    } catch (e) {
-      const missing = e && (e.status === 404 || e.status === 405);
-      showCardErrors(missing ? { form: "Coming soon" } : Counter.fieldErrorsFrom(e, "signup"));
-      els.cardSave.disabled = false;
-    }
   }
 
   function openFromHash() {
@@ -383,58 +323,23 @@
 
   // ---------- Edit favourite genres ----------
 
-  function syncGenresSave() {
-    const n = state.picked.length;
-    els.genresSave.disabled = n < 1 || n > 5;
-  }
-
-  function showGenresError(text) {
-    els.genresError.textContent = text || "";
-    els.genresError.hidden = !text;
-  }
-
-  async function openGenresDialog() {
-    showGenresError("");
-    els.genresBox.textContent = "";
-    els.genresSave.disabled = true;
+  function openGenresDialog() {
+    const form = Editor.createGenresForm({
+      member: state.member,
+      apiBase: API_BASE,
+      titleId: "genres-dialog-title",
+      onSaved: (genres) => {
+        state.member.favourite_genres = genres;
+        renderCard();
+        els.genresDialog.close();
+        Shell.toast("Favourite genres saved");
+      },
+      onCancel: () => els.genresDialog.close(),
+    });
+    els.genresBody.textContent = "";
+    els.genresBody.appendChild(form.element);
     els.genresDialog.showModal();
-    try {
-      if (!state.allGenres.length) {
-        const res = await fetch(`${API_BASE}/genres`, { headers: { Accept: "application/json" } });
-        if (!res.ok) throw new Error(`/genres answered ${res.status}`);
-        state.allGenres = L.filterableGenres((await res.json()).genres || []);
-      }
-    } catch (e) {
-      showGenresError("Be kind, rewind. The shop is closed for a moment.");
-      return;
-    }
-    state.picked = (state.member.favourite_genres || []).slice();
-    els.genresBox.textContent = "";
-    els.genresBox.appendChild(
-      Genres.render({
-        genres: state.allGenres,
-        selected: state.picked,
-        onChange: (selected) => {
-          state.picked = selected;
-          syncGenresSave();
-        },
-      })
-    );
-    syncGenresSave();
-  }
-
-  async function saveGenres() {
-    showGenresError("");
-    els.genresSave.disabled = true;
-    try {
-      state.member.favourite_genres = await Store.setGenres(state.picked);
-      renderCard();
-      els.genresDialog.close();
-      Shell.toast("Favourite genres saved");
-    } catch (e) {
-      showGenresError(Messages.profileErrorMessage(e && e.status, e && e.detail));
-      syncGenresSave();
-    }
+    form.load();
   }
 
   // ---------- start ----------
@@ -443,13 +348,7 @@
     byId("films-browse").href = Counter.carryParams("catalogue.html", search);
     byId("edit-card").addEventListener("click", openCardDialog);
     byId("edit-genres").addEventListener("click", openGenresDialog);
-    byId("card-cancel").addEventListener("click", () => els.cardDialog.close());
-    byId("genres-cancel").addEventListener("click", () => els.genresDialog.close());
-    els.cardForm.addEventListener("submit", saveCard);
-    els.cardForm.addEventListener("input", updatePreview);
-    els.cardForm.addEventListener("change", updatePreview);
     els.cardDialog.addEventListener("close", clearHash);
-    els.genresSave.addEventListener("click", saveGenres);
 
     document.querySelectorAll("[data-view], [data-filter]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -469,7 +368,7 @@
     window.addEventListener("hashchange", openFromHash);
     // The room swatches of the dialog follow dark / light.
     document.addEventListener("disco:theme", (event) => {
-      els.rooms.querySelectorAll(".room-option__swatch").forEach((s) => s.setAttribute("data-mode", event.detail.mode));
+      els.cardDialog.querySelectorAll(".room-option__swatch").forEach((s) => s.setAttribute("data-mode", event.detail.mode));
     });
 
     // Signed out (or another member, in another tab): this shelf is not theirs.

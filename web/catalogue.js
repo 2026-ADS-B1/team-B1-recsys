@@ -20,7 +20,6 @@
   const Store = window.DiscoStore;
   const Shell = window.DiscoShell;
   const Sheet = window.DiscoSheet;
-  const config = window.DiscoConfig || {};
 
   // Same address as the API (the API serves this page). Can be changed with ?api=http://host:port
   const API_BASE = (new URLSearchParams(window.location.search).get("api") || "").replace(/\/$/, "");
@@ -38,7 +37,6 @@
     genreButton: document.getElementById("genre-button"),
     genrePanel: document.getElementById("genre-panel"),
     genreOptions: document.getElementById("genre-options"),
-    shelfView: document.getElementById("view-shelf"),
     surprise: document.getElementById("surprise-button"),
     clearGenres: document.getElementById("clear-genres"),
     previous: document.getElementById("previous-page"),
@@ -51,11 +49,6 @@
     order: document.getElementById("order"),
   };
 
-  // What the user has chosen: page number, genres, search text, director, decade and order.
-  const state = { page: 1, genres: [], search: "", director: "", decade: "", order: "most_rated" };
-  let searchTimer = null;
-  let directorTimer = null;
-  let lastRequest = 0; // only the answer of the last request is shown
   let movies = []; // the films of the page on screen, in order (the DVD case goes through them)
   let seen = new Map(); // movie_id -> the member's rating (empty for a guest)
 
@@ -64,6 +57,23 @@
     const timer = setTimeout(() => controller.abort(), L.TIMEOUT_MS);
     return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
   }
+
+  // What the user has chosen (page, genres, search, director, decade, order) and what comes back:
+  // js/catalogue-query.js, shared with the 3D aisle. Only the answer of the last request is shown.
+  const query = window.DiscoCatalogueQuery.create({
+    logic: L,
+    fetchJson: async (path) => {
+      const response = await fetchWithTimeout(`${API_BASE}${path}`);
+      if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+      return response.json();
+    },
+    onChange: () => updateGenres(),
+    onLoading: (on) => setBusy(on),
+    onResult: (result) => showResult(result),
+    onEmpty: ({ hint }) => showEmpty(hint),
+    onError: () => showClosed(),
+  });
+  const state = query.state;
 
   // The API could not be reached: closed-shop state; Try again loads the genres
   // (if they are still missing) and the page again.
@@ -74,7 +84,7 @@
     States.error(els.state, {
       onRetry: () => {
         if (els.genreOptions.children.length === 0) loadGenres();
-        loadPage();
+        query.load();
       },
     });
   }
@@ -95,10 +105,7 @@
       const box = el("input");
       box.type = "checkbox";
       box.value = genre;
-      box.addEventListener("change", () => {
-        state.genres = L.toggleGenre(state.genres, genre);
-        chooseGenres();
-      });
+      box.addEventListener("change", () => query.toggleGenre(genre));
       label.append(box, el("span", "", genre));
       els.genreOptions.appendChild(label);
     });
@@ -111,23 +118,29 @@
     });
     const text = L.genreButtonText(state.genres);
     els.genreButton.textContent = text;
-    els.genreButton.setAttribute(
-      "aria-label",
-      state.genres.length ? `${text}, genre filter: ${state.genres.join(", ")}` : "Genre"
-    );
+    // none chosen: the label "Genre" above the button names it (its text says All genres)
+    if (state.genres.length) els.genreButton.setAttribute("aria-label", `Genre: ${state.genres.join(", ")}`);
+    else els.genreButton.removeAttribute("aria-label");
     els.clearGenres.hidden = state.genres.length === 0;
     els.sign.textContent = L.aisleTitle(state.genres);
-  }
-
-  function chooseGenres() {
-    state.page = 1;
-    updateGenres();
-    loadPage();
   }
 
   function openGenres(open) {
     els.genrePanel.hidden = !open;
     els.genreButton.setAttribute("aria-expanded", String(open));
+    if (open) keepInside(els.genrePanel); // inside the window: it scrolls inside when it is taller than what is left
+  }
+
+  /** Keeps a dropdown panel inside the window (not under the bottom edge, not past the right edge); phones use the sheet. */
+  function keepInside(panel) {
+    if (phone.matches) return;
+    panel.style.maxHeight = "";
+    panel.style.left = "";
+    const rect = panel.getBoundingClientRect();
+    const room = window.innerHeight - rect.top - 16;
+    panel.style.maxHeight = `${Math.max(160, Math.min(rect.height, room))}px`;
+    const over = rect.right - (window.innerWidth - 12);
+    if (over > 0) panel.style.left = `${-over}px`;
   }
 
   async function loadGenres() {
@@ -255,105 +268,62 @@
     els.pager.hidden = info.totalPages === 1; // nothing to move to
   }
 
-  async function loadPage() {
-    const request = ++lastRequest;
-    // The old list stays (dimmed) under the rewinding tape until the new one arrives.
-    States.loading(els.state);
-    els.section.classList.add("results--busy");
-    els.section.setAttribute("aria-busy", "true");
-    try {
-      const url = L.catalogueUrl(state);
-      const response = await fetchWithTimeout(`${API_BASE}${url}`);
-      if (request !== lastRequest) return; // the user typed again meanwhile
-      if (!response.ok) {
-        showClosed();
-        return;
-      }
-      const data = await response.json();
-      if (request !== lastRequest) return;
-      const rows = L.toMovieRows(data);
-      if (rows.length === 0) {
-        els.section.hidden = true;
-        els.surprise.hidden = true;
-        movies = [];
-        // "This aisle is empty" + what was searched ("No movies found for …").
-        States.empty(els.state, {
-          title: States.messageFor("empty", "aisle").title,
-          hint: L.noMoviesMessage(state),
-        });
-        return;
-      }
-      States.clear(els.state);
-      els.summary.textContent = L.catalogueSummary(data, rows.length);
-      movies = data.movies.map(toFilm);
-      renderTiles(rows);
-      renderPager(Object.assign(L.pageInfo(data), { total: data.total, pageSize: data.page_size }));
-      els.section.hidden = false;
-      els.surprise.hidden = false;
-    } catch (error) {
-      if (request !== lastRequest) return;
-      showClosed();
-    } finally {
-      if (request === lastRequest) {
-        els.section.classList.remove("results--busy");
-        els.section.removeAttribute("aria-busy");
-      }
+  // The old list stays (dimmed) under the rewinding tape until the new one arrives.
+  function setBusy(on) {
+    if (on) {
+      States.loading(els.state);
+      els.section.classList.add("results--busy");
+      els.section.setAttribute("aria-busy", "true");
+    } else {
+      els.section.classList.remove("results--busy");
+      els.section.removeAttribute("aria-busy");
     }
   }
 
+  function showEmpty(hint) {
+    els.section.hidden = true;
+    els.surprise.hidden = true;
+    movies = [];
+    // "This aisle is empty" + what was searched ("No movies found for …").
+    States.empty(els.state, {
+      title: States.messageFor("empty", "aisle").title,
+      hint,
+    });
+  }
+
+  function showResult(result) {
+    States.clear(els.state);
+    els.summary.textContent = result.summary;
+    movies = result.movies;
+    renderTiles(result.rows);
+    renderPager(result.info);
+    els.section.hidden = false;
+    els.surprise.hidden = false;
+  }
+
   function goToPage(page) {
-    state.page = page;
-    loadPage();
+    query.goToPage(page);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // ---------- search by title ----------
 
   // Searches while typing, a moment after the last key (not on every key).
-  els.search.addEventListener("input", () => {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-      const text = L.cleanSearch(els.search.value);
-      if (text === state.search) return;
-      state.search = text;
-      state.page = 1;
-      loadPage();
-    }, L.SEARCH_DELAY_MS);
-  });
+  els.search.addEventListener("input", () => query.setSearch(els.search.value));
 
   // ---------- director, decade and order ----------
 
   // Searches while typing, like the title.
-  els.director.addEventListener("input", () => {
-    clearTimeout(directorTimer);
-    directorTimer = setTimeout(() => {
-      const name = L.cleanSearch(els.director.value);
-      if (name === state.director) return;
-      state.director = name;
-      state.page = 1;
-      loadPage();
-    }, L.SEARCH_DELAY_MS);
-  });
-
-  els.decade.addEventListener("change", () => {
-    state.decade = els.decade.value;
-    state.page = 1;
-    loadPage();
-  });
-
-  els.order.addEventListener("change", () => {
-    state.order = els.order.value;
-    state.page = 1;
-    loadPage();
-  });
+  els.director.addEventListener("input", () => query.setDirector(els.director.value));
+  els.decade.addEventListener("change", () => query.setDecade(els.decade.value));
+  els.order.addEventListener("change", () => query.setOrder(els.order.value));
 
   // ---------- start ----------
 
   els.previous.addEventListener("click", () => goToPage(state.page - 1));
   els.next.addEventListener("click", () => goToPage(state.page + 1));
   els.clearGenres.addEventListener("click", () => {
-    state.genres = [];
-    chooseGenres();
+    query.clearGenres();
     els.genreButton.focus(); // the Clear button is gone
   });
 
@@ -369,12 +339,6 @@
   document.addEventListener("click", (event) => {
     if (!els.genreDrop.contains(event.target)) openGenres(false);
   });
-
-  // The Shelf view comes with PR14 (flag catalogueShelfView).
-  if (config.catalogueShelfView) {
-    els.shelfView.removeAttribute("aria-disabled");
-    els.shelfView.removeAttribute("title");
-  }
 
   els.surprise.addEventListener("click", surprise);
   els.filtersButton.addEventListener("click", openFilters);
@@ -392,6 +356,6 @@
   });
 
   loadGenres();
-  loadPage();
+  query.load();
   loadSeen();
 })();

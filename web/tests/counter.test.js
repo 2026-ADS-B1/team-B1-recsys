@@ -151,3 +151,14 @@ test("links stay as they are when there is nothing to keep", () => {
   assert.equal(C.carryParams("members.html#join", "?room=linen"), "members.html#join");
   assert.equal(C.carryParams("shelf.html?store=api", "?store=mock"), "shelf.html?store=api");
 });
+
+test("the entry sign follows the member: sign in, switch member, sign out", () => {
+  const didac = { id: 1, display_name: "Dídac", username: "didac" };
+  const carla = { id: 2, display_name: "Carla", username: "carla" };
+  assert.deepEqual(C.entryView(didac), { signedIn: true, welcome: "Welcome back, Dídac" });
+  assert.deepEqual(C.entryView(carla), { signedIn: true, welcome: "Welcome back, Carla" });
+  assert.deepEqual(C.entryView(null), { signedIn: false, welcome: "" });
+  assert.equal(C.entryView(undefined).signedIn, false);
+  // the name on the card can change while the member stays the same
+  assert.equal(C.entryView({ ...carla, display_name: "Carla P" }).welcome, "Welcome back, Carla P");
+});

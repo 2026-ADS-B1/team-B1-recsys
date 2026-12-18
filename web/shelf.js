@@ -213,7 +213,7 @@
       heading.id = `shelf-${shelf.id}`;
       section.setAttribute("aria-labelledby", heading.id);
 
-      const row = el("ul", "shelf__row");
+      const row = el("ul", "shelf__row shelf__row--five"); // 10 films = 2 even rows of 5
       shelf.movies.forEach((movie) => {
         const index = state.movies.length;
         state.movies.push(movie);

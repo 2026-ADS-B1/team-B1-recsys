@@ -3,7 +3,9 @@
  * no fetch, so Node can test them.
  *
  *   canUse3D({ width, reducedMotion, webgl, flag })
- *                         true when the 3D entry may run (see below)
+ *                         true when the browser can do 3D (the 2D / 3D switch is offered)
+ *   shouldStart3D({ width, webgl, flag, view })
+ *                         true when a page should open in 3D now (can do 3D and the view is "3d")
  *   entryPlan({ member, action })
  *                         what a button of the entry does: which flight, where it ends
  *   afterCounter({ isNew })
@@ -11,14 +13,17 @@
  *   windowChoices()       the two buttons at the shop window (Step inside, Back to the street)
  *   counterChoices(member) what the desk offers (guests also get "Just browsing")
  *   deskScale(w, h)       scale of the desk layout (designed for 1280 x 800)
- *   twoDHref(state, search)
- *                         address of the "2D view" button
+ *   placeIn3D(page)       the 3D place that stands for a 2D page (street, counter or shelf for now)
+ *   pageOfPlace(place)    the 2D page that stands for a 3D place
+ *   threeDHref(page, search)  where the header switch goes from a 2D page
+ *   twoDHref(place, search)   where the header switch goes from a 3D place
  *   neonLevel(seconds, reducedMotion)
  *                         brightness (0..1) of the neon sign; never more than 3 flashes a second
  *   rainSettings(reducedMotion)
  *                         how many drops, how fast, how long
  *   catIdle(seconds)      the cat's small life: { blink: 0..1, twitch: radians }
  *   windowPosterSlots(n)  where the posters stand in the left shop window
+ *   windowPicks(cards, max)  the films for the window: the ones with a poster first, then the others
  *   pixelRatioFor(dpr)    the pixel ratio the renderer uses (capped at 1.5)
  *
  * Walking through the shop (Phase 2):
@@ -26,6 +31,19 @@
  *   afterSignIn({ isNew })        "corner" (new members, then onboarding) or "shelf"
  *   roomLook(tokens, mode)        colours of the shop inside from the tokens of a room (tokens.css)
  *   mixHex, shade                 colour helpers
+ * Free movement and the two new places (aisle = the catalogue, corner = your films):
+ *   navItems(member, place)       the 3D navigation, shown IN the header while the 3D shop is on (place: the one marked active)
+ *   placeOfState(state)           the place a scene state stands for (the window is part of the street)
+ *   routeSteps(from, to)          the stops of a walk between two places ({ steps, doors })
+ *   aisleStretch(page, n)         which stretch of the aisle a page of the catalogue stands in
+ *   aisleRows(movies)             a catalogue page split over the 4 shelf rows of the two units
+ *   aisleSlot(row, i, stretch)    where a box of the aisle stands { x, y, z, ry }
+ *   cornerSlot(row, i)            where a box of the corner stands
+ *   pageSlice(list, page, size)   one page of a list: { items, page, pages }
+ *   yawLook(pos, yaw, dist)       the point the camera looks at when it turns by yaw
+ *   stickersFor(movie, options)   the TOP and tag stickers drawn on a box
+ *   roomProps(roomId)             the signature 3D details of a themed room (Phase 2b): { props, grayscale }
+ *   propColors(tokens, mode)      the colours those details use, from the tokens of the room
  *   shelfRows(shelves)            the shelves of js/shelf-logic.js as the (at most 2) rows of the wall
  *   flattenRows(rows)             every film of the rows in reading order (the list the DVD case gets)
  *   slotZ(i)                      where box i of a row stands along the wall
@@ -50,12 +68,17 @@
   const MAX_PIXEL_RATIO = 1.5;
 
   /**
-   * True when the 3D street may run: the flag is on, the window is wide enough
-   * and WebGL works. reducedMotion is accepted but does not matter here (see above).
+   * True when the browser can do 3D: the flag (street3d) is on, the window is wide enough
+   * and WebGL works. The header switch is offered when this is true. reducedMotion is accepted but does not matter here (see above).
    */
   function canUse3D(input) {
     const data = input || {};
     return data.flag === true && data.webgl === true && Number(data.width) >= MIN_WIDTH;
+  }
+
+  /** True when a page should open in 3D: the browser can do it and the view (config.view) is "3d". */
+  function shouldStart3D(input) {
+    return canUse3D(input) && String((input && input.view) || "3d") !== "2d";
   }
 
   function pixelRatioFor(dpr) {
@@ -119,21 +142,80 @@
     return { page: input && input.isNew ? "onboarding.html" : "shelf.html" };
   }
 
-  /**
-   * Address of the "2D view" button. At the counter it is the 2D counter, at the shelf the 2D
-   * shelf, anywhere else the entry with the 2D sign. All of them carry ?street3d=off (kept for the
-   * tab, so the other pages stay 2D too). ?store= and ?api= are kept.
-   */
-  function twoDHref(state, search) {
+  // ---------- 2D pages <-> 3D places (the header switch, js/view.js) ----------
+
+  const PLACE_OF_PAGE = {
+    "index.html": "street",
+    "members.html": "counter",
+    "shelf.html": "shelf",
+    "catalogue.html": "aisle",
+    "films.html": "corner",
+  };
+  /** The places that exist in 3D. */
+  const READY_PLACES = ["street", "counter", "shelf", "aisle", "corner"];
+  /** A place that is not built: the nearest one that is (none today; kept for the next place). */
+  const PLACE_FALLBACK = {};
+  const PAGE_OF_PLACE = {
+    street: "index.html",
+    window: "index.html",
+    counter: "members.html",
+    shelf: "shelf.html",
+    aisle: "catalogue.html",
+    corner: "films.html",
+  };
+
+  /** "shelf.html" from "/web/shelf.html?x=1" or "shelf.html#a"; "" (the folder) is the entry. */
+  function pageName(path) {
+    const last = String(path || "").split(/[?#]/)[0].split("/").pop();
+    return last || "index.html";
+  }
+
+  /** The 3D place of a 2D page (null for a page that has none, e.g. onboarding). */
+  function placeOfPage(page) {
+    return PLACE_OF_PAGE[pageName(page)] || null;
+  }
+
+  /** The place the switch walks you to from a 2D page: its own, or the nearest built one, or the street. */
+  function placeIn3D(page) {
+    const place = placeOfPage(page);
+    if (place && READY_PLACES.includes(place)) return place;
+    return (place && PLACE_FALLBACK[place]) || "street";
+  }
+
+  /** The 2D page of a 3D place (the window of the shop is part of the street). */
+  function pageOfPlace(place) {
+    return PAGE_OF_PLACE[place] || "index.html";
+  }
+
+  /** The address parts that go along: ?store= and ?api= (never ?street3d=, the saved choice decides). */
+  function keptParams(search) {
     const params = new URLSearchParams(search || "");
     const keep = new URLSearchParams();
     ["store", "api"].forEach((key) => {
       if (params.has(key)) keep.set(key, params.get(key));
     });
-    keep.set("street3d", "off"); // the choice is kept for the tab (js/config.js)
-    if (state === "counter") return `members.html?${keep.toString()}`;
-    if (state === "shelf") return `shelf.html?${keep.toString()}`;
-    return `index.html?${keep.toString()}`;
+    return keep;
+  }
+
+  /** Address of a 3D place: the entry page, with ?shop= for the places inside the shop. */
+  function shopHref(place, search, extra) {
+    const keep = new URLSearchParams();
+    if (place === "shelf" || place === "counter" || place === "aisle" || place === "corner") keep.set("shop", place);
+    Object.keys(extra || {}).forEach((key) => keep.set(key, extra[key])); // e.g. { edit: "card" }
+    keptParams(search).forEach((value, key) => keep.set(key, value));
+    const text = keep.toString();
+    return `index.html${text ? `?${text}` : ""}`;
+  }
+
+  /** From a 2D page to its 3D place (the header switch "3D"). */
+  function threeDHref(page, search) {
+    return shopHref(placeIn3D(page), search);
+  }
+
+  /** From a 3D place to its 2D page (the header switch "2D"). */
+  function twoDHref(place, search) {
+    const text = keptParams(search).toString();
+    return `${pageOfPlace(place)}${text ? `?${text}` : ""}`;
   }
 
   // The neon sign breathes a little. Once in a while it blinks twice, quickly and
@@ -230,12 +312,251 @@
     };
   }
 
+  // ---------- free movement: the navigation bar and the walks between places ----------
+
+  /**
+   * The 3D navigation (it takes the place of the links of the header while the 3D shop runs), in order. A member has a shelf of their own and
+   * Your films; a guest has the popular shelf and no corner.
+   */
+  function navItems(member, activePlace) {
+    const items = [
+      { id: "street", label: "← Street", short: "← Street" },
+      { id: "counter", label: "Counter", short: "Counter" },
+      { id: "shelf", label: member ? "Your shelf" : "Popular shelf", short: "Shelf" },
+      { id: "aisle", label: "Catalogue", short: "Catalogue" },
+    ];
+    if (member) items.push({ id: "corner", label: "Your films", short: "Films" });
+    // short: the label between about 900 and 1200 px wide, so that the header stays in ONE row (the full label is the aria-label)
+    // active: the place you are in (or walking to), marked in the header like the current page in 2D
+    return items.map((item) => ({ ...item, active: item.id === activePlace }));
+  }
+
+  /** The place of a state of the scene: the shop window and the walks belong to the street. */
+  function placeOfState(state) {
+    return ["counter", "shelf", "aisle", "corner"].includes(state) ? state : "street";
+  }
+
+  const INSIDE = ["counter", "shelf", "aisle", "corner"];
+
+  /**
+   * The stops of a walk from one place to another, in order, as names the scene turns into points:
+   *   "door-in"     through the door, from the street
+   *   "door-out"    back through the door into the street
+   *   "hall"        the middle of the shop, where every walk inside meets
+   *   "out:<place>" the way the camera leaves a place (the way in, reversed)
+   *   "in:<place>"  the way into a place from the hall
+   *   "aisle-to-corner", "corner-to-aisle"   down the aisle and round its end (no need to go back to the hall)
+   * doors: "open" when the walk starts in the street, "close" when it ends there, else null.
+   * Nothing to walk when from and to are the same place.
+   */
+  function routeSteps(from, to) {
+    if (from === to) return { steps: [], doors: null };
+    // The corner is at the far end of the aisle: from one to the other you walk down (or up) the aisle.
+    if (from === "aisle" && to === "corner") return { steps: ["aisle-to-corner"], doors: null };
+    if (from === "corner" && to === "aisle") return { steps: ["corner-to-aisle"], doors: null };
+    const here = INSIDE.includes(from);
+    const there = INSIDE.includes(to);
+    if (!here && there) return { steps: ["door-in", "hall", `in:${to}`], doors: "open" };
+    if (here && !there) return { steps: [`out:${from}`, "hall", "door-out"], doors: "close" };
+    if (here && there) return { steps: [`out:${from}`, "hall", `in:${to}`], doors: null };
+    return { steps: [], doors: null };
+  }
+
+  /** Splits a list in pages of `size`: the items of page `page` (1 based, kept inside the range) and the number of pages. */
+  function pageSlice(list, page, size) {
+    const all = Array.isArray(list) ? list : [];
+    const per = Math.max(1, Math.floor(Number(size) || 1));
+    const pages = Math.max(1, Math.ceil(all.length / per));
+    const current = Math.min(pages, Math.max(1, Math.floor(Number(page) || 1)));
+    return { items: all.slice((current - 1) * per, current * per), page: current, pages };
+  }
+
+  // The aisle: two facing units along z, in the right half of the shop (x 1.6 .. 5.3), between the
+  // door and the desk. The camera walks in the middle (x = AISLE.x) and looks at one unit at a time.
+  const AISLE = {
+    x: 3.46, // where the camera stands
+    y: 1.76, // a little high: the two rows sit in the free part of the screen, under the bars
+    westFront: 2.02, // the front edge of the boards of the west unit (it faces +x)
+    eastFront: 4.9, // ... of the east unit (it faces -x)
+    rowY: [1.7, 1.12], // the bottom of the boxes of the upper and the lower row
+    cols: 5, // boxes in a row
+    pitch: 0.3,
+    stretchZ: [-2.75, -4.65], // the middle of the two stretches of the units
+    zNear: -1.75, // the units run from here ...
+    zFar: -5.65, // ... to here
+    strollSpan: 0.4, // the camera can walk this far to each side of a stretch
+  };
+
+  /** The stretch (0 or 1) a page of the catalogue stands in: the camera walks further down the aisle, then back. */
+  function aisleStretch(page, stretches) {
+    const n = Math.max(1, Math.floor(Number(stretches) || AISLE.stretchZ.length));
+    const p = Math.max(1, Math.floor(Number(page) || 1));
+    return (p - 1) % n;
+  }
+
+  /**
+   * A page of the catalogue over the shelves: 4 rows of up to 5 films. Reading order: the upper row
+   * of the west unit, its lower row, the upper row of the east unit, its lower row.
+   */
+  function aisleRows(movies) {
+    const list = Array.isArray(movies) ? movies : [];
+    return [0, 1, 2, 3].map((r) => ({ id: `aisle-${r}`, title: "", movies: list.slice(r * AISLE.cols, (r + 1) * AISLE.cols) }));
+  }
+
+  /** Where box i of row `row` (0-3, see aisleRows) stands in a stretch: { x, y, z, ry }. ry 0 faces +x, PI faces -x. */
+  function aisleSlot(row, i, stretch) {
+    const west = row < 2;
+    const zc = AISLE.stretchZ[Math.max(0, Math.min(AISLE.stretchZ.length - 1, Math.floor(stretch) || 0))];
+    const half = ((AISLE.cols - 1) * AISLE.pitch) / 2;
+    return west
+      ? { x: AISLE.westFront - 0.1, y: AISLE.rowY[row % 2], z: zc + half - i * AISLE.pitch, ry: 0 } // facing +x, the viewer's right is -z
+      : { x: AISLE.eastFront + 0.1, y: AISLE.rowY[row % 2], z: zc - half + i * AISLE.pitch, ry: Math.PI }; // facing -x, the viewer's right is +z
+  }
+
+  /** The point the camera looks at when it stands at pos and has turned by yaw (0 faces -x, PI/2 faces -z, PI faces +x). */
+  function yawLook(pos, yaw, dist) {
+    const d = Number.isFinite(dist) ? dist : 3;
+    return [pos[0] - Math.cos(yaw) * d, pos[1], pos[2] - Math.sin(yaw) * d];
+  }
+
+  /** Camera of the aisle at z, turned to the west unit (turn 0) or the east unit (turn 1). */
+  function aislePose(z, turn) {
+    const t = Math.max(0, Math.min(1, Number(turn) || 0));
+    const pos = [AISLE.x, AISLE.y, z];
+    return { pos, look: yawLook(pos, Math.PI * t, 3) };
+  }
+
+  /** The camera of the aisle can walk a little along the stretch: this is how far (z range). */
+  function aisleStrollRange(stretch) {
+    const zc = AISLE.stretchZ[Math.max(0, Math.min(AISLE.stretchZ.length - 1, Math.floor(stretch) || 0))];
+    return { min: zc - AISLE.strollSpan, max: zc + AISLE.strollSpan };
+  }
+
+  // The member's corner: at the back of the right wall. The camera stands at CORNER.x, z and turns
+  // between the back wall (the framed card and the chalkboard) and the right wall (your films).
+  const CORNER = {
+    x: 3.46, // between the card (x 2.85) and the chalkboard (x 4.2) on the back wall, the same x as in the aisle
+    y: 1.76,
+    z: -7.2, // the middle of the films wall
+    zCard: -6.4, // further from the back wall, to see the card and the chalkboard whole (looking at them)
+    filmsFront: 4.9, // the front of the boards on the right wall (they face -x)
+    rowY: [1.7, 1.12],
+    cols: 7,
+    pitch: 0.3,
+    zFirst: -8.1, // the first box (the back wall end)
+    pageSize: 14, // 2 rows of 7
+    backZ: -8.53, // the face of the back wall
+  };
+
+  /** Where box i of row `row` (0-1) of the films wall stands: { x, y, z, ry }. They face -x, the viewer's right is +z. */
+  function cornerSlot(row, i) {
+    return { x: CORNER.filmsFront + 0.1, y: CORNER.rowY[row === 0 ? 0 : 1], z: CORNER.zFirst + i * CORNER.pitch, ry: Math.PI };
+  }
+
+  /** A page of your films over the 2 rows of the wall. */
+  function cornerRows(films) {
+    const list = Array.isArray(films) ? films : [];
+    return [0, 1].map((r) => ({ id: `corner-${r}`, title: "", movies: list.slice(r * CORNER.cols, (r + 1) * CORNER.cols) }));
+  }
+
+  /**
+   * Camera of the corner: it stands where the aisle camera stands (same x, same height, same lens, so the boxes are as big
+   * as in the aisle). Turn 0 looks at the back wall (card and chalkboard) from a little further away, turn 1 at the films
+   * (right wall) from the middle of the wall; in between it walks and turns together.
+   */
+  function cornerPose(turn) {
+    const t = Math.max(0, Math.min(1, Number(turn) || 0));
+    const pos = [CORNER.x, CORNER.y, CORNER.zCard + (CORNER.z - CORNER.zCard) * t];
+    return { pos, look: yawLook(pos, Math.PI / 2 + (Math.PI / 2) * t, 3) };
+  }
+
+  /**
+   * The stickers drawn on a box. logic: js/logic.js (hasTopSticker, stickerText, seenSticker).
+   *   options.ratings   Map movie_id -> rating (js/logic.js ratingsById): the catalogue shows "Seen ★4"
+   *   options.mine      true: Your films shows the rating of the film itself ("4★")
+   * Returns { top: "4.4" | "", tag: "Seen ★4" | "4★" | "" }.
+   */
+  function stickersFor(movie, options) {
+    const o = options || {};
+    const logic = o.logic;
+    if (!movie || !logic) return { top: "", tag: "" };
+    const top = logic.hasTopSticker(movie) ? logic.stickerText(movie) : "";
+    let tag = "";
+    if (o.mine && Number.isFinite(movie.my_rating)) tag = `${movie.my_rating}★`;
+    else if (o.ratings) tag = logic.seenSticker(o.ratings, movie.movie_id);
+    return { top, tag };
+  }
+
+  // ---------- one signature detail for each themed room (Phase 2b) ----------
+
+  /**
+   * What each themed room adds to the 3D shop (js/street3d-props.js builds it). Plain rooms (and
+   * unknown ids) add nothing: they only change colours, as before. grayscale: the whole inside
+   * is black and white (Noir), done with a CSS filter on the canvas.
+   *   teddy, lace           Coquette: a small teddy bear on each shelf end, lace on the counter edge
+   *   cobweb, spider        Haunted: cobwebs in the shelf corners, a spider hanging from one
+   *   steel, screws         Punk: brushed-steel shelves with round slotted screws
+   *   logs, wood-plaque     Cottage: log shelves, a wood plaque for the shelf titles
+   *   bricks, pipe, mushroom, coin
+   *                         Retro Platformer: brick shelf ends, a green warp pipe, a red mushroom, a floating coin
+   *   pac, dots, pellet     Retro Maze: a yellow round character eating a row of blue dots, a power pellet at the end
+   */
+  const ROOM_PROPS = {
+    noir: { props: [], grayscale: true },
+    coquette: { props: ["teddy", "lace"], grayscale: false },
+    haunted: { props: ["cobweb", "spider"], grayscale: false },
+    punk: { props: ["steel", "screws"], grayscale: false },
+    cottage: { props: ["logs", "wood-plaque"], grayscale: false },
+    "retro-platformer": { props: ["bricks", "pipe", "mushroom", "coin"], grayscale: false },
+    "retro-maze": { props: ["pac", "dots", "pellet"], grayscale: false },
+  };
+
+  function roomProps(roomId) {
+    const found = ROOM_PROPS[String(roomId || "").trim().toLowerCase()];
+    return found ? { props: found.props.slice(), grayscale: found.grayscale } : { props: [], grayscale: false };
+  }
+
+  /**
+   * The colours of the details. tokens = { accent, ... } of the room (read from tokens.css by
+   * js/street3d.js); mode "dark" | "light". Colours that belong to the thing itself (brick, bark,
+   * gold, steel) are fixed; the ones that belong to the room (bow, lace, dots) follow its accent.
+   */
+  function propColors(tokens, mode) {
+    const accent = (tokens && tokens.accent) || "#c8a76e";
+    const dark = mode !== "light";
+    return {
+      bow: mixHex(accent, "#ffffff", 0.18),
+      teddy: mixHex("#e4c9a4", accent, 0.06),
+      teddyLight: "#f6e8d4",
+      lace: mixHex("#ffffff", accent, 0.08),
+      web: dark ? "#e8e2f4" : "#4a4458",
+      spider: "#0b0b10",
+      steel: dark ? "#a9b1ba" : "#cbd2d8",
+      screw: "#5d646c",
+      bark: "#6b4528",
+      logEnd: "#c9a574",
+      plaque: "#a0703f",
+      plaqueInk: "#2b1608",
+      brick: "#b5532d",
+      mortar: "#e6c9a3",
+      coin: "#ffcf3a",
+      pipe: "#2fa84f",
+      pipeDark: "#1d7a37",
+      mushroomCap: "#d62b2b",
+      mushroomSpot: "#ffffff",
+      mushroomStem: "#f3e3c4",
+      pac: "#ffd400",
+      dot: "#4f86ff", // small blue dots
+      pellet: "#fff1c9",
+    };
+  }
+
   // ---------- the shelf wall ----------
 
   const ROW_Y = [2.2725, 1.4525]; // top of the upper and the lower board (js/street3d.js)
   const SLOT_Z0 = -3.0; // first box (the door end of the wall)
   const SLOT_PITCH = 0.3;
-  const HALF_VIEW = 1.3; // how much of the wall the camera sees to each side
+  const HALF_VIEW = 1.7; // how much of the wall the camera sees to each side (10 boxes and the first prop fit in one view)
   const VIEW_MARGIN = 0.3;
   const ROW_MAX = 12;
 
@@ -273,6 +594,16 @@
     const max = SLOT_Z0 + VIEW_MARGIN - HALF_VIEW;
     const min = slotZ(n - 1) - VIEW_MARGIN + HALF_VIEW;
     return { min: Math.min(min, max), max };
+  }
+
+  /**
+   * Where the camera stands when the shelf is first stocked: in the middle of the first (up to) 10
+   * boxes of the upper row, so that the 10 staff picks are all in view; kept inside the range.
+   */
+  function startStroll(maxCount, range) {
+    const n = Math.max(1, Math.min(10, Math.floor(Number(maxCount) || 1)));
+    const middle = (slotZ(0) + slotZ(n - 1)) / 2;
+    return Math.max(range.min, Math.min(range.max, middle));
   }
 
   function clampStroll(z, range) {
@@ -328,12 +659,7 @@
 
   /** Address of the 3D shelf: index.html with ?shop=shelf, keeping ?store= and ?api=. */
   function shopRedirectHref(search) {
-    const params = new URLSearchParams(search || "");
-    const keep = new URLSearchParams({ shop: "shelf" });
-    ["store", "api"].forEach((key) => {
-      if (params.has(key)) keep.set(key, params.get(key));
-    });
-    return `index.html?${keep.toString()}`;
+    return shopHref("shelf", search);
   }
 
   const WINDOW_ROWS = [1.38, 2.08]; // heights of the two display shelves (the demo's)
@@ -354,11 +680,26 @@
     return slots;
   }
 
+  /**
+   * The films that fill the shop window, from the cards of the popular list (js/logic.js toCards):
+   * the ones that have a poster come first (in their order), the others fill what is left, up to
+   * max. A window of plain covers is only what is left when almost no film has a poster.
+   */
+  function windowPicks(cards, max) {
+    const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
+    const limit = Math.max(0, Math.floor(Number(max) || 0));
+    const withPoster = list.filter((card) => card.posterUrl);
+    const without = list.filter((card) => !card.posterUrl);
+    return withPoster.concat(without).slice(0, limit);
+  }
+
   const api = {
     MIN_WIDTH,
+    windowPicks,
     MAX_PIXEL_RATIO,
     MAX_WINDOW_POSTERS,
     canUse3D,
+    shouldStart3D,
     pixelRatioFor,
     entryPlan,
     afterCounter,
@@ -367,6 +708,13 @@
     BROWSE_SIGN,
     deskScale,
     twoDHref,
+    threeDHref,
+    shopHref,
+    pageName,
+    placeOfPage,
+    placeIn3D,
+    pageOfPlace,
+    READY_PLACES,
     neonLevel,
     catIdle,
     rainSettings,
@@ -377,6 +725,24 @@
     mixHex,
     shade,
     roomLook,
+    roomProps,
+    propColors,
+    navItems,
+    placeOfState,
+    routeSteps,
+    pageSlice,
+    AISLE,
+    aisleStretch,
+    aisleRows,
+    aisleSlot,
+    aislePose,
+    aisleStrollRange,
+    CORNER,
+    cornerSlot,
+    cornerRows,
+    cornerPose,
+    yawLook,
+    stickersFor,
     ROW_Y,
     SLOT_Z0,
     SLOT_PITCH,
@@ -389,6 +755,7 @@
     slotZ,
     strollRange,
     clampStroll,
+    startStroll,
     atlasCell,
     solidCell,
     encodeSpot,

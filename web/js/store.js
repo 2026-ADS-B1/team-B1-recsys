@@ -471,7 +471,8 @@
       },
 
       async recommend(input) {
-        return request("POST", "/recommend", recommendBody(input), true);
+        // guest: true asks for the popular films as a guest, even when somebody is signed in (the shop window)
+        return request("POST", "/recommend", recommendBody(input), !(input && input.guest));
       },
     };
 
@@ -505,7 +506,7 @@
       return { n, exclude, genres };
     }
 
-    /** Body of POST /recommend: n, and a genre or a mood (never both). */
+    /** Body of POST /recommend: n, and a genre or a mood (never both). guest is not sent. */
     function recommendBody(input) {
       const data = input || {};
       if (data.genre && data.mood) throw storeError(422, "Send either a genre or a mood, not both.", "mood");
@@ -792,7 +793,7 @@
 
       async recommend(input) {
         const body = recommendBody(input);
-        const found = mockProfile();
+        const found = (input && input.guest) || !mockProfile() ? null : mockProfile(); // guest: true asks as a guest
         if (found && (found.profile.ratings || []).length) {
           body.ratings = found.profile.ratings.map((r) => ({ movie_id: r.movie_id, rating: r.rating }));
         }

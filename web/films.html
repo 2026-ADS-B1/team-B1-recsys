@@ -29,14 +29,14 @@
         document.documentElement.setAttribute("data-mode", mode);
         /* a themed room's CSS is loaded here, before the first paint (js/theme.js removes it if the room changes) */
         if (themed.indexOf(room) >= 0) {
-          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.29" />');
+          document.write('<link rel="stylesheet" data-room-css="' + room + '" data-room-page href="styles/rooms/' + room + '.css?v=6.10.37" />');
         }
       })();
     </script>
-    <link rel="stylesheet" href="styles/tokens.css?v=6.10.29" />
-    <link rel="stylesheet" href="styles/fonts.css?v=6.10.29" />
-    <link rel="stylesheet" href="styles/base.css?v=6.10.29" />
-    <link rel="stylesheet" href="styles/components.css?v=6.10.29" />
+    <link rel="stylesheet" href="styles/tokens.css?v=6.10.37" />
+    <link rel="stylesheet" href="styles/fonts.css?v=6.10.37" />
+    <link rel="stylesheet" href="styles/base.css?v=6.10.37" />
+    <link rel="stylesheet" href="styles/components.css?v=6.10.37" />
   </head>
   <body>
     <header id="site-header" class="site-header" data-active="films"></header>
@@ -115,79 +115,44 @@
       </div>
     </main>
 
-    <!-- Edit your card -->
+    <!-- Edit your card and Edit favourite genres: the forms come from js/card-editor.js (films.js fills the dialogs) -->
     <dialog id="card-dialog" class="dialog" aria-labelledby="card-dialog-title">
-      <form id="card-form" class="dialog__body" novalidate>
-        <h2 id="card-dialog-title" class="dialog__title">Edit your card</h2>
-        <div id="card-preview" class="card-preview"></div>
-
-        <div class="field">
-          <label for="card-name">Name on card (optional, up to 20)</label>
-          <input id="card-name" name="display_name" type="text" maxlength="20" autocomplete="nickname" />
-          <p class="field__error" data-error-for="display_name" hidden></p>
-        </div>
-
-        <p class="dialog__username">Username: <span id="card-username" class="tech"></span> <span class="hint">(cannot be changed)</span></p>
-
-        <fieldset class="dialog__choice">
-          <legend>Room</legend>
-          <div id="room-options" class="room-options"></div>
-          <p class="field__error" data-error-for="card_style" hidden></p>
-        </fieldset>
-
-        <fieldset class="dialog__choice">
-          <legend>Avatar</legend>
-          <div id="avatar-options" class="avatar-options"></div>
-          <p class="field__error" data-error-for="avatar" hidden></p>
-        </fieldset>
-
-        <p class="field__error" data-error-for="form" role="alert" hidden></p>
-        <div class="dialog__actions">
-          <button id="card-cancel" class="button button--secondary" type="button">Cancel</button>
-          <button id="card-save" class="button button--primary" type="submit">Save</button>
-        </div>
-      </form>
+      <div id="card-dialog-body"></div>
     </dialog>
 
-    <!-- Edit favourite genres -->
     <dialog id="genres-dialog" class="dialog" aria-labelledby="genres-dialog-title">
-      <div class="dialog__body">
-        <h2 id="genres-dialog-title" class="dialog__title">Favourite genres</h2>
-        <p class="hint">Choose 1 to 5 genres you like most.</p>
-        <div id="genres-box"></div>
-        <p id="genres-error" class="field__error" role="alert" hidden></p>
-        <div class="dialog__actions">
-          <button id="genres-cancel" class="button button--secondary" type="button">Cancel</button>
-          <button id="genres-save" class="button button--primary" type="button">Save genres</button>
-        </div>
-      </div>
+      <div id="genres-dialog-body"></div>
     </dialog>
 
     <footer id="site-footer" class="site-footer"></footer>
 
-    <script src="js/config.js?v=6.10.29"></script>
-    <script src="js/rooms.js?v=6.10.29"></script>
-    <script src="js/theme.js?v=6.10.29"></script>
-    <script src="js/rooms-deco.js?v=6.10.29"></script>
-    <script src="js/sheet.js?v=6.10.29"></script>
-    <script src="js/session.js?v=6.10.29"></script>
-    <script src="js/member.js?v=6.10.29"></script>
-    <script src="js/store.js?v=6.10.29"></script>
-    <script src="js/shell.js?v=6.10.29"></script>
-    <script src="js/states.js?v=6.10.29"></script>
-    <script src="js/logic.js?v=6.10.29"></script>
-    <script src="js/poster.js?v=6.10.29"></script>
-    <script src="js/box.js?v=6.10.29"></script>
-    <script src="js/physics.js?v=6.10.29"></script>
-    <script src="js/case-logic.js?v=6.10.29"></script>
-    <script src="js/stars.js?v=6.10.29"></script>
-    <script src="js/dvd.js?v=6.10.29"></script>
-    <script src="js/card.js?v=6.10.29"></script>
-    <script src="js/counter.js?v=6.10.29"></script>
-    <script src="js/avatar-picker.js?v=6.10.29"></script>
-    <script src="js/genres-picker.js?v=6.10.29"></script>
-    <script src="js/profile.js?v=6.10.29"></script>
-    <script src="js/stats.js?v=6.10.29"></script>
-    <script src="films.js?v=6.10.29"></script>
+    <script src="js/config.js?v=6.10.37"></script>
+    <script src="js/street-logic.js?v=6.10.37"></script>
+    <script src="js/view.js?v=6.10.37"></script>
+    <script src="js/shop-redirect.js?v=6.10.37"></script>
+    <script src="js/rooms.js?v=6.10.37"></script>
+    <script src="js/theme.js?v=6.10.37"></script>
+    <script src="js/rooms-deco.js?v=6.10.37"></script>
+    <script src="js/sheet.js?v=6.10.37"></script>
+    <script src="js/session.js?v=6.10.37"></script>
+    <script src="js/member.js?v=6.10.37"></script>
+    <script src="js/store.js?v=6.10.37"></script>
+    <script src="js/shell.js?v=6.10.37"></script>
+    <script src="js/states.js?v=6.10.37"></script>
+    <script src="js/logic.js?v=6.10.37"></script>
+    <script src="js/poster.js?v=6.10.37"></script>
+    <script src="js/box.js?v=6.10.37"></script>
+    <script src="js/physics.js?v=6.10.37"></script>
+    <script src="js/case-logic.js?v=6.10.37"></script>
+    <script src="js/stars.js?v=6.10.37"></script>
+    <script src="js/dvd.js?v=6.10.37"></script>
+    <script src="js/card.js?v=6.10.37"></script>
+    <script src="js/counter.js?v=6.10.37"></script>
+    <script src="js/avatar-picker.js?v=6.10.37"></script>
+    <script src="js/genres-picker.js?v=6.10.37"></script>
+    <script src="js/profile.js?v=6.10.37"></script>
+    <script src="js/stats.js?v=6.10.37"></script>
+    <script src="js/card-editor.js?v=6.10.37"></script>
+    <script src="films.js?v=6.10.37"></script>
   </body>
 </html>

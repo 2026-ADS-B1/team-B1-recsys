@@ -155,3 +155,9 @@ test("the member chip shows the display name or the username, and a known avatar
   assert.deepEqual(S.chipOf({ display_name: "", username: "lola_01", avatar: "dragon" }), { name: "lola_01", avatar: "popcorn" });
   assert.equal(S.chipOf(null), null);
 });
+
+test("the 2D / 3D button names the other view, like the sun / moon button", () => {
+  assert.deepEqual(S.viewButtonInfo("2d"), { target: "3d", text: "3D", label: "Switch to the 3D shop" });
+  assert.deepEqual(S.viewButtonInfo("3d"), { target: "2d", text: "2D", label: "Switch to the 2D pages" });
+  assert.equal(S.viewButtonInfo(undefined).target, "3d");
+});

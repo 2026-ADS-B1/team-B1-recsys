@@ -39,16 +39,23 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
-| `entry.js` | Entry behaviour: Welcome back for a member, links that keep `?store=` / `?api=`, and the switch to the 3D street when `canUse3D` says yes (falls back to the 2D sign on any error) |
+| `entry.js` | Entry behaviour: Welcome back for the member who is signed in NOW (it follows `DiscoStore.onChange`), links that keep `?store=` / `?api=`, and the 3D street when `shouldStart3D` says yes (falls back to the 2D sign after 8 s or on any error) |
 | `members.js` | Counter behaviour: team cards, sign in, application form, card print, all through `js/store.js`. `DiscoCounterPage.mount(root, hooks)` wires the same markup inside another page (the 3D street); on `members.html` it mounts itself |
-| `js/street-logic.js` | `DiscoStreetLogic`: pure helpers of the 3D street (`canUse3D`, `entryPlan`, `afterCounter`, `twoDHref`, `neonLevel`, `rainSettings`, `windowPosterSlots`, `pixelRatioFor`), tested with Node |
+| `js/street-logic.js` | `DiscoStreetLogic`: pure helpers of the 3D shop (`canUse3D`, `shouldStart3D`, `entryPlan`, `threeDHref`, `twoDHref`, `navItems`, `routeSteps`, `aisleSlot`, `cornerSlot`, `roomProps`, `stickersFor`, `windowPicks`, `neonLevel`, `rainSettings`), tested with Node |
 | `js/street3d-shop.js` | The DVD boxes of the shelf wall (texture atlas, hover, picking, where the DVD case flies out of); loaded by `js/street3d.js` |
-| `js/shop-redirect.js` | `shelf.html` on desktop with the 3D street on: goes to `index.html?shop=shelf` (the 3D shelf) |
+| `js/view.js` | `DiscoView`: the 2D / 3D switch (browser side): can this browser do 3D, which view is on, saves the choice, goes to the equivalent place |
+| `js/shop-redirect.js` | `shelf.html`, `members.html`, `catalogue.html` and `films.html` when the view is 3D: go to `index.html?shop=shelf`, `counter`, `aisle` or `corner` (`films.html#edit-card` goes to `?shop=counter&edit=card`) |
+| `js/street3d-props.js` | One signature 3D detail for each themed room (teddy bears and lace, cobweb and spider, steel shelves with a reflection and screws, logs, bricks, pipe, mushroom and coin, a round character eating blue dots and a power pellet); built by `applyRoomAccent` |
+| `js/street3d-gray.js` | Noir: black and white in the shaders of the scene only (the HTML over it keeps its colours); a box you point at or focus keeps its poster in colour |
+| `js/street3d-aisle.js` | The catalogue as an aisle of the 3D shop: two facing shelf units, the sign, the filter bar over `js/catalogue-query.js`, pages as stretches of the aisle |
+| `js/street3d-corner.js` | Your films as a corner of the 3D shop: your card framed on the wall, the stats on a chalkboard, your rated films on the right wall |
+| `js/catalogue-query.js` | `DiscoCatalogueQuery`: what the catalogue asks for (search, director, decade, genres, sort, page) and what comes back, shared by `catalogue.js` and the 3D aisle, tested with Node |
+| `js/card-editor.js` | `DiscoCardEditor`: the *Edit your card* and *Edit favourite genres* forms, shared by `films.html` (dialogs) and the papers on the desk of the 3D counter, tested with Node |
 | `js/street3d.js` | The 3D street (ES module, Three.js from `vendor/`): facade, doors, shop window, hall and desk, day/night, rain, camera walks. Loaded with `import()` only when 3D is allowed |
 | `vendor/` | Libraries served from our own origin (Three.js r152, MIT licence), see `vendor/README.md` |
-| `catalogue.js` | Catalogue behaviour: `GET /movies`, filters (bottom sheet on a phone), "Seen" stickers through the store, the DVD case, Surprise me |
+| `catalogue.js` | Catalogue behaviour: filters (bottom sheet on a phone) and the page of boxes over `js/catalogue-query.js` (`GET /movies`), "Seen" stickers through the store, the DVD case, Surprise me |
 | `onboarding.js` | Onboarding behaviour: genres step, poster grid (hover stars / tap sheet), stamp card, all through `js/store.js` |
-| `films.js` | Your films behaviour, all member data through `js/store.js` |
+| `films.js` | Your films behaviour, all member data through `js/store.js`; the two dialogs are filled by `js/card-editor.js` |
 | `profile.js` | Page script of the old My profile page; no page loads it any more |
 | `styles/tokens.css` | Colours and fonts of each room and mode (CSS custom properties) |
 | `styles/fonts.css` | `@font-face` of the self-hosted fonts used by every room |
@@ -56,7 +63,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `styles/base.css` | Reset, page, typography, links, buttons, form fields, focus ring, reduced motion |
 | `styles/components.css` | Header, footer, panels, chips, badges, post-it, TOP sticker, toasts, states (VHS), bottom sheet, posters, cards, catalogue rows, entry sign, counter (fan, application form), the temporary profile screen, mobile layout |
 | `fonts/` | Self-hosted fonts (`.woff2`) with their licences, see `fonts/README.md` |
-| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `music`, `themedRooms`, `catalogueShelfView`, `pages.*`: `shelf`, `members`, `films` and `onboarding` are all on), tested with Node |
+| `js/config.js` | `DiscoConfig`: flags (`store`, `street3d`, `street3dDefault`, `view`, `music`, `themedRooms`, `pages.*`: `shelf`, `members`, `films` and `onboarding` are all on), tested with Node |
 | `js/rooms.js` | `DiscoRooms`: the 12 rooms (name, fonts, `ready`, `themed`), `list`, `resolveRoom`, `displayName`, `cssPath`, tested with Node |
 | `js/rooms-deco.js` | `DiscoDeco`: `cobwebPath(size, seed)` (the Haunted cobweb: 7 threads, 5 sagging rows), `cobwebSvg`, `spiderAnchor`; in the browser it sets the `--web-*` and `--spider-*` CSS variables used by `styles/rooms/haunted.css`; tested with Node |
 | `js/theme.js` | `DiscoTheme`: dark / light mode and room on `<html>`, theme button, tested with Node |
@@ -117,16 +124,38 @@ page is also the fallback of the 3D street (next section).
 On desktop the entry can be a 3D street (`js/street3d.js`, Three.js r152 from `vendor/`, no
 CDN). The 2D sign above stays underneath as the fallback.
 
-**When it runs.** `DiscoStreetLogic.canUse3D({ width, reducedMotion, webgl, flag })`: the flag
-`street3d` is on, the window is at least 900 px wide and WebGL works. Otherwise (flag off,
-narrow window, no WebGL) the page is exactly the 2D sign. If anything throws while it starts,
-or the WebGL context is lost later, `entry.js` logs to the console and shows the 2D sign.
-Nothing from another domain is loaded.
+**When it runs.** On desktop the app **starts in 3D** unless the visitor chose 2D before.
+`DiscoStreetLogic.canUse3D({ width, webgl, flag })` says the browser can do 3D (flag `street3d` on,
+window at least 900 px wide, WebGL works) and `shouldStart3D(...)` adds that the view is `"3d"`.
+Otherwise (flag off, narrow window, no WebGL, view 2D) the pages are exactly the 2D ones. If anything
+throws while it starts, the WebGL context is lost later, or the scene is not ready in **8 seconds**,
+`entry.js` logs to the console and shows the 2D page, silently (for that tab only: the saved choice is
+not touched). Meanwhile the page shows `Opening the store…`, and `index.html` starts downloading
+Three.js (`modulepreload`) before the page scripts run. Nothing from another domain is loaded.
 
-**Turning it on and off.** The flag is `street3d` in `js/config.js` (**off by default for now**).
-For a test, add `?street3d=on` (or `?street3d=off`) to the address of `index.html`. The
-**2D view** button over the scene goes to `index.html?street3d=off` (to `members.html` when you
-are at the counter).
+**The 2D / 3D switch.** A small button in the header, next to the sun / moon button (`js/shell.js`,
+logic in `js/view.js`): a cube icon with the text "3D" for screen readers when you are in 2D, a flat
+icon with "2D" when you are in 3D. It is shown only where the browser can do 3D, on every page with a
+header. It saves the choice in this browser (`localStorage` "disco.view") and walks you to the
+equivalent place (`DiscoStreetLogic.threeDHref` / `twoDHref`):
+
+| 2D page | 3D place |
+|---|---|
+| `index.html` | the street |
+| `members.html` | the counter (`index.html?shop=counter`) |
+| `shelf.html` | the shelf wall (`index.html?shop=shelf`) |
+| `catalogue.html` | the catalogue aisle (`index.html?shop=aisle`) |
+| `films.html` | your films corner (`index.html?shop=corner`); `films.html#edit-card` is your card at the counter (`?shop=counter&edit=card`) |
+| any other page | the street |
+
+`shelf.html` and `members.html` send you to the 3D place when 3D is the view
+(`js/shop-redirect.js`), so every link to them lands in 3D. The 2D sign has no header, so it has a
+small **Walk in 3D** button.
+
+**Flags and tests.** `js/config.js`: `street3d: true` means "the switch is offered", and
+`street3dDefault: "3d"` is the view before the visitor chooses. `?street3d=on` or `?street3d=off`
+in the address overrides both for a test (kept for the tab in `sessionStorage` "disco.street3d"; the
+switch clears it). A 3D error sets the same override to off, for that tab only.
 
 **What you can do.**
 - **Come in** (and **Sign in**): the doors swing open and the camera walks in, turns to the reception
@@ -157,17 +186,70 @@ are at the counter).
 - **The bar** over the shelf: the subtitle (`Curated for Carla` / `Popular tonight`), **Filters** (the six moods and
   the genre list, from `js/shelf-logic.js`; a change restocks the wall with a short animation), the active
   filter chip, **Catalogue**, and (for a member with a thin card) the stamps reminder that walks to the corner.
-- **Catalogue**: the aisle sign (or the bar button) walks to the Catalogue aisle, then fades to `catalogue.html`.
+- **The 3D navigation** (in the header, in place of its Your shelf, Catalogue and Your films links, same style, current place marked active; `DiscoStreetLogic.navItems`): **← Street · Counter · Your shelf (Popular shelf for a
+  guest) · Catalogue · Your films** (members only). Each button walks the camera there, from wherever you are, along the same
+  stops every time (`routeSteps`: through the door and back out, with the doors opening and closing, or through the middle of the
+  shop, or down the aisle to the corner). The place you are in is marked (`aria-current`). Reduced motion: every walk is still
+  there, 25% shorter. The header links (Your shelf, Catalogue, Your films, Edit your card) do the same walks.
+  The header stays **one row**, like the 2D header (class `site-header--3d`, `styles/components.css`): logo on the left, the places in
+  the middle, member chip + 2D / 3D switch + sun / moon on the right. Between about 900 and 1200 px the labels get short
+  (`Shelf`, `Films`; the full name is the `aria-label` and the `title`) and the logo smaller; below 1050 px a guest's *Sign in* link is
+  left out (the Counter is one click away). The room decorations of the header (drips, web, lace) stay behind it as in 2D.
+- **Catalogue aisle** (`js/street3d-aisle.js`): two facing shelf units between the door and the desk, a hanging sign like the 2D
+  heading (`The whole shop`, `Aisle · Sci-Fi`, `Aisle · Sci-Fi +2`). The 20 films of a page of `GET /movies` stand on them as DVD
+  boxes with posters, the TOP and *Seen ★4* stickers of the 2D catalogue. The camera looks at one unit at a time: **Turn around**
+  (or ↑ ↓) looks at the other; stroll along it with ← →, the wheel or by dragging. The bar (`js/catalogue-query.js`, the same as
+  `catalogue.html`): **Filters** (search, Director, Decade, Genre checkboxes, Sort), `Shelf N of M` with ← →, **← Your shelf**.
+  A change of filter restocks the shelves (the old boxes drop out, the new ones grow in) and the sign changes; the next page is
+  the other stretch of the aisle, so the camera walks further down (and back with the page after). An empty answer is `This aisle
+  is empty` with what was searched. A click opens the DVD case; closing it leaves you in the same spot.
+- **Your films** (`js/street3d-corner.js`), at the back, down the aisle: your member card framed on the back wall (the real
+  `js/card.js` markup, laid over the scene and scaled to the frame, in your room), the four stats of `js/stats.js` on a chalkboard,
+  and your rated films on the right wall (14 at a time, `Shelf N of M`) with the mustard `4.5★` sticker. **Card and stats** /
+  **Your films** turns the camera between the two walls. The bar is the one of `films.html` (All / Favourites 4★+ / Genre, Recent /
+  Your rating / Title); re-rating in the DVD case reads the ratings again and the stats and the shelf follow.
+  The bar is **one row** like the catalogue bar: `Your films` · All / Favourites (4★+) / Genre · sort · `← Shelf 1 of 2 →` · Card
+  and stats · **Edit ▾** (a small menu: Edit your card, Edit favourite genres). All the bars over the scene (shelf, aisle, corner)
+  never wrap: on windows under 1200 px the labels get short (`4★+`, `1/2`, `⟲ Card`, `← Shelf`; the full name is the
+  `aria-label`), and messages (`Rewinding…`, `This aisle is empty…`) appear in a line under the row.
+- **Edit your card at the counter** (header menu, Your films, or `films.html#edit-card`): the counter shows **your card big in the
+  middle** and the tools as paper on the sides (`js/card-editor.js`): name (up to 20), room, avatar, Save / Cancel, and a second
+  paper with **Edit favourite genres**. Picking a room changes the card AND the whole shop around you, live. Save: a toast
+  and back to where you came from; Cancel or Esc: back, and the shop returns to the room of your card.
 - **Click anywhere or press any key** while the camera moves: it jumps to the end.
 - **Day / night is the theme**: the sun/moon button of the header changes it live (`data-mode`).
 - The header (logo, member chip and menu, sun/moon) stays over the scene. *Switch member* and
   *Become a member* walk to the counter; *Sign out* reloads the page as a guest on the 3D shelf;
-  *Your films* and *Edit your card* open the 2D pages (for now). Every "Your shelf" link brings you back to
+  Every "Your shelf" link brings you back to
   the 3D shelf at the same spot on the wall (`js/shop-redirect.js` sends `shelf.html` to
   `index.html?shop=shelf`; where you stood and the filter are kept in `sessionStorage` "disco.spot").
 - The footer shows `3D street made with Three.js`.
-- **2D view** (always there): the 2D counter or the 2D shelf or the 2D sign, and it turns the 3D street off for the
-  rest of the tab (`?street3d=off` is kept in `sessionStorage`; `?street3d=on` turns it on again).
+- **2D switch** (header, always there in 3D): the 2D counter or the 2D shelf or the 2D sign, and it remembers 2D
+  for this browser (see "The 2D / 3D switch" above).
+
+**Cameras of the walls.** The shelf wall camera stands at x -2.35, height 1.74, looking at the wall at height 2.0 (lens 46°). The
+aisle camera stands in the middle of the aisle (x 3.46, height 1.76, lens 58°) and the corner camera stands at the same x and
+height with the same lens, so the boxes of the aisle and of the corner (both stand 1.54 m from the camera, on the same two
+heights) have the same size. The corner camera is in the middle of the films wall; to look at the card and the chalkboard it walks
+back from the back wall (`CORNER.zCard`) so that both fit. These numbers are in `js/street-logic.js` and `js/street3d.js` (tested).
+
+**The footer in the 3D shop** is one slim line (about 25 px). The TMDB statement is always there (it is required); the Three.js
+credit, the team and the model give way when the window gets narrower.
+
+**One detail for each themed room (Phase 2b).** `DiscoStreetLogic.roomProps(roomId)` says what a room adds
+and `js/street3d-props.js` builds it, at the two ends of the shelf boards (where you arrive and where the
+stroll ends), on the front lip of the boards or on the desk. Colours come from the room tokens
+(`propColors`). Plain rooms add nothing. Live: it changes with the room or the sun/moon button.
+
+| Room | Detail |
+|---|---|
+| Coquette | a small teddy bear (round body, head, ears, muzzle, arms, legs, a bow on the neck) on the door end of each board, lace on the edge of the desk |
+| Noir | the inside in black and white, posters too, done in the shaders of the 3D scene (`js/street3d-gray.js`) while you are inside. There is no CSS filter: the cards, papers, room picker, DVD case, bars and header stay in colour. The box you point at (or focus) shows its poster in colour, like in the 2D Noir room |
+| Haunted | cobwebs in two shelf corners (`cobwebPath` of `js/rooms-deco.js`), a spider on a thread (it swings; still with reduced motion) |
+| Punk | brushed-steel boards with round slotted screws (instanced) and a cheap reflection: a small studio made into an environment map (PMREM), used only by the steel |
+| Cottage | log shelves and a wood plaque for the shelf titles |
+| Retro Platformer | brick shelf ends, a green warp pipe, a red mushroom with white spots and a floating coin (it turns; faces you with reduced motion). Generic shapes only |
+| Retro Maze | a round yellow character with its mouth open, facing a row of small blue dots, and a power pellet at the end of each board (the pellet swells softly; plain with reduced motion). Generic shapes only |
 
 **The inside follows the room (Phase 2a).** The counter, floor, walls, ceiling, shelves and the warm light take the
 colours of the member's room, dark or light, all 12 rooms; guests get Walnut. The colours are read from the
@@ -326,7 +408,7 @@ dark and light, the three sizes and the print animation.
 The home of the shop, for members and guests (`01_DESIGN.md` §8).
 
 - **Who is here:** `DiscoStore.me()`. A member sees `Curated for <name>` and two shelves,
-  **Staff picks for you** (first 8) and **Also worth a look** (next 12). A guest sees
+  **Staff picks for you** (first 10) and **Also worth a look** (next 10; the model is evaluated at k = 10). A guest sees
   `Popular tonight`, one shelf **Popular tonight** and a post-it sign. The words
   "Become a member" in the sign link to the counter (`members.html`).
 - **Request:** `DiscoStore.recommend({n: 20, mood | genre})`. The store adds the member's
@@ -511,9 +593,8 @@ The **Catalogue** link in the header opens the shop's aisles. It shows the movie
 - **Filter bar:** search by title, director, decade, **Genre** (a dropdown with checkboxes:
   movies with **at least one** of the chosen genres; the button says `Genre`, `Sci-Fi` or
   `Sci-Fi +2`; "Clear genres" inside; "(no genres listed)" is not offered), **Sort** (*Most
-  rated*, *Best rated*, *Newest*, *Oldest*) and **Shelf / Grid**. All work together; changing
-  one goes back to the first page. The Shelf view is not built yet: the button is disabled
-  (`Coming soon`, flag `catalogueShelfView`, PR14).
+  rated*, *Best rated*, *Newest*, *Oldest*). All work together; changing
+  one goes back to the first page. There is only the grid: the shelf view of the catalogue is the 3D aisle.
 - **Grid of covers:** 5 columns on desktop, 4 and 3 on a tablet, 2 on a phone. Each tile is
   the DVD box, the title (2 lines at most), year, average and number of ratings.
 - **Already seen:** a member's rated movies have the mustard sticker `Seen ★4.5`
@@ -723,8 +804,8 @@ them with a version, e.g. `shelf.js?v=6.10.8`: **change the `?v=` in every page 
 change a CSS or JS file**, so browsers load the new one.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
-default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` switches
-the 3D street.
+default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` forces the 3D
+shop on or off for a test (the header 2D / 3D switch is the normal way).
 
 ## Tests
 

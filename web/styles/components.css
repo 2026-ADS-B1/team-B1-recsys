@@ -57,6 +57,26 @@
   border-bottom: 2px solid transparent;
 }
 
+/* In the 3D shop the nav links are buttons (js/street3d.js): same look as the links */
+button.site-nav__link {
+  font: inherit;
+  background: none;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  cursor: pointer;
+}
+
+button.site-nav__link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.site-nav.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .site-nav__link:hover {
   color: var(--header-text);
   background: var(--accent-soft);
@@ -1354,6 +1374,18 @@ html.sheet-open {
   row-gap: 30px;
 }
 
+/* The shelf page: rows of five, so that 10 staff picks are two even rows and 20 films four. */
+.shelf__row--five {
+  grid-template-columns: repeat(5, minmax(132px, 172px));
+  justify-content: center;
+}
+
+@media (max-width: 860px) {
+  .shelf__row--five {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  }
+}
+
 .shelf__slot {
   position: relative;
   padding: 0 4px 18px;
@@ -1651,22 +1683,6 @@ html.sheet-open {
   flex: 1 1 180px;
 }
 
-.aisle-bar__view {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.aisle-bar__view .genre-chip {
-  min-height: 40px;
-}
-
-.aisle-bar__view [aria-disabled="true"] {
-  cursor: not-allowed;
-  color: var(--muted);
-  border-style: dashed;
-}
-
 .aisle-filters-button {
   display: none;
 }
@@ -1828,13 +1844,8 @@ html.sheet-open {
     margin-top: 6px;
   }
 
-  .genre-drop__option,
-  .aisle-bar__view .genre-chip {
+  .genre-drop__option {
     min-height: 44px;
-  }
-
-  .aisle-bar__view {
-    margin-left: 0;
   }
 
   .aisle-grid {
@@ -3164,6 +3175,35 @@ html.dvd-open {
   gap: 8px;
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+/* The way back to the 3D street from the 2D sign (entry.js shows it where 3D is possible). */
+.entry-sign__view {
+  margin-top: 4px;
+  padding: 6px 14px;
+  min-height: 36px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.entry-sign__view:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.entry-sign__view:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.entry-sign__view[hidden],
+.view-button[hidden] {
+  display: none;
 }
 
 .entry-sign__welcome {
@@ -4498,7 +4538,9 @@ html.dvd-open {
 
 .entry--3d-busy .entry-sign,
 .entry--3d-counter .entry-sign,
-.entry--3d-shelf .entry-sign {
+.entry--3d-shelf .entry-sign,
+.entry--3d-aisle .entry-sign,
+.entry--3d-corner .entry-sign {
   opacity: 0;
   transform: translateY(18px);
   pointer-events: none;
@@ -4521,10 +4563,11 @@ html.dvd-open {
   right: 0;
   bottom: 0;
   z-index: 7;
-  padding: 6px 0 8px;
+  padding: 4px 0 5px;
   border-top: 0;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
+  line-height: 1.3;
   pointer-events: none;
 }
 
@@ -4532,19 +4575,48 @@ html.dvd-open {
   pointer-events: auto;
 }
 
-.entry--3d-counter .site-footer {
+.entry--3d-counter .site-footer,
+.entry--3d-aisle .site-footer,
+.entry--3d-corner .site-footer {
   background: color-mix(in srgb, var(--bg) 94%, transparent);
 }
 
+/* In the 3D shop the footer is ONE slim line, so that it never covers the scene. The TMDB statement is always there
+   (it is required); the rest gives way when the window gets narrower. */
 .entry--3d .site-footer__inner {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 2px 18px;
+  gap: 0 16px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .entry--3d .site-footer p {
   margin: 0;
+  white-space: nowrap;
+}
+
+.entry--3d .site-footer__tmdb {
+  font-size: inherit;
+}
+
+@media (max-width: 1249.98px) {
+  .entry--3d .site-footer__model {
+    display: none;
+  }
+}
+
+@media (max-width: 1149.98px) {
+  .entry--3d .site-footer__street {
+    display: none;
+  }
+}
+
+@media (max-width: 999.98px) {
+  .entry--3d .site-footer__team {
+    display: none;
+  }
 }
 
 /* The counter: the markup of members.html, lying on the desk seen from above. The layout is
@@ -5119,4 +5191,342 @@ html.dvd-open {
   opacity: 0;
   pointer-events: none;
   z-index: -1;
+}
+
+/* ---------- free movement: the navigation bar, the aisle, your films, your card at the counter ---------- */
+
+/* the aisle: the filter bar and "Shelf N of M" */
+.aisle3d__pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aisle3d__pager[hidden] {
+  display: none;
+}
+
+.aisle3d__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 16px;
+  width: 100%;
+  max-width: 980px;
+}
+
+.aisle3d__filters[hidden] {
+  display: none;
+}
+
+.aisle3d__filters .field {
+  min-width: 150px;
+}
+
+.aisle3d .genre-drop {
+  position: relative;
+}
+
+.aisle3d__summary:empty {
+  display: none;
+}
+
+.aisle3d.is-busy .shop-bar__row {
+  opacity: 0.85;
+}
+
+/* your films */
+.corner3d__group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.corner3d__empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 420px;
+}
+
+.corner3d__empty[hidden] {
+  display: none;
+}
+
+/* your member card, framed on the back wall: the real card markup, placed and scaled over the 3D frame by js/street3d-corner.js */
+.corner-card {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  width: 432px;
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.corner-card[hidden] {
+  display: none;
+}
+
+/* Edit your card at the counter: your card big in the middle, the tools as paper on the sides.
+   Drawn for 1280 x 800 (1080 x 660) and scaled to the window (--s), like the desk with the demo cards. */
+.street-edit {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  pointer-events: none;
+  --s: 1;
+}
+
+.street-edit.is-on {
+  opacity: 1;
+}
+
+.street-edit .edit-desk {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 6px);
+  width: 1080px;
+  height: 660px;
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr) 390px;
+  gap: 18px;
+  align-items: center;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transform-origin: center;
+  pointer-events: none;
+}
+
+.street-edit .edit-desk > * {
+  pointer-events: auto;
+}
+
+.edit-desk__card {
+  display: grid;
+  place-items: center;
+}
+
+.edit-desk__card .member-card {
+  font-size: 14px; /* 336 px wide: the card fits the middle of the desk */
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* paper: the same cream in every room, so the text on it is dark in every room and mode */
+.edit-desk__paper {
+  --surface: #fbf7ea;
+  --text: #2b2a22;
+  --muted: #5c5646;
+  --border: #cfc6ab;
+  max-height: 640px;
+  overflow: auto;
+  color: var(--text);
+  background: #f4eedb;
+  border: 1px solid #cfc6ab;
+  border-radius: 4px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+}
+
+.edit-desk__paper--card {
+  transform: rotate(0.8deg);
+}
+
+.edit-desk__paper--genres {
+  align-self: start;
+  margin-top: 90px;
+  transform: rotate(-1.2deg);
+}
+
+.edit-desk__paper .dialog__body {
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.edit-desk__paper input[type="text"] {
+  color: var(--text);
+  background: #fffdf5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-edit {
+    transition-duration: 0.01s !important;
+  }
+}
+
+/* ---------- the header in the 3D shop: ONE row, exactly like the 2D header ----------
+   Logo on the left, the five places in the middle, the member chip, the 2D / 3D switch and sun / moon on the right.
+   It never wraps: between about 900 and 1200 px the labels get short and the logo smaller. js/street3d.js sets
+   the class while the 3D shop runs. */
+.site-header--3d .site-header__inner {
+  flex-wrap: nowrap;
+  gap: 10px 14px;
+}
+
+.site-header--3d .site-logo {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.site-header--3d .site-nav {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 2px;
+}
+
+.site-header--3d .site-nav__link {
+  white-space: nowrap;
+}
+
+.site-header--3d .site-header__tools {
+  flex: none;
+}
+
+.site-header--3d .nav-short {
+  display: none;
+}
+
+@media (max-width: 1199.98px) {
+  .site-header--3d .nav-long {
+    display: none;
+  }
+
+  .site-header--3d .nav-short {
+    display: inline;
+  }
+
+  .site-header--3d .site-logo {
+    font-size: 1.25rem;
+  }
+
+  .site-header--3d .site-nav__link {
+    padding: 8px 9px;
+  }
+}
+
+@media (max-width: 1049.98px) {
+  .site-header--3d .site-logo {
+    font-size: 1.05rem;
+  }
+
+  .site-header--3d .site-nav__link {
+    padding: 8px 7px;
+    font-size: 0.94rem;
+  }
+
+  .site-header--3d .site-header__signin {
+    display: none; /* the counter is one click away in the nav */
+  }
+}
+
+/* ---------- the bars over the scene: ONE row, never wrapping ---------- */
+
+.shop-bar__row {
+  flex-wrap: nowrap;
+}
+
+.shop-bar__row > * {
+  flex: none;
+}
+
+.shop-bar__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* messages (Rewinding…, This aisle is empty…) go under the row, so that the row never grows */
+.shop-bar__note {
+  margin: 0;
+  padding: 4px 12px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.shop-bar__note:empty {
+  display: none;
+}
+
+.bar-short {
+  display: none;
+}
+
+.shop-bar .field label {
+  white-space: nowrap;
+}
+
+/* Your films: the Edit menu at the end of the row */
+.corner3d__edit {
+  position: relative;
+}
+
+.corner3d__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.corner3d__menu[hidden] {
+  display: none;
+}
+
+.corner3d__item {
+  padding: 8px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.corner3d__item:hover {
+  border-color: var(--accent);
+}
+
+.corner3d__item:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1199.98px) {
+  .shop-bar .bar-long {
+    display: none;
+  }
+
+  .shop-bar .bar-short {
+    display: inline;
+  }
+
+  .aisle3d__summary {
+    display: none;
+  }
+
+  .shop-bar__row {
+    gap: 7px;
+    padding: 6px 10px;
+  }
+
+  .shop-bar__title {
+    font-size: 1.1rem;
+  }
 }

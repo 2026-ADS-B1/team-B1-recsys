@@ -128,6 +128,16 @@
     return shown.slice(0, Math.max(0, shown.length - keep));
   }
 
+  /**
+   * What the 2D / 3D button shows, for the view you are in now ("3d" | "2d"): it names the other
+   * view, like the sun / moon button. { target, text, label }.
+   */
+  function viewButtonInfo(mode) {
+    return mode === "3d"
+      ? { target: "2d", text: "2D", label: "Switch to the 2D pages" }
+      : { target: "3d", text: "3D", label: "Switch to the 3D shop" };
+  }
+
   /** Footer text for the model in use, e.g. "Model: recommender v3" ("" if unknown). */
   function modelLabel(data) {
     if (!data || !data.model_name) return "";
@@ -222,7 +232,18 @@
     });
     guest.hidden = true;
 
-    tools.append(chip, theme, guest);
+    // 2D / 3D switch (DiscoView): shown only where the browser can do 3D.
+    const view = el("button", "icon-button view-button");
+    view.type = "button";
+    view.id = "view-button";
+    view.dataset.viewButton = "icon";
+    view.hidden = !(root.DiscoView && root.DiscoView.available());
+    if (!view.hidden) {
+      view.addEventListener("click", () => root.DiscoView.toggle());
+      updateViewButton(view, root.DiscoView.mode());
+    }
+
+    tools.append(chip, view, theme, guest);
 
     // Mobile (< 640 px): the links and tools move into a bottom sheet.
     const menu = el("button", "icon-button site-header__menu");
@@ -424,6 +445,34 @@
     button.setAttribute("aria-label", label);
   }
 
+  // 2D / 3D button (header): shows where a click goes, like the theme button. The icon is the
+  // picture, the text is for screen readers (and for the title).
+  const CUBE_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M12 2.5 20 7v10l-8 4.5L4 17V7z"/><path d="M4 7l8 4.5L20 7M12 11.5v10"/></svg>';
+  const FLAT_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M9 10v9"/></svg>';
+
+  function updateViewButton(button, mode) {
+    if (!button) return;
+    const info = viewButtonInfo(mode);
+    button.innerHTML = (info.target === "3d" ? CUBE_ICON : FLAT_ICON) + `<span class="visually-hidden">${info.text}</span>`;
+    button.setAttribute("aria-label", info.label);
+    button.title = info.label;
+  }
+
+  // Keep the 2D / 3D button in step with the view (the 3D shop starts, stops or gives up).
+  let viewListening = false;
+  function listenToView() {
+    if (viewListening) return;
+    viewListening = true;
+    document.addEventListener("disco:view", () => {
+      const button = document.getElementById("view-button");
+      if (button && !button.hidden && root.DiscoView) updateViewButton(button, root.DiscoView.mode());
+    });
+  }
+
   // Keep the button in step with the mode (button click or system change).
   function listenToTheme() {
     if (themeListening) return;
@@ -470,6 +519,7 @@
     if (header) buildHeader(header, config, active);
     if (footer) buildFooter(footer);
     listenToTheme();
+    listenToView();
     listenToStore();
 
     ensureToastRegion();
@@ -549,6 +599,7 @@
     guestActions,
     chipOf,
     takeFlash,
+    viewButtonInfo,
     FLASH_KEY,
   };
 

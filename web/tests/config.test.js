@@ -46,7 +46,7 @@ test("?street3d=on or off in the address overrides the flag and the view for a t
   assert.equal(C.build("?street3d=maybe").street3d, true); // not understood: the default
 });
 
-test("the override of the tab keeps the 3D shop off after an error, and the address wins over it", () => {
+test("the test override of the tab (?street3d=off) hides the switch, and the address wins over it", () => {
   assert.equal(C.build("", "on").view, "3d");
   assert.equal(C.build("", "off").street3d, false);
   assert.equal(C.build("", "off").view, "2d");
@@ -92,4 +92,24 @@ test("a browser without storage (private mode) does not break the saved view", (
   assert.equal(C.saveView(broken, "2d"), false);
   assert.equal(C.readView(null), null);
   assert.equal(C.saveView(null, "2d"), false);
+});
+
+test("when 3D failed in this tab the page is 2D but the 2D / 3D switch stays offered, so that 3D can be tried again", () => {
+  const failed = C.build("", null, null, true);
+  assert.equal(failed.view, "2d");
+  assert.equal(failed.street3d, true, "the switch is still there (it is shown when street3d is true and the browser can do 3D)");
+  // a failure beats the saved choice of 3D, but not an explicit ?street3d=on
+  assert.equal(C.build("", null, "3d", true).view, "2d");
+  assert.equal(C.build("?street3d=on", null, "2d", true).view, "3d");
+  // and ?street3d=off is still the test override: 2D and no switch
+  assert.equal(C.build("?street3d=off", null, null, false).street3d, false);
+  // no failure: as before
+  assert.equal(C.build("", null, null, false).view, "3d");
+  assert.equal(C.build("", null, null).view, "3d");
+});
+
+test("a failure and the test override use different keys, so a failure can never hide the switch", () => {
+  assert.notEqual(C.FAILED_KEY, C.STREET3D_KEY);
+  assert.equal(C.FAILED_KEY, "disco.street3d.failed");
+  assert.equal(C.build("", "off").street3d, false, "the old key still means: test override, no switch");
 });

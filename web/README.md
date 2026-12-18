@@ -155,7 +155,8 @@ small **Walk in 3D** button.
 **Flags and tests.** `js/config.js`: `street3d: true` means "the switch is offered", and
 `street3dDefault: "3d"` is the view before the visitor chooses. `?street3d=on` or `?street3d=off`
 in the address overrides both for a test (kept for the tab in `sessionStorage` "disco.street3d"; the
-switch clears it). A 3D error sets the same override to off, for that tab only.
+switch clears it). A 3D error is not that override: it only makes the tab 2D (`sessionStorage` "disco.street3d.failed"), the 2D / 3D
+switch stays in the header, and pressing it tries 3D again.
 
 **What you can do.**
 - **Come in** (and **Sign in**): the doors swing open and the camera walks in, turns to the reception

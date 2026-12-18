@@ -10,7 +10,8 @@
  *                           3D place -> its 2D page
  *   DiscoView.redirectTo3D() 2D pages that have a 3D place (shelf.html, members.html) call it
  *                           first, so that every link to them lands in 3D when 3D is the view
- *   DiscoView.forceTwoD()   3D failed: 2D for the rest of this tab, the saved choice stays
+ *   DiscoView.forceTwoD()   3D failed: 2D for the rest of this tab. The saved choice stays and the switch stays
+ *                           in the header, so the visitor can try 3D again (it clears the failure)
  *
  * The choice is kept in localStorage "disco.view" (js/config.js). ?street3d=on|off in the
  * address still overrides it, for tests. js/street3d.js sets window.DiscoStreet.place() while the
@@ -30,7 +31,10 @@
     if (webglCache === null) {
       try {
         const canvas = document.createElement("canvas");
-        webglCache = Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+        const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+        webglCache = Boolean(gl);
+        const lose = gl && gl.getExtension && gl.getExtension("WEBGL_lose_context");
+        if (lose) lose.loseContext(); // the probe must not use up one of the few contexts a browser allows
       } catch (e) {
         webglCache = false;
       }
@@ -90,12 +94,16 @@
     }
     // The choice made here wins over an old ?street3d= test override of this tab.
     safe(() => root.sessionStorage.removeItem(Config.STREET3D_KEY));
+    safe(() => root.sessionStorage.removeItem(Config.FAILED_KEY)); // a new try
     root.location.assign(href);
   }
 
-  /** 3D could not run: 2D for the rest of this tab. The saved choice is not touched. */
+  /**
+   * 3D could not run: 2D for the rest of this tab. The saved choice is not touched, and this is NOT the test override
+   * ?street3d=off (that one hides the switch): the switch stays, and pressing it tries 3D again.
+   */
   function forceTwoD() {
-    safe(() => root.sessionStorage.setItem(Config.STREET3D_KEY, "off"));
+    safe(() => root.sessionStorage.setItem(Config.FAILED_KEY, "1"));
   }
 
   /** For a 2D page that has a 3D place: go there when 3D is the view. Returns true if it went. */

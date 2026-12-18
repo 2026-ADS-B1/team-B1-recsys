@@ -12,7 +12,8 @@
  *                switch where the browser can do 3D (desktop width, WebGL). Off: always 2D,
  *                no switch. ?street3d=on or ?street3d=off in the address overrides it for a
  *                test; that override is kept for the rest of the tab (sessionStorage
- *                "disco.street3d"; a 3D error also sets it to off, for this tab only).
+ *                "disco.street3d"). A 3D error is NOT that override: it only makes this tab 2D
+ *                ("disco.street3d.failed"), and the 2D / 3D switch stays in the header to try again.
  *   street3dDefault  "3d" or "2d": what a visitor gets before they choose. "3d" starts in
  *                3D on desktop. The visitor's choice (the header switch) is kept in this
  *                browser (localStorage "disco.view") and wins over the default.
@@ -57,6 +58,7 @@
   }
 
   const STREET3D_KEY = "disco.street3d";
+  const FAILED_KEY = "disco.street3d.failed"; // 3D did not work in this tab: 2D here, but the switch stays
   const VIEW_KEY = "disco.view";
 
   /** "3d" or "2d" for a stored or typed value, null for anything else. */
@@ -91,14 +93,16 @@
    * The flags for a page address query string (e.g. "?store=api").
    *   override: "on" | "off" kept for this tab (or null)
    *   preferred: "3d" | "2d" the visitor chose before (or null)
-   * ?street3d= in the address wins over the tab override, which wins over the visitor's choice.
-   * An override on forces 3D, an override off forces 2D (and no switch, for tests).
+   *   failed: true when 3D did not work in this tab (js/view.js forceTwoD)
+   * ?street3d= in the address wins over the tab override, which wins over a failure, which wins over the visitor's choice.
+   * An override on forces 3D, an override off forces 2D (and no switch, for tests). A failure only makes the
+   * tab 2D: the switch is still offered, so that the visitor can try 3D again.
    */
-  function build(search, override, preferred) {
+  function build(search, override, preferred, failed) {
     const asked = street3dFromSearch(search);
     const forced = asked !== null ? asked : override === "on" ? true : override === "off" ? false : null;
     const flag = forced === null ? DEFAULTS.street3d : forced;
-    const view = forced !== null ? (forced ? "3d" : "2d") : cleanView(preferred) || DEFAULTS.street3dDefault;
+    const view = forced !== null ? (forced ? "3d" : "2d") : failed ? "2d" : cleanView(preferred) || DEFAULTS.street3dDefault;
     return {
       ...DEFAULTS,
       pages: { ...DEFAULTS.pages },
@@ -108,7 +112,7 @@
     };
   }
 
-  const helpers = { STORES, DEFAULTS, STREET3D_KEY, VIEW_KEY, storeFromSearch, street3dFromSearch, cleanView, readView, saveView, build };
+  const helpers = { STORES, DEFAULTS, STREET3D_KEY, FAILED_KEY, VIEW_KEY, storeFromSearch, street3dFromSearch, cleanView, readView, saveView, build };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = helpers;
@@ -116,6 +120,7 @@
     const search = root.location ? root.location.search : "";
     let stored = null;
     let preferred = null;
+    let failed = false;
     try {
       preferred = readView(root.localStorage);
     } catch (e) {
@@ -123,6 +128,7 @@
     }
     try {
       stored = root.sessionStorage.getItem(STREET3D_KEY);
+      failed = root.sessionStorage.getItem(FAILED_KEY) === "1";
       const asked = street3dFromSearch(search);
       if (asked !== null) {
         stored = asked ? "on" : "off";
@@ -131,6 +137,6 @@
     } catch (e) {
       /* no storage: the address decides, for this page only */
     }
-    root.DiscoConfig = Object.assign(build(search, stored, preferred), helpers);
+    root.DiscoConfig = Object.assign(build(search, stored, preferred, failed), helpers);
   }
 })(typeof window !== "undefined" ? window : globalThis);

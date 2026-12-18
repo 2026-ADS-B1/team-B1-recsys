@@ -47,14 +47,7 @@
 
   // ---------- the 3D street ----------
 
-  function webglAvailable() {
-    try {
-      const canvas = document.createElement("canvas");
-      return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
-    } catch (e) {
-      return false;
-    }
-  }
+  const webglAvailable = () => (window.DiscoView ? window.DiscoView.webglAvailable() : false);
 
   function reducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);

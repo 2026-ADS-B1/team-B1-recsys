@@ -28,7 +28,7 @@
  *
  * Walking through the shop (Phase 2):
  *   flightSeconds(s, reduced)     length of a camera walk (reduced motion: 25% shorter, never cut)
- *   afterSignIn({ isNew })        "corner" (new members, then onboarding) or "shelf"
+ *   afterSignIn({ isNew })        "welcome" (new members: the New members corner, onboarding in 3D) or "shelf"
  *   roomLook(tokens, mode)        colours of the shop inside from the tokens of a room (tokens.css)
  *   mixHex, shade                 colour helpers
  * Free movement and the two new places (aisle = the catalogue, corner = your films):
@@ -150,9 +150,10 @@
     "shelf.html": "shelf",
     "catalogue.html": "aisle",
     "films.html": "corner",
+    "onboarding.html": "welcome",
   };
   /** The places that exist in 3D. */
-  const READY_PLACES = ["street", "counter", "shelf", "aisle", "corner"];
+  const READY_PLACES = ["street", "counter", "shelf", "aisle", "corner", "welcome"];
   /** A place that is not built: the nearest one that is (none today; kept for the next place). */
   const PLACE_FALLBACK = {};
   const PAGE_OF_PLACE = {
@@ -162,6 +163,7 @@
     shelf: "shelf.html",
     aisle: "catalogue.html",
     corner: "films.html",
+    welcome: "onboarding.html",
   };
 
   /** "shelf.html" from "/web/shelf.html?x=1" or "shelf.html#a"; "" (the folder) is the entry. */
@@ -200,7 +202,7 @@
   /** Address of a 3D place: the entry page, with ?shop= for the places inside the shop. */
   function shopHref(place, search, extra) {
     const keep = new URLSearchParams();
-    if (place === "shelf" || place === "counter" || place === "aisle" || place === "corner") keep.set("shop", place);
+    if (["shelf", "counter", "aisle", "corner", "welcome"].includes(place)) keep.set("shop", place);
     Object.keys(extra || {}).forEach((key) => keep.set(key, extra[key])); // e.g. { edit: "card" }
     keptParams(search).forEach((value, key) => keep.set(key, value));
     const text = keep.toString();
@@ -262,7 +264,7 @@
 
   /** After the counter: a new member goes to the "new members" corner (then onboarding), the others to the shelf. */
   function afterSignIn(input) {
-    return input && input.isNew ? "corner" : "shelf";
+    return input && input.isNew ? "welcome" : "shelf";
   }
 
   // ---------- colours ----------
@@ -333,10 +335,10 @@
 
   /** The place of a state of the scene: the shop window and the walks belong to the street. */
   function placeOfState(state) {
-    return ["counter", "shelf", "aisle", "corner"].includes(state) ? state : "street";
+    return ["counter", "shelf", "aisle", "corner", "welcome"].includes(state) ? state : "street";
   }
 
-  const INSIDE = ["counter", "shelf", "aisle", "corner"];
+  const INSIDE = ["counter", "shelf", "aisle", "corner", "welcome"];
 
   /**
    * The stops of a walk from one place to another, in order, as names the scene turns into points:
@@ -360,6 +362,283 @@
     if (here && !there) return { steps: [`out:${from}`, "hall", "door-out"], doors: "close" };
     if (here && there) return { steps: [`out:${from}`, "hall", `in:${to}`], doors: null };
     return { steps: [], doors: null };
+  }
+
+
+  // ---------- the New members corner (onboarding in 3D) ----------
+
+  // Back-left of the shop, left of the desk: the stamp board hangs on the back wall, the tasting shelf (the films to
+  // rate) stands under it, a small table at its side. The camera stands in the middle of the hall side, 3.8 m away.
+  const WELCOME = {
+    x: -3.05, // the middle of the unit; the camera stands at the same x
+    y: 1.72,
+    z: -4.5,
+    wallZ: -8.53, // the face of the back wall
+    lookY: 1.95,
+    rowY: [1.5, 0.92], // the boards the boxes stand on (upper, lower)
+    cols: 6,
+    pitch: 0.3,
+    boardY: 2.4, // the middle of the stamp board
+    boardW: 1.65,
+    boardH: 1.0,
+  };
+
+  // The room the camera must leave free on the screen (px): under the header and the bar with its note at the top,
+  // above the slim footer at the bottom, and a margin at each side. The lens is the street lens (FOV.street in js/street3d.js).
+  const WELCOME_VIEW = { fov: 46, top: 200, bottom: 60, side: 24, nearest: 2.6, farthest: 5.2 };
+
+  /** Where a world point lands on the screen for a camera at pos looking at look (vertical field of view in degrees). */
+  function projectPoint(pos, look, fov, width, height, point) {
+    const f = [look[0] - pos[0], look[1] - pos[1], look[2] - pos[2]];
+    const fl = Math.hypot(f[0], f[1], f[2]);
+    f[0] /= fl; f[1] /= fl; f[2] /= fl;
+    let r = [f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0]; // f x up(0,1,0)
+    const rl = Math.hypot(r[0], r[1], r[2]);
+    r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const c = [point[0] - pos[0], point[1] - pos[1], point[2] - pos[2]];
+    const depth = c[0] * f[0] + c[1] * f[1] + c[2] * f[2];
+    const k = height / 2 / Math.tan((fov * Math.PI) / 360);
+    return { x: width / 2 + ((c[0] * r[0] + c[1] * r[1] + c[2] * r[2]) / depth) * k, y: height / 2 - ((c[0] * u[0] + c[1] * u[1] + c[2] * u[2]) / depth) * k, depth };
+  }
+
+  // The parts of the corner that must be seen whole: the top of the stamp board (with its frame), the bottom of the
+  // lowest boxes and the left and right edges of the unit.
+  function welcomeKeyPoints() {
+    const half = Math.max(WELCOME.boardW / 2 + 0.07, 1.05 + 0.05);
+    const wallZ = WELCOME.wallZ;
+    return {
+      boardTop: [WELCOME.x, WELCOME.boardY + WELCOME.boardH / 2 + 0.07, wallZ + 0.07],
+      boxBottom: [WELCOME.x, WELCOME.rowY[1], wallZ + 0.32],
+      left: [WELCOME.x - half, WELCOME.rowY[0], wallZ + 0.2],
+      right: [WELCOME.x + half, WELCOME.rowY[0], wallZ + 0.2],
+    };
+  }
+
+  const welcomeCache = {};
+
+  /**
+   * The camera of the New members corner for a window of this size, measured with the real projection (not by eye):
+   * the closest the camera can stand (the biggest boxes) so that the top of the board is below `top` px, the lowest boxes
+   * above `bottom` px from the bottom and the unit `side` px from the sides; the content is centred between the bars and
+   * the footer. A short window makes the camera stand further back. Returns { pos, look, distance, view: { boardTop,
+   * boxBottom, left, right, boxHeight } } with the pixel positions of the key points.
+   */
+  function welcomeView(width, height) {
+    const w = Math.max(320, Math.round(Number(width) || 1280));
+    const h = Math.max(300, Math.round(Number(height) || 800));
+    const key = `${w}x${h}`;
+    if (welcomeCache[key]) return welcomeCache[key];
+    const V = WELCOME_VIEW;
+    const pts = welcomeKeyPoints();
+    const at = (d, lookY, name) => projectPoint([WELCOME.x, WELCOME.y, WELCOME.wallZ + d], [WELCOME.x, lookY, WELCOME.wallZ], V.fov, w, h, pts[name]);
+    const bandMiddle = (V.top + (h - V.bottom)) / 2;
+    let best = null;
+    for (let d = V.nearest; d <= V.farthest + 1e-9 && !best; d += 0.02) {
+      // look up or down until the middle of the content is the middle of the free band
+      let lo = 0.2;
+      let hi = 3.6;
+      for (let i = 0; i < 40; i += 1) {
+        const mid = (lo + hi) / 2;
+        const middle = (at(d, mid, "boardTop").y + at(d, mid, "boxBottom").y) / 2;
+        if (middle < bandMiddle) lo = mid;
+        else hi = mid;
+      }
+      const lookY = (lo + hi) / 2;
+      const view = { boardTop: at(d, lookY, "boardTop"), boxBottom: at(d, lookY, "boxBottom"), left: at(d, lookY, "left"), right: at(d, lookY, "right") };
+      if (view.boardTop.y >= V.top && view.boxBottom.y <= h - V.bottom && view.left.x >= V.side && view.right.x <= w - V.side) best = { d, lookY, view };
+    }
+    if (!best) {
+      const d = V.farthest;
+      best = { d, lookY: WELCOME.lookY, view: { boardTop: at(d, WELCOME.lookY, "boardTop"), boxBottom: at(d, WELCOME.lookY, "boxBottom"), left: at(d, WELCOME.lookY, "left"), right: at(d, WELCOME.lookY, "right") } };
+    }
+    const boxTop = projectPoint([WELCOME.x, WELCOME.y, WELCOME.wallZ + best.d], [WELCOME.x, best.lookY, WELCOME.wallZ], V.fov, w, h, [WELCOME.x, WELCOME.rowY[1] + 0.34, WELCOME.wallZ + 0.32]);
+    const result = {
+      pos: [WELCOME.x, WELCOME.y, WELCOME.wallZ + best.d],
+      look: [WELCOME.x, best.lookY, WELCOME.wallZ],
+      distance: best.d,
+      view: {
+        boardTop: best.view.boardTop.y,
+        boxBottom: best.view.boxBottom.y,
+        left: best.view.left.x,
+        right: best.view.right.x,
+        boxHeight: best.view.boxBottom.y - boxTop.y,
+      },
+    };
+    welcomeCache[key] = result;
+    return result;
+  }
+
+  /** The pose of the camera in the New members corner (for a window of this size; 1280 x 800 without one). */
+  function welcomePose(width, height) {
+    const view = welcomeView(width, height);
+    return { pos: view.pos, look: view.look };
+  }
+
+  /** Where box i of row `row` (0 upper, 1 lower) of the tasting shelf stands. They face +z, the viewer's right is +x. */
+  function welcomeSlot(row, i) {
+    const half = ((WELCOME.cols - 1) * WELCOME.pitch) / 2;
+    return { x: WELCOME.x - half + i * WELCOME.pitch, y: WELCOME.rowY[row === 0 ? 0 : 1], z: WELCOME.wallZ + 0.32, ry: -Math.PI / 2 };
+  }
+
+  /** The films of the tasting shelf in 2 rows of 6. */
+  function welcomeRows(films) {
+    const list = Array.isArray(films) ? films : [];
+    return [0, 1].map((r) => ({ id: `welcome-${r}`, title: "", movies: list.slice(r * WELCOME.cols, (r + 1) * WELCOME.cols) }));
+  }
+
+  // ---------- walking without walls ----------
+  // The floor plan seen from above, in metres (x to the right, z towards the back wall). Every box is something the
+  // camera must not go through; h is how tall it is (the camera flies over the desk at 2.4 m and more).
+  const CLEARANCE = 0.15; // the camera never comes closer than this to a wall
+  const WALL_BOXES = [
+    { id: "front-left", x0: -5.6, x1: -0.75, z0: -0.3, z1: 0.3, h: 4 }, // the front wall and the window; the door is the gap
+    { id: "front-right", x0: 0.75, x1: 5.6, z0: -0.3, z1: 0.3, h: 4 },
+    { id: "back-wall", x0: -5.6, x1: 5.6, z0: -8.9, z1: -8.53, h: 4 },
+    { id: "left-wall", x0: -5.6, x1: -5.33, z0: -8.9, z1: 0.3, h: 4 },
+    { id: "right-wall", x0: 5.33, x1: 5.6, z0: -8.9, z1: 0.3, h: 4 },
+    { id: "library", x0: -5.5, x1: -4.8, z0: -7.2, z1: -1.9, h: 3 }, // your shelf wall
+    { id: "desk", x0: -2.05, x1: 2.05, z0: -8.3, z1: -5.7, h: 1.5 },
+    { id: "aisle-west", x0: 1.53, x1: 2.09, z0: -5.7, z1: -1.7, h: 2.6 },
+    { id: "aisle-east", x0: 4.83, x1: 5.4, z0: -5.7, z1: -1.7, h: 2.6 },
+    { id: "films-wall", x0: 4.83, x1: 5.4, z0: -8.5, z1: -5.95, h: 2.6 },
+    { id: "welcome-unit", x0: -4.1, x1: -2.0, z0: -8.5, z1: -7.95, h: 2.6 },
+    { id: "welcome-table", x0: -4.95, x1: -4.2, z0: -8.0, z1: -7.2, h: 0.8 },
+  ];
+
+  // The open floor the camera walks on: where it stands, as [x, eye height, z]. Places that move a little while you
+  // are there (shelf, aisle) have their middle position here.
+  const NAV_NODES = {
+    street: [0, 1.74, 8.6],
+    window1: [-1.7, 1.72, 3.8], // the way in from the shop window
+    door1: [0, 1.72, 4.6],
+    door2: [0, 1.68, 1.2],
+    door3: [0, 1.68, -0.8], // just inside the door
+    hall: [0.1, 1.68, -3.2],
+    deskTop: [0, 2.4, -5.0],
+    counter: [0, 3.35, -7.0], // over the desk, looking down
+    shelfIn: [-1.5, 1.68, -4.0],
+    shelf: [-2.35, 1.74, -4.65],
+    welcome: welcomePose().pos, // where it stands in a 1280 x 800 window; the real distance follows the window (welcomeView)
+    aisle1: [0.9, 1.68, -1.5],
+    aisle2: [2.7, 1.66, -1.3],
+    aisle3: [3.46, 1.64, -2.1],
+    aisle: [3.46, 1.76, -2.75],
+    tail1: [3.46, 1.64, -4.9],
+    tail2: [3.65, 1.66, -6.2],
+    corner: [3.46, 1.76, -7.2],
+  };
+
+  const NAV_EDGES = [
+    ["street", "door1"],
+    ["door1", "door2"],
+    ["window1", "door2"],
+    ["door2", "door3"],
+    ["door3", "hall"],
+    ["door3", "aisle1"],
+    ["hall", "aisle1"],
+    ["hall", "deskTop"],
+    ["deskTop", "counter"],
+    ["deskTop", "shelfIn"],
+    ["hall", "shelfIn"],
+    ["shelfIn", "shelf"],
+    ["shelfIn", "welcome"],
+    ["aisle1", "aisle2"],
+    ["aisle2", "aisle3"],
+    ["aisle3", "aisle"],
+    ["aisle", "tail1"],
+    ["tail1", "tail2"],
+    ["tail2", "corner"],
+  ];
+
+  /** True when the straight walk a -> b ([x, y, z] points) goes through a wall box (with the clearance). */
+  function navBlocked(a, b, boxes) {
+    const low = Math.min(a[1], b[1]);
+    return (boxes || WALL_BOXES).some((box) => {
+      if (low >= box.h + 0.3) return false; // high over it (the desk)
+      const x0 = box.x0 - CLEARANCE;
+      const x1 = box.x1 + CLEARANCE;
+      const z0 = box.z0 - CLEARANCE;
+      const z1 = box.z1 + CLEARANCE;
+      let t0 = 0;
+      let t1 = 1;
+      const d = [b[0] - a[0], b[2] - a[2]];
+      const lo = [x0, z0];
+      const hi = [x1, z1];
+      const p = [a[0], a[2]];
+      for (let k = 0; k < 2; k += 1) {
+        if (Math.abs(d[k]) < 1e-9) {
+          if (p[k] <= lo[k] + 1e-9 || p[k] >= hi[k] - 1e-9) return false;
+        } else {
+          let ta = (lo[k] - p[k]) / d[k];
+          let tb = (hi[k] - p[k]) / d[k];
+          if (ta > tb) [ta, tb] = [tb, ta];
+          t0 = Math.max(t0, ta);
+          t1 = Math.min(t1, tb);
+          if (t0 >= t1 - 1e-9) return false;
+        }
+      }
+      return t1 - t0 > 1e-6; // really inside, not just touching the edge
+    });
+  }
+
+  /**
+   * The waypoints of the shortest walk from one place to another (names of NAV_NODES, the first is where you are).
+   * fromWindow: you stand at the shop window, so the walk starts on the pavement way in. [] when from and to are the same.
+   */
+  function navPath(from, to, options) {
+    const start = from === "street" && options && options.fromWindow ? "window1" : from;
+    if (!NAV_NODES[start] || !NAV_NODES[to] || from === to) return [];
+    const dist = {};
+    const before = {};
+    const open = new Set(Object.keys(NAV_NODES));
+    Object.keys(NAV_NODES).forEach((id) => (dist[id] = Infinity));
+    dist[start] = 0;
+    const length = (a, b) => Math.hypot(NAV_NODES[a][0] - NAV_NODES[b][0], NAV_NODES[a][2] - NAV_NODES[b][2]);
+    while (open.size) {
+      let here = null;
+      open.forEach((id) => {
+        if (here === null || dist[id] < dist[here]) here = id;
+      });
+      if (here === null || dist[here] === Infinity) break;
+      open.delete(here);
+      if (here === to) break;
+      NAV_EDGES.forEach(([a, b]) => {
+        const other = a === here ? b : b === here ? a : null;
+        if (other && open.has(other) && dist[here] + length(here, other) < dist[other]) {
+          dist[other] = dist[here] + length(here, other);
+          before[other] = here;
+        }
+      });
+    }
+    if (dist[to] === Infinity) return [];
+    const path = [to];
+    while (path[0] !== start) path.unshift(before[path[0]]);
+    return path;
+  }
+
+  /** True when an [x, y, z] point is on the open floor: in the street, in the doorway or inside the shop and in no wall. */
+  function navStands(point) {
+    return !WALL_BOXES.some(
+      (box) => point[1] < box.h + 0.3 && point[0] > box.x0 - CLEARANCE && point[0] < box.x1 + CLEARANCE && point[2] > box.z0 - CLEARANCE && point[2] < box.z1 + CLEARANCE
+    );
+  }
+
+  // ---------- the text on a plaque never overflows ----------
+
+  /**
+   * Fits one line of text into a plaque. measure(size, text) gives the width of the text at that font size (the scene
+   * uses canvas measureText). The font shrinks down to minSize; if the text is still too wide it ends with "…".
+   * Returns { text, size }.
+   */
+  function fitPlaqueText(text, measure, maxWidth, size, minSize) {
+    const line = String(text == null ? "" : text);
+    let px = size;
+    while (px > minSize && measure(px, line) > maxWidth) px -= 1;
+    if (measure(px, line) <= maxWidth) return { text: line, size: px };
+    let cut = line;
+    while (cut.length > 1 && measure(px, `${cut}…`) > maxWidth) cut = cut.slice(0, -1).trimEnd();
+    return { text: `${cut}…`, size: px };
   }
 
   /** Splits a list in pages of `size`: the items of page `page` (1 based, kept inside the range) and the number of pages. */
@@ -738,6 +1017,21 @@
     aislePose,
     aisleStrollRange,
     CORNER,
+    WELCOME,
+    welcomePose,
+    welcomeView,
+    projectPoint,
+    WELCOME_VIEW,
+    welcomeSlot,
+    welcomeRows,
+    CLEARANCE,
+    WALL_BOXES,
+    NAV_NODES,
+    NAV_EDGES,
+    navBlocked,
+    navPath,
+    navStands,
+    fitPlaqueText,
     cornerSlot,
     cornerRows,
     cornerPose,

@@ -30,6 +30,9 @@
  * also in the mobile Menu sheet). The chip follows DiscoStore.onChange (sign in /
  * out, card changes).
  *
+ * Speaker button (js/music.js): off by default, aria-pressed, label "Music on/off"; it is also in the
+ * mobile Menu sheet. The footer says "Music generated in your browser" (or the credits of a music file).
+ *
  * Works in the browser as window.DiscoShell (needs js/config.js first,
  * js/rooms.js + js/theme.js for the theme button, and js/member.js +
  * js/store.js for the member chip). The pure helpers (navItems, logoHref,
@@ -138,6 +141,20 @@
       : { target: "3d", text: "3D", label: "Switch to the 3D shop" };
   }
 
+  /**
+   * What the speaker button shows. It always reads "Music on/off" for screen readers; aria-pressed says which.
+   * pulsing: the browser blocked the sound and a click is needed (the icon gently pulses).
+   */
+  function musicButtonInfo(on, blocked) {
+    return {
+      label: "Music on/off",
+      pressed: Boolean(on),
+      pulsing: Boolean(on && blocked),
+      title: on && !blocked ? "Turn the music off" : "Turn the music on",
+      text: on && !blocked ? "Music: on" : on ? "Music: tap to start" : "Music: off",
+    };
+  }
+
   /** Footer text for the model in use, e.g. "Model: recommender v3" ("" if unknown). */
   function modelLabel(data) {
     if (!data || !data.model_name) return "";
@@ -148,6 +165,7 @@
   // ---------- DOM (browser only) ----------
 
   let modelEl = null;
+  let musicEl = null;
   let toastRegion = null;
   let themeListening = false;
 
@@ -159,6 +177,12 @@
   const MOON_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
     '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+  const SPEAKER_ON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  const SPEAKER_OFF_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
   const MENU_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">' +
     '<path d="M4 7h16M4 12h16M4 17h16"/></svg>';
@@ -243,7 +267,18 @@
       updateViewButton(view, root.DiscoView.mode());
     }
 
-    tools.append(chip, view, theme, guest);
+    // Speaker (DiscoMusic): off by default. Hidden when the music flag is off or the browser has no Web Audio.
+    const music = el("button", "icon-button music-button");
+    music.type = "button";
+    music.id = "music-button";
+    music.dataset.musicButton = "icon";
+    music.hidden = !musicAvailable();
+    if (!music.hidden) {
+      music.addEventListener("click", () => root.DiscoMusic.toggle());
+      updateMusicButton(music);
+    }
+
+    tools.append(chip, view, music, theme, guest);
 
     // Mobile (< 640 px): the links and tools move into a bottom sheet.
     const menu = el("button", "icon-button site-header__menu");
@@ -395,6 +430,15 @@
       });
     box.appendChild(nav);
 
+    if (musicAvailable()) {
+      const music = el("button", "button button--secondary sheet-menu__music");
+      music.type = "button";
+      music.dataset.musicButton = "text";
+      music.addEventListener("click", () => root.DiscoMusic.toggle());
+      updateMusicButton(music);
+      box.appendChild(music);
+    }
+
     if (root.DiscoTheme) {
       const theme = el("button", "button button--secondary sheet-menu__theme");
       theme.type = "button";
@@ -462,6 +506,37 @@
     button.title = info.label;
   }
 
+  function musicAvailable() {
+    return Boolean(root.DiscoMusic && root.DiscoMusic.supported());
+  }
+
+  // Speaker button (header) and its text twin in the mobile menu: aria-pressed follows the music.
+  function updateMusicButton(button) {
+    if (!button || !musicAvailable()) return;
+    const now = root.DiscoMusic.state();
+    const info = musicButtonInfo(now.on, now.blocked);
+    button.setAttribute("aria-pressed", String(info.pressed));
+    button.classList.toggle("is-pulsing", info.pulsing);
+    if (button.dataset.musicButton === "text") {
+      button.textContent = info.text;
+      return;
+    }
+    button.innerHTML = info.pressed ? SPEAKER_ON_ICON : SPEAKER_OFF_ICON;
+    button.setAttribute("aria-label", info.label);
+    button.title = info.title;
+  }
+
+  // Keep the speaker and the footer credit in step with the music.
+  let musicListening = false;
+  function listenToMusic() {
+    if (musicListening) return;
+    musicListening = true;
+    document.addEventListener("disco:music", (event) => {
+      document.querySelectorAll("[data-music-button]").forEach(updateMusicButton);
+      if (musicEl && event.detail && event.detail.credit) musicEl.textContent = event.detail.credit;
+    });
+  }
+
   // Keep the 2D / 3D button in step with the view (the 3D shop starts, stops or gives up).
   let viewListening = false;
   function listenToView() {
@@ -502,11 +577,15 @@
     const team = el("p", "site-footer__team");
     team.append("Made by Team B1 · ", externalLink(GITHUB_URL, "GitHub"));
 
+    musicEl = el("p", "site-footer__music", "Music generated in your browser");
+    musicEl.hidden = !musicAvailable();
+    if (!musicEl.hidden) musicEl.textContent = root.DiscoMusic.state().credit;
+
     modelEl = el("p", "site-footer__model");
     modelEl.id = "footer-model";
     modelEl.hidden = true;
 
-    inner.append(tmdb, street, team, modelEl);
+    inner.append(tmdb, musicEl, street, team, modelEl);
     footer.appendChild(inner);
   }
 
@@ -520,6 +599,7 @@
     if (footer) buildFooter(footer);
     listenToTheme();
     listenToView();
+    listenToMusic();
     listenToStore();
 
     ensureToastRegion();
@@ -600,6 +680,7 @@
     chipOf,
     takeFlash,
     viewButtonInfo,
+    musicButtonInfo,
     FLASH_KEY,
   };
 

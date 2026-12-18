@@ -105,7 +105,7 @@ test("from a 2D page the header switch goes to the equivalent 3D place", () => {
 });
 
 test("the catalogue is the aisle and Your films is the corner, in 3D too", () => {
-  assert.deepEqual(S.READY_PLACES, ["street", "counter", "shelf", "aisle", "corner"]);
+  assert.deepEqual(S.READY_PLACES, ["street", "counter", "shelf", "aisle", "corner", "welcome"]);
   assert.equal(S.placeOfPage("catalogue.html"), "aisle");
   assert.equal(S.placeOfPage("films.html"), "corner");
   assert.equal(S.placeIn3D("catalogue.html"), "aisle");
@@ -121,15 +121,18 @@ test("editing the card has its own address in 3D: the counter with ?edit=card", 
   assert.equal(S.shopHref("counter", "?store=mock", { edit: "card" }), "index.html?shop=counter&edit=card&store=mock");
 });
 
-test("a page with no place at all (onboarding, unknown) goes to the street in 3D", () => {
-  assert.equal(S.placeOfPage("onboarding.html"), null);
-  assert.equal(S.placeIn3D("onboarding.html"), "street");
+test("onboarding is the New members corner, a page with no place at all goes to the street in 3D", () => {
+  assert.equal(S.placeOfPage("onboarding.html"), "welcome"); // the New members corner
+  assert.equal(S.placeIn3D("onboarding.html"), "welcome");
+  assert.equal(S.placeOfPage("profile.html"), null);
+  assert.equal(S.placeIn3D("profile.html"), "street");
   assert.equal(S.placeIn3D(undefined), "street"); // no name: the entry page
-  assert.equal(S.threeDHref("onboarding.html", ""), "index.html");
+  assert.equal(S.threeDHref("onboarding.html", ""), "index.html?shop=welcome");
+  assert.equal(S.threeDHref("profile.html", ""), "index.html");
 });
 
 test("going 2D and back to 3D from the same place ends at the same place", () => {
-  ["street", "counter", "shelf", "aisle", "corner"].forEach((place) => {
+  ["street", "counter", "shelf", "aisle", "corner", "welcome"].forEach((place) => {
     const page = S.pageOfPlace(place);
     assert.equal(S.placeIn3D(page), place);
   });
@@ -250,7 +253,7 @@ test("reduced motion keeps every walk but makes it 25% shorter", () => {
 });
 
 test("after the counter a new member goes to the new members corner and everybody else to the shelf", () => {
-  assert.equal(S.afterSignIn({ isNew: true }), "corner");
+  assert.equal(S.afterSignIn({ isNew: true }), "welcome");
   assert.equal(S.afterSignIn({ isNew: false }), "shelf");
   assert.equal(S.afterSignIn(), "shelf");
 });

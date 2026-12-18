@@ -5340,6 +5340,8 @@ html.dvd-open {
 /* paper: the same cream in every room, so the text on it is dark in every room and mode */
 .edit-desk__paper {
   --surface: #fbf7ea;
+  --bg: #fbf7ea; /* genre tiles, pickers and inputs use --bg: keep them light paper in dark mode too */
+  color-scheme: light;
   --text: #2b2a22;
   --muted: #5c5646;
   --border: #cfc6ab;

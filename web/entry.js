@@ -71,13 +71,13 @@
   // index.html?shop=shelf or ?shop=counter: the 2D pages send you here when the view is 3D
   // (js/shop-redirect.js), and the header switch comes here from them.
   const shopParam = new URLSearchParams(search).get("shop");
-  const shopEntry = ["shelf", "counter", "aisle", "corner"].includes(shopParam) ? shopParam : null;
+  const shopEntry = ["shelf", "counter", "aisle", "corner", "welcome"].includes(shopParam) ? shopParam : null;
   const editCard = new URLSearchParams(search).get("edit") === "card"; // ?shop=counter&edit=card
 
   /** Back to the 2D page of the place for good (this tab): used when the 3D shop cannot start. */
   function goTo2DPlace() {
     if (window.DiscoView) window.DiscoView.forceTwoD(); // this tab only; the saved choice stays
-    const page = { counter: "members.html", aisle: "catalogue.html", corner: "films.html" }[shopEntry] || "shelf.html";
+    const page = { counter: "members.html", aisle: "catalogue.html", corner: "films.html", welcome: "onboarding.html" }[shopEntry] || "shelf.html";
     window.location.replace(Counter.carryParams(page, search) + (editCard ? "#edit-card" : window.location.hash));
   }
 
@@ -174,5 +174,20 @@
     goTo2DPlace(); // asked for a 3D place where 3D is not wanted or possible
   } else {
     offer3D();
+    bellOnComeIn();
+  }
+
+  // The 2D sign: "Come in" rings the little door bell (only with the music on), and the page waits a moment so it is heard.
+  function bellOnComeIn() {
+    const music = window.DiscoMusic;
+    const link = document.querySelector('a[data-street="come-in"]');
+    if (!music || !link) return;
+    link.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
+      if (!music.state().on || music.state().blocked) return;
+      event.preventDefault();
+      music.doorBell();
+      setTimeout(() => window.location.assign(link.href), 450);
+    });
   }
 })();

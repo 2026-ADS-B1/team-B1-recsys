@@ -161,3 +161,22 @@ test("the 2D / 3D button names the other view, like the sun / moon button", () =
   assert.deepEqual(S.viewButtonInfo("3d"), { target: "2d", text: "2D", label: "Switch to the 2D pages" });
   assert.equal(S.viewButtonInfo(undefined).target, "3d");
 });
+
+test("the speaker button reads Music on/off and says if the music is on", () => {
+  assert.deepEqual(S.musicButtonInfo(false, false), {
+    label: "Music on/off",
+    pressed: false,
+    pulsing: false,
+    title: "Turn the music on",
+    text: "Music: off",
+  });
+  assert.equal(S.musicButtonInfo(true, false).pressed, true);
+  assert.equal(S.musicButtonInfo(true, false).title, "Turn the music off");
+});
+
+test("the speaker pulses only when the browser blocked the sound", () => {
+  assert.equal(S.musicButtonInfo(true, true).pulsing, true);
+  assert.equal(S.musicButtonInfo(true, true).text, "Music: tap to start");
+  assert.equal(S.musicButtonInfo(false, true).pulsing, false);
+  assert.equal(S.musicButtonInfo(true, false).pulsing, false);
+});

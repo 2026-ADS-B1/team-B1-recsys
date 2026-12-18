@@ -15,6 +15,8 @@
  *               plaque(row)     -> { x, y, z, ry } | null  where the title of a row hangs
  *   shop.setStock(rows, { guestSign, stickerOf })   rows from DiscoStreetLogic.shelfRows; boxes grow in, old ones drop out
  *                                         stickerOf(movie) -> { top: "4.4" | "", tag: "Seen ★4" | "" } drawn on the poster
+ *   shop.replaceBox(index, movie, { stickerOf, grow, fast })   one box gets another film and grows in again (grow: false
+ *                                         only redraws it, e.g. a new sticker; fast: twice as quick); the others stay
  *   shop.update(dt)                      animations (call every frame while the wall is in view)
  *   shop.pick(clientX, clientY)          { type: "box", index, movie } | { type: "sign" } | null
  *   shop.setHover(hit)                   the hovered box tilts out a little
@@ -228,6 +230,17 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
   // The look of the shelf titles: the dark brass plaque, or (Cottage) a wood plaque (js/street3d-props.js).
   let plaqueStyle = { kind: "default" };
 
+  /** One line on a plaque that always fits inside it (js/street-logic.js fitPlaqueText): smaller, then cut with "…". */
+  function plaqueLine(c, text, w, h, weight, family, scale) {
+    const base = Math.round(h * scale);
+    const fit = L.fitPlaqueText(text, (px, t) => {
+      c.font = `${weight}${px}px ${family}`;
+      return c.measureText(t).width;
+    }, w - 24, base, Math.max(8, Math.round(base * 0.5)));
+    c.font = `${weight}${fit.size}px ${family}`;
+    c.fillText(fit.text, w / 2, h / 2 + 1);
+  }
+
   function drawWoodPlaque(c, w, h, t) {
     const colors = plaqueStyle.colors || {};
     c.fillStyle = colors.plaque || "#a0703f";
@@ -246,8 +259,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
     c.fillStyle = colors.plaqueInk || "#2b1608";
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.font = `600 ${Math.round(h * 0.62)}px "Cormorant Garamond", Georgia, serif`;
-    c.fillText(t, w / 2, h / 2 + 1);
+    plaqueLine(c, t, w, h, "600 ", '"Cormorant Garamond", Georgia, serif', 0.62);
   }
 
   function addPlaque(text, rowIndex) {
@@ -263,8 +275,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
       c.fillStyle = "#e8d3a2";
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.font = `${Math.round(h * 0.56)}px "DM Serif Display", Georgia, serif`;
-      c.fillText(t, w / 2, h / 2 + 1);
+      plaqueLine(c, t, w, h, "", '"DM Serif Display", Georgia, serif', 0.56);
     });
     mesh.position.set(at.x, at.y, at.z);
     mesh.rotation.y = Math.PI / 2 + at.ry;
@@ -353,7 +364,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
         mesh.rotation.set(0, at.ry, 0.05);
         mesh.scale.y = 0.001;
         group.add(mesh);
-        const box = { mesh, base: at, index: flat, movie, hover: 0, sat: 0, t: 0, delay: 0.2 + flat * 0.02, leaving: false, hidden: false };
+        const box = { mesh, cell, base: at, index: flat, movie, hover: 0, sat: 0, t: 0, delay: 0.2 + flat * 0.02, leaving: false, hidden: false };
         boxes.push(box);
         if (movie.poster_url) {
           const mine = generation;
@@ -371,6 +382,36 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
     });
     if (guestSign && isWall) addGuestSign(L.slotZ(0));
     return flat;
+  }
+
+  /**
+   * One box gets another film (the onboarding: "I haven't seen it"). The new cover and poster are drawn into the
+   * same cell and the box grows in again; the others stay as they are.
+   */
+  function replaceBox(index, movie, options) {
+    const box = boxes.find((b) => !b.leaving && b.index === index);
+    if (!box) return false;
+    const stickers = options && options.stickerOf ? options.stickerOf(movie) : null;
+    box.movie = movie;
+    drawCover(box.cell, movie);
+    drawStickers(box.cell, stickers);
+    if (!options || options.grow !== false) {
+      box.t = 0;
+      box.delay = 0;
+      box.speed = options && options.fast ? 2 : 1; // fast: twice as quick (reduced motion)
+      box.mesh.scale.y = 0.001;
+    }
+    const mine = generation;
+    if (movie.poster_url) {
+      posterImage(movie.poster_url)
+        .then((img) => {
+          if (mine !== generation || box.movie !== movie) return;
+          drawPoster(box.cell, img);
+          drawStickers(box.cell, stickers);
+        })
+        .catch((e) => console.warn(`street3d: poster of "${movie.title}" did not load, its cover stays`, e));
+    }
+    return true;
   }
 
   let hovered = null;
@@ -395,7 +436,7 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
       if (b.delay > 0) {
         b.delay -= dt;
       } else if (b.t < 1) {
-        b.t = Math.min(1, b.t + dt / 0.3);
+        b.t = Math.min(1, b.t + (dt * (b.speed || 1)) / 0.3);
         b.mesh.scale.y = Math.max(0.001, ease(b.t));
       }
       const want = hovered && hovered.type === "box" && hovered.index === b.index ? 1 : 0;
@@ -483,5 +524,5 @@ export function createShop({ THREE, scene, camera, L, maxAniso, gray, layout }) 
     scene.remove(group);
   }
 
-  return { group, setStock, setPlaqueStyle, update, pick, setHover, screenRect, setHidden, count, dispose };
+  return { group, setStock, replaceBox, setPlaqueStyle, update, pick, setHover, screenRect, setHidden, count, dispose };
 }

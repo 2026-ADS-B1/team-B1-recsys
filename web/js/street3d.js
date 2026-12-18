@@ -11,14 +11,16 @@
  *     controller.comeIn({ focus })   doors open, the camera walks in to the desk (the counter)
  *     controller.browse()            walk to the shop window and stop (Step inside, or Back to the street)
  *     controller.goToShelf()         short version for a member with a session
- *     controller.goTo(place, opts)   walk to "street" | "counter" | "shelf" | "aisle" | "corner" (opts.edit: your card at the counter)
+ *     controller.goTo(place, opts)   walk to "street" | "counter" | "shelf" | "aisle" | "corner" | "welcome" (opts.edit: your card at the counter)
  *     controller.skip()              jump to the end of the animation
  *     controller.dispose()
  *     controller.onFail = fn         called if WebGL breaks later (entry.js goes back to the 2D sign)
  *
  *   window.DiscoStreet (set by this file)
- *     onAmbience(trackId, { mode })  hook for the street sound (PR15 sets it; no audio here).
- *                                    Called with "street" outside and "shop" inside.
+ *     onAmbience(trackId, { mode })  hook called with "street" outside and "shop" inside. The sound itself is
+ *                                    js/music.js (window.DiscoMusic): the mix follows the place (walks tell it with
+ *                                    opts.place), the door bell rings when the doors move, the brass bell on the desk
+ *                                    is a button over the 3D bell.
  *     applyRoomAccent(roomId)        puts a room on the inside of the shop: its colours and, for the themed
  *                                    rooms, one signature detail (js/street3d-props.js, js/street-logic.js roomProps).
  *
@@ -36,7 +38,8 @@
  * the first time you go there. The stroll, the filter bars and the DVD case (DiscoDVD) work inside the scene. The
  * inside takes the colours of the member's room (applyRoom) and one detail of a themed room (js/street3d-props.js);
  * Noir is black and white in the shaders (js/street3d-gray.js). Editing your card is the desk showing your card and
- * its tools (js/card-editor.js). Only these go to a 2D page: the header 2D switch and onboarding for new members.
+ * its tools (js/card-editor.js). New members stamp their card in the New members corner (js/street3d-welcome.js). Only
+ * the header 2D switch goes to a 2D page (and a browser that cannot do 3D keeps every 2D page, onboarding.html included).
  * One renderer for the whole walk; reduced motion keeps every walk (25% shorter).
  */
 import * as THREE from "../vendor/three/three.module.min.js";
@@ -890,54 +893,28 @@ export async function start(options) {
   I(1.2, 0.85, 0.03, matDarkTrim, 2.85, 1.55, C.backZ + 0.05);
   I(1.3, 1.06, 0.06, matInteriorWood, 4.2, 1.55, C.backZ + 0.03); // the frame of the chalkboard
   I(0.9, 0.05, 0.14, matInteriorWood, 4.2, 1.0, C.backZ + 0.1); // its chalk ledge
-  inside.build(scene);
-
-  /** A flat sign with a canvas texture, facing -x (towards the camera that looks at the right side of the shop). */
-  function signPlane(w, h, px, draw) {
-    const tex = makeTexture(px, Math.round(px * (h / w)), draw, 1, 1, true);
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, emissive: new THREE.Color(0xffffff), emissiveMap: tex, emissiveIntensity: 0.3 })
-    );
-    mesh.rotation.y = -Math.PI / 2;
-    return mesh;
-  }
-  const cornerBoard = signPlane(1.7, 1.05, 768, (ctx, w, h) => {
-    ctx.fillStyle = "#cdb98d";
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "#5a4a2c";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(8, 8, w - 16, h - 16);
-    ctx.fillStyle = "#3d2c06";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = '60px "DM Serif Display", Georgia, serif';
-    ctx.fillText("New members", w / 2, h * 0.17);
-    ctx.font = '30px "Special Elite", "Courier New", monospace';
-    ctx.fillText("Rate 10 films. Stamp your card.", w / 2, h * 0.31);
-    for (let i = 0; i < 10; i++) {
-      const x = 90 + (i % 5) * 150;
-      const y = h * 0.5 + Math.floor(i / 5) * 140;
-      ctx.strokeStyle = "#5a4a2c";
-      ctx.lineWidth = 4;
-      ctx.setLineDash([8, 6]);
-      ctx.strokeRect(x, y, 110, 110);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(61,44,6,0.5)";
-      ctx.font = '40px "Special Elite", "Courier New", monospace';
-      ctx.fillText(String(i + 1), x + 55, y + 58);
-    }
+  // The New members corner (js/street3d-welcome.js): a low unit on the back wall, left of the desk, with two boards for
+  // the tasting shelf, a frame for the stamp board above it, and a small table at its side.
+  const Wc = L.WELCOME;
+  I(2.1, 0.85, 0.56, matInteriorWood, Wc.x, 0.425, Wc.wallZ + 0.28);
+  Wc.rowY.forEach((y) => {
+    I(2.0, 0.065, 0.42, matShelfWood, Wc.x, y - 0.0325, Wc.wallZ + 0.21);
+    I(1.9, 0.018, 0.03, matShelfLed, Wc.x, y - 0.075, Wc.wallZ + 0.4);
   });
-  // The "New members" board hangs by the door now (the corner at the back is your films).
-  cornerBoard.position.set(5.3, 1.75, -1.1);
-  cornerBoard.scale.setScalar(0.75);
-  scene.add(cornerBoard);
+  [-1.02, 1.02].forEach((dx) => I(0.09, 1.2, 0.44, matInteriorWood, Wc.x + dx, 1.45, Wc.wallZ + 0.22));
+  I(2.0, 1.2, 0.05, matInteriorWood, Wc.x, 1.45, Wc.wallZ + 0.025); // the back of the shelf
+  I(Wc.boardW + 0.14, Wc.boardH + 0.14, 0.06, matInteriorWood, Wc.x, Wc.boardY, Wc.wallZ + 0.035); // the frame of the stamp board
+  I(0.75, 0.04, 0.7, matInteriorWood, -4.575, 0.76, -7.6); // the table
+  [[-4.9, -7.9], [-4.25, -7.9], [-4.9, -7.3], [-4.25, -7.3]].forEach(([lx2, lz2]) => I(0.05, 0.74, 0.05, matDarkTrim, lx2 + 0.04, 0.37, lz2 + 0.02));
+  I(0.2, 0.012, 0.14, matBrass, -4.5, 0.786, -7.55); // the stamp pad
+  inside.build(scene);
 
   // Inside lights: one in the hall, one over the desk, one on the library wall
   [
     [0, 3.25, -3.0, 2.0, 10],
     [0, 3.3, -7.0, 1.1, 7],
     [-3.9, 2.45, -4.55, 1.4, 5.5],
+    [L.WELCOME.x, 3.1, -6.6, 1.3, 6],
   ].forEach(([x, y, z, intensity, distance]) => {
     const light = new THREE.PointLight(0xffcb84, intensity, distance, 1.4);
     light.position.set(x, y, z);
@@ -1203,6 +1180,7 @@ export async function start(options) {
   let props = null; // the signature details of the themed rooms (js/street3d-props.js), made after the shop
   let aisle = null; // the catalogue aisle (js/street3d-aisle.js), made the first time you go there
   let corner = null; // your films corner (js/street3d-corner.js), the same
+  let welcome = null; // the New members corner, onboarding in 3D (js/street3d-welcome.js), the same
   let nav = null; // the navigation bar over the scene
   let navPlace = "street"; // the place the navigation bar marks (where you are, or where you are walking to)
   let editing = false; // the desk shows your card and its tools instead of the demo cards
@@ -1287,13 +1265,6 @@ export async function start(options) {
   const STREET = { pos: v3(POSES.street.pos), look: v3(POSES.street.look) };
   const shelfPose = (z) => ({ pos: P(-2.35, 1.74, z), look: P(-5.0, 2.0, z) });
 
-  /* The path through the door to the desk (from the street; the demo's goLoginInside). */
-  const TO_COUNTER_POS = [P(0.0, 1.72, 4.6), P(0.0, 1.68, 1.2), P(0.0, 1.68, -0.8), P(0.1, 1.68, -3.2), P(0.0, 2.4, -5.0), COUNTER.pos];
-  const TO_COUNTER_LOOK = [P(0.0, 1.78, -1.5), P(0.0, 1.72, -4.2), P(0.0, 1.5, -6.2), P(0.0, 1.2, -7.0), COUNTER.look];
-  /* ... and from the shop window (the demo's fromWindow variant). */
-  const WINDOW_TO_COUNTER_POS = [P(-1.7, 1.72, 3.8), P(0.0, 1.7, 2.2), P(0.0, 1.68, -0.55), P(0.08, 1.68, -3.1), P(0.0, 2.4, -5.0), COUNTER.pos];
-  const WINDOW_TO_COUNTER_LOOK = [P(-0.4, 1.78, -0.4), P(0.0, 1.72, -3.5), P(0.0, 1.5, -5.6), P(0.0, 1.2, -7.0), COUNTER.look];
-
   function setFov(value) {
     if (value == null || camera.fov === value) return;
     camera.fov = value;
@@ -1312,6 +1283,7 @@ export async function start(options) {
     const seconds = L.flightSeconds(opts.seconds, reduced);
     if (opts.doors === "open") doorTarget = 1;
     if (opts.doors === "close") later(() => (doorTarget = 0), (opts.closeAt || 0.6) * seconds * 1000);
+    musicWalk(opts, seconds);
     const start = () => {
       pendingStart = null;
       anim = {
@@ -1377,6 +1349,28 @@ export async function start(options) {
   hud.append(backPill);
   document.body.appendChild(hud); // on the page, above the papers of the counter
 
+  // The brass bell on the desk. A real button sits over it (placed from the 3D position), so it can be clicked
+  // and reached with the keyboard. Only at the counter, and only where there is music to ring it for.
+  const BELL_AT = new THREE.Vector3(-1.8, 1.16, -6.0);
+  const bellButton = document.createElement("button");
+  bellButton.type = "button";
+  bellButton.className = "street3d__bell";
+  bellButton.setAttribute("aria-label", "Ring the bell");
+  bellButton.hidden = true;
+  bellButton.addEventListener("click", () => music((m) => m.counterBell()));
+  document.body.appendChild(bellButton);
+  function layoutBell() {
+    const m = window.DiscoMusic;
+    bellButton.hidden = state !== "counter" || !(m && m.supported());
+    if (bellButton.hidden) return;
+    camera.updateMatrixWorld();
+    const p = BELL_AT.clone().project(camera);
+    const box = canvas.getBoundingClientRect();
+    bellButton.style.left = `${box.left + (p.x * 0.5 + 0.5) * box.width}px`;
+    bellButton.style.top = `${box.top + (-p.y * 0.5 + 0.5) * box.height}px`;
+  }
+  window.addEventListener("resize", layoutBell);
+
   // At the shop window the guest decides: nothing happens by itself.
   const windowBar = document.createElement("div");
   windowBar.className = "window-bar";
@@ -1405,15 +1399,19 @@ export async function start(options) {
     body.classList.toggle("entry--3d-shelf", next === "shelf");
     body.classList.toggle("entry--3d-aisle", next === "aisle");
     body.classList.toggle("entry--3d-corner", next === "corner");
+    body.classList.toggle("entry--3d-welcome", next === "welcome");
     if (aisle && next !== "aisle") aisle.hide();
     if (corner && next !== "corner") corner.hide();
+    if (welcome && next !== "welcome") welcome.hide();
     backPill.hidden = next !== "counter" || editing;
     windowBar.hidden = next !== "window";
     if (bar) bar.root.hidden = next !== "shelf";
     if ((next === "street" || next === "window") && windowState === "failed") loadWindowPosters();
     if (next === "street" || next === "window") place = "street";
-    else if (next === "counter" || next === "shelf" || next === "aisle" || next === "corner") place = next;
+    else if (next === "counter" || next === "shelf" || next === "aisle" || next === "corner" || next === "welcome") place = next;
     if (next !== "flying" && next !== "leaving") navPlace = L.placeOfState(next);
+    layoutBell();
+    if (PLACE_OF_STATE[next]) music((m) => m.setPlace(PLACE_OF_STATE[next], 0.5)); // a walk already did this: no change
     syncNav();
     canvas.style.cursor = "";
     needsFrame();
@@ -1432,7 +1430,42 @@ export async function start(options) {
     }
   }
 
+  /* ---------- music (js/music.js): the mix follows the place, the bell follows the doors ---------- */
+  const PLACE_OF_STATE = { street: "street", window: "window", counter: "counter", shelf: "shelf", aisle: "aisle", corner: "corner", welcome: "welcome" };
+  function music(fn) {
+    const m = window.DiscoMusic;
+    if (!m) return;
+    try {
+      fn(m);
+    } catch (e) {
+      console.warn("street3d: the music failed", e);
+    }
+  }
+
+  /**
+   * A walk to opts.place changes the mix along the way: through the door the low-pass opens while you cross the
+   * threshold; leaving, it closes once the doors shut. The door bell rings when the doors start to move.
+   * seconds is already the shortened time of reduced motion.
+   */
+  function musicWalk(opts, seconds) {
+    if (opts.place) {
+      let delay = 0;
+      let length = seconds;
+      if (opts.doors === "open") {
+        delay = 0.25 * seconds;
+        length = 0.5 * seconds;
+      } else if (opts.doors === "close") {
+        delay = 0.9 * (opts.closeAt || 0.6) * seconds;
+        length = 0.3 * seconds;
+      }
+      music((m) => m.setPlace(opts.place, length, { delay }));
+    }
+    if (opts.doors === "open") music((m) => m.doorBell()); // the doors start to move now
+    if (opts.doors === "close") later(() => music((m) => m.doorBell()), (opts.closeAt || 0.6) * seconds * 1000);
+  }
+
   function ambience(trackId) {
+    music((m) => m.setMode(dayTarget ? "day" : "night"));
     const hook = window.DiscoStreet && window.DiscoStreet.onAmbience;
     if (typeof hook !== "function") return;
     try {
@@ -1629,6 +1662,9 @@ export async function start(options) {
       ["DiscoCaseLogic", "case-logic.js"],
       ["DiscoStars", "stars.js"],
       ["DiscoDVD", "dvd.js"],
+      ["DiscoGenresPicker", "genres-picker.js"],
+      ["DiscoOnboarding", "onboarding-logic.js"],
+      ["DiscoOnboardingSession", "onboarding-session.js"],
     ];
     shelfScripts = files.reduce(
       (chain, [global, file]) =>
@@ -1779,10 +1815,11 @@ export async function start(options) {
     bar.stamps.hidden = toGo === 0;
     if (toGo === 0) return;
     const full = window.DiscoShelfLogic.bannerText(toGo);
-    const lead = full.slice(0, full.length - window.DiscoShelfLogic.BANNER_LINK.length);
+    // The plaque only says "Popular tonight"; the longer explanation is here, next to the stamps to go.
+    const lead = `${window.DiscoShelfLogic.POPULAR_NOTE} ${full.slice(0, full.length - window.DiscoShelfLogic.BANNER_LINK.length)}`;
     const button = el("button", "button--link", window.DiscoShelfLogic.BANNER_LINK);
     button.type = "button";
-    button.addEventListener("click", () => walkToCorner());
+    button.addEventListener("click", () => walkToWelcome());
     bar.stamps.append(lead, button);
   }
 
@@ -1910,10 +1947,10 @@ export async function start(options) {
 
   /* ---------- the stroll: scroll, trackpad, arrow keys, drag ---------- */
   const inUi = (target) =>
-    Boolean(target && target.closest && target.closest(".shop-bar, .shop-nav, .street-counter, .street-edit, .corner-card, .site-header, dialog, .dvd-overlay"));
+    Boolean(target && target.closest && target.closest(".shop-bar, .shop-nav, .street-counter, .street-edit, .corner-card, .welcome3d__rate, .welcome3d__paper, .site-header, dialog, .dvd-overlay"));
 
   /** The aisle and your films have their own wall: the stroll, the turn and the boxes go to them. */
-  const roamer = () => (state === "aisle" ? aisle : state === "corner" ? corner : null);
+  const roamer = () => (state === "aisle" ? aisle : state === "corner" ? corner : state === "welcome" ? welcome : null);
 
   const onWheel = (event) => {
     const roam = roamer();
@@ -2029,26 +2066,9 @@ export async function start(options) {
   /** Street or window -> through the door -> the shelf wall (the demo's goLoginInside, ending at the library wall). */
   function walkInToShelf(fromWindow, seconds) {
     const ready = prepareShelf().catch((e) => console.warn("street3d: the shelf could not be prepared", e));
-    const end = shelfPose(L.clampStroll(strollTarget, range));
-    walk({
-      pos: [
-        ...(fromWindow ? [P(-1.7, 1.72, 3.8), P(0.0, 1.7, 2.2)] : [P(0.0, 1.72, 4.6), P(0.0, 1.68, 1.2)]),
-        P(0.0, 1.68, -0.6),
-        P(0.08, 1.68, -3.0),
-        P(-1.5, 1.68, -4.0),
-        end.pos,
-      ],
-      look: [
-        ...(fromWindow ? [P(-0.4, 1.78, -0.4)] : [P(0.0, 1.78, -1.5)]),
-        P(0.0, 1.72, -3.5),
-        P(-0.3, 1.7, -5.2),
-        P(-3.2, 1.72, -4.9),
-        end.look,
-      ],
+    routeWalk("street", "shelf", {
+      fromWindow,
       seconds,
-      doors: "open",
-      delay: 0.26,
-      fov: FOV.street,
       onDone: async () => {
         await ready;
         strollZ = L.clampStroll(strollTarget, range);
@@ -2060,12 +2080,8 @@ export async function start(options) {
   /** Counter -> the shelf wall (member signed in). */
   function walkCounterToShelf() {
     const ready = prepareShelf().catch((e) => console.warn("street3d: the shelf could not be prepared", e));
-    const end = shelfPose(L.clampStroll(strollTarget, range));
-    walk({
-      pos: [P(0.5, 2.6, -5.3), P(-0.4, 1.95, -4.9), P(-1.8, 1.72, -4.6), end.pos],
-      look: [P(-0.6, 1.3, -6.0), P(-2.8, 1.6, -5.2), P(-4.6, 1.9, -4.8), end.look],
+    routeWalk("counter", "shelf", {
       seconds: 3.0,
-      fov: FOV.street,
       onDone: async () => {
         await ready;
         strollZ = L.clampStroll(strollTarget, range);
@@ -2079,13 +2095,7 @@ export async function start(options) {
     if (state !== "shelf") return;
     saveSpotQuiet();
     hideBar();
-    walk({
-      pos: [P(-1.8, 1.72, -4.6), P(-0.4, 1.95, -4.9), P(0.5, 2.6, -5.3), COUNTER.pos],
-      look: [P(-4.6, 1.9, -4.8), P(-2.8, 1.6, -5.2), P(-0.6, 1.3, -6.0), COUNTER.look],
-      seconds: 3.0,
-      fov: FOV.counter,
-      onDone: () => showCounter(),
-    });
+    routeWalk("shelf", "counter", { seconds: 3.0, onDone: () => showCounter() });
   }
   function saveSpotQuiet() {
     /* the wall keeps its place while the shop stays open */
@@ -2094,32 +2104,21 @@ export async function start(options) {
     if (bar) bar.root.hidden = true;
   }
 
-  function walkToCorner() {
+  /** To the New members corner (the stamp board and the tasting shelf): from the counter or the shelf, never through a wall. */
+  function walkToWelcome() {
     if (state !== "counter" && state !== "shelf") return;
-    const fromCounter = state === "counter";
-    hideCounter();
-    hideBar();
-    walk({
-      // to the "New members" board by the door (right wall), through the hall
-      pos: fromCounter ? [P(0.4, 2.3, -4.5), P(1.3, 1.8, -2.3), P(3.0, 1.72, -1.1)] : [P(-0.8, 1.72, -3.4), P(1.3, 1.72, -2.2), P(3.0, 1.72, -1.1)],
-      look: fromCounter ? [P(2.0, 1.6, -2.6), P(4.0, 1.7, -1.3), P(5.3, 1.75, -1.1)] : [P(1.0, 1.7, -2.6), P(4.0, 1.7, -1.4), P(5.3, 1.75, -1.1)],
-      seconds: fromCounter ? 3.0 : 3.2,
-      fov: FOV.street,
-      onDone: () => {
-        setState("flying");
-        later(() => leave("onboarding.html"), 800 * (reduced ? 0.75 : 1));
-      },
-    });
+    goTo("welcome");
   }
 
-  /** The counter said who came in. A new member goes to the corner and onboarding, everybody else to the shelf. */
+  /** The counter said who came in. A new member goes to the New members corner, everybody else to the shelf. */
   async function signedInAtCounter(who, isNew) {
     member = who;
     applyRoom();
     hideCounter();
     if (!isNew && Shell && Counter) Shell.toast(Counter.welcomeText(who));
-    if (L.afterSignIn({ isNew }) === "corner") {
-      walkToCorner();
+    if (L.afterSignIn({ isNew }) === "welcome") {
+      await refreshMember();
+      goTo("welcome");
       return;
     }
     await refreshMember();
@@ -2132,12 +2131,9 @@ export async function start(options) {
     prepareCounter(focus).catch(() => {});
     ensureShelfScripts().catch(() => {});
     const fromWindow = state === "window";
-    walk({
-      pos: fromWindow ? WINDOW_TO_COUNTER_POS : TO_COUNTER_POS,
-      look: fromWindow ? WINDOW_TO_COUNTER_LOOK : TO_COUNTER_LOOK,
+    routeWalk("street", "counter", {
+      fromWindow,
       seconds: fromWindow ? 4.8 : 4.4,
-      doors: "open",
-      delay: 0.26,
       fov: FOV.counter,
       onDone: () => showCounter(focus),
     });
@@ -2156,6 +2152,7 @@ export async function start(options) {
       pos: WINDOW_POS,
       look: WINDOW_LOOK,
       seconds: 2.0,
+      place: "window",
       onDone: () => {
         setState("window");
         windowBar.querySelector("button").focus({ preventScroll: true });
@@ -2170,6 +2167,7 @@ export async function start(options) {
       pos: [WINDOW_POS[1], WINDOW_POS[0], STREET.pos],
       look: [WINDOW_LOOK[1], WINDOW_LOOK[0], STREET.look],
       seconds: 2.0,
+      place: "street",
       onDone: () => {
         setState("street");
         ambience("street");
@@ -2188,14 +2186,8 @@ export async function start(options) {
   function backToStreet() {
     if (state !== "counter") return;
     hideCounter();
-    const pos = TO_COUNTER_POS.slice(0, -1).reverse().concat([STREET.pos]);
-    const look = TO_COUNTER_LOOK.slice(0, -1).reverse().concat([STREET.look]);
-    walk({
-      pos,
-      look,
+    routeWalk("counter", "street", {
       seconds: 4.4,
-      doors: "close",
-      closeAt: 0.62,
       fov: FOV.street,
       onDone: () => {
         setState("street");
@@ -2260,62 +2252,78 @@ export async function start(options) {
      The stops of a walk are named by DiscoStreetLogic.routeSteps (tested); here they become points.
      Every walk goes the same way with reduced motion, only 25% shorter (walk() / flightSeconds).
      ===================================================================== */
-  const HALL = { pos: P(0.1, 1.68, -3.2), look: P(0.0, 1.7, -4.6) };
-  const DOOR_IN = [
-    { pos: P(0.0, 1.72, 4.6), look: P(0.0, 1.78, -1.5) },
-    { pos: P(0.0, 1.68, 1.2), look: P(0.0, 1.72, -4.2) },
-    { pos: P(0.0, 1.68, -0.8), look: P(0.0, 1.6, -5.5) },
-  ];
-  const FROM_WINDOW = { pos: P(-1.7, 1.72, 3.8), look: P(-0.4, 1.78, -0.4) };
-  // From the hall into the aisle: along the front of the shop, then in between the two units.
-  const AISLE_WAY = [
-    { pos: P(0.9, 1.68, -1.5), look: P(2.2, 1.7, -2.0) },
-    { pos: P(2.7, 1.66, -1.3), look: P(3.46, 1.66, -2.6) },
-    { pos: P(3.46, 1.64, -2.1), look: P(3.46, 1.64, -3.6) },
-  ];
-  // Down the aisle and round the end of it into the corner.
-  const CORNER_TAIL = [
-    { pos: P(3.46, 1.64, -4.9), look: P(3.6, 1.64, -6.2) },
-    { pos: P(3.65, 1.66, -6.2), look: P(3.7, 1.64, -7.6) },
-  ];
+  // How the camera looks at each waypoint of the floor plan (L.NAV_NODES) while it walks past it. The places themselves
+  // have their own pose (placePose) at the end of a walk.
+  const NAV_LOOK = {
+    window1: P(-0.4, 1.78, -0.4),
+    door1: P(0.0, 1.78, -1.5),
+    door2: P(0.0, 1.72, -4.2),
+    door3: P(0.0, 1.6, -5.5),
+    hall: P(0.0, 1.7, -4.6),
+    deskTop: P(0.0, 1.3, -6.3),
+    shelfIn: P(-3.2, 1.72, -4.9),
+    shelf: P(-5.0, 1.9, -4.7),
+    welcome: P(L.WELCOME.x, L.WELCOME.lookY, L.WELCOME.wallZ),
+    aisle1: P(2.2, 1.7, -2.0),
+    aisle2: P(3.46, 1.66, -2.6),
+    aisle3: P(3.46, 1.64, -3.6),
+    aisle: P(3.46, 1.64, -4.2),
+    tail1: P(3.6, 1.64, -6.2),
+    tail2: P(3.7, 1.64, -7.6),
+    corner: P(4.9, 1.7, -7.2),
+    counter: COUNTER.look,
+    street: STREET.look,
+  };
 
-  /** The last point of a walk into each place (where the camera stands when it arrives). */
-  const approaches = {
-    counter: () => [
-      { pos: P(0.0, 2.4, -5.0), look: P(0.0, 1.3, -6.3) },
-      { pos: COUNTER.pos, look: COUNTER.look },
-    ],
-    shelf: () => {
-      const end = shelfPose(L.clampStroll(strollTarget, range));
-      return [
-        { pos: P(-1.5, 1.68, -4.0), look: P(-3.2, 1.72, -4.9) },
-        { pos: end.pos, look: end.look },
-      ];
-    },
+  /** Where the camera stands when a walk to each place ends. */
+  const placePose = {
+    street: () => ({ pos: STREET.pos, look: STREET.look }),
+    counter: () => ({ pos: COUNTER.pos, look: COUNTER.look }),
+    shelf: () => shelfPose(L.clampStroll(strollTarget, range)),
     aisle: () => {
       const pose = L.aislePose(aisle.arrivalZ(), 0);
-      return [...AISLE_WAY, { pos: v3(pose.pos), look: v3(pose.look) }];
+      return { pos: v3(pose.pos), look: v3(pose.look) };
     },
     corner: () => {
       const pose = L.cornerPose(1);
-      return [...AISLE_WAY, ...CORNER_TAIL, { pos: v3(pose.pos), look: v3(pose.look) }];
+      return { pos: v3(pose.pos), look: v3(pose.look) };
+    },
+    welcome: () => {
+      const pose = L.welcomePose(window.innerWidth, window.innerHeight); // measured for this window (street-logic.js)
+      return { pos: v3(pose.pos), look: v3(pose.look) };
     },
   };
 
-  function framesFor(steps, from) {
-    const frames = [];
-    steps.forEach((step) => {
-      if (step === "door-in") frames.push(...(from.fromWindow ? [FROM_WINDOW] : []), ...DOOR_IN);
-      else if (step === "door-out") frames.push(...DOOR_IN.slice().reverse(), { pos: STREET.pos, look: STREET.look });
-      else if (step === "hall") frames.push(HALL);
-      else if (step === "aisle-to-corner") frames.push(...CORNER_TAIL, { pos: v3(L.cornerPose(1).pos), look: v3(L.cornerPose(1).look) });
-      else if (step === "corner-to-aisle") {
-        const pose = L.aislePose(aisle.arrivalZ(), 0);
-        frames.push(...CORNER_TAIL.slice().reverse(), { pos: v3(pose.pos), look: v3(pose.look) });
-      } else if (step.startsWith("in:")) frames.push(...approaches[step.slice(3)]());
-      else if (step.startsWith("out:")) frames.push(...approaches[step.slice(4)]().slice(0, -1).reverse());
+  /** The camera frames of a walk along the waypoints of L.navPath: the stops on the open floor, then the pose of the place. */
+  function framesFor(path, target, fromWindow) {
+    const nodes = fromWindow ? path : path.slice(1);
+    return nodes.map((id, i) => {
+      if (i === nodes.length - 1) return placePose[target]();
+      const at = L.NAV_NODES[id];
+      return { pos: P(at[0], at[1], at[2]), look: NAV_LOOK[id] };
     });
-    return frames;
+  }
+
+  /**
+   * Every walk between two places goes through here: the shortest way along the floor plan (L.navPath, tested to stay
+   * out of the walls), a smooth curve through its waypoints, the doors when the walk starts or ends in the street.
+   * o: { fromWindow, seconds, fov, onDone }.
+   */
+  function routeWalk(from, target, o) {
+    const opts = o || {};
+    const route = L.routeSteps(from, target);
+    const frames = framesFor(L.navPath(from, target, { fromWindow: opts.fromWindow }), target, opts.fromWindow);
+    walk({
+      pos: frames.map((f) => f.pos),
+      look: frames.map((f) => f.look),
+      seconds: opts.seconds || Math.max(2.2, Math.min(5.2, 0.8 + 0.55 * frames.length)),
+      place: target,
+      doors: route.doors,
+      closeAt: 0.62,
+      delay: route.doors === "open" ? 0.26 : 0,
+      fov: opts.fov || (target === "street" || target === "shelf" || target === "welcome" ? FOV.street : FOV.counter),
+      onDone: opts.onDone,
+    });
   }
 
   let placesReady = null;
@@ -2324,9 +2332,10 @@ export async function start(options) {
     if (placesReady) return placesReady;
     placesReady = (async () => {
       await ensureShelfScripts();
-      const [{ createAisle }, { createCorner }] = await Promise.all([
+      const [{ createAisle }, { createCorner }, { createWelcome }] = await Promise.all([
         import(new URL(`./street3d-aisle.js${VERSION_QUERY}`, import.meta.url).href),
         import(new URL(`./street3d-corner.js${VERSION_QUERY}`, import.meta.url).href),
+        import(new URL(`./street3d-welcome.js${VERSION_QUERY}`, import.meta.url).href),
       ]);
       const common = {
         THREE,
@@ -2344,12 +2353,16 @@ export async function start(options) {
         grayable: (object) => gray.patchObject(object),
         reduced,
         el,
-        goTo: (target) => goTo(target),
+        goTo: (target, options) => goTo(target, options),
+        apiBase: API_BASE,
+        bell: () => music((m) => m.counterBell()),
+        toast: (text) => Shell && Shell.toast(text),
         editCard: (options) => goTo("counter", { edit: true, ...(options || {}) }),
         refreshMember,
       };
       aisle = createAisle(common);
       corner = createCorner(common);
+      welcome = createWelcome(common);
       gray.patchObject(scene);
     })();
     placesReady.catch((e) => {
@@ -2370,6 +2383,7 @@ export async function start(options) {
     if (target === "counter") return prepareCounter().catch(() => {});
     if (target === "shelf") return prepareShelf().catch((e) => console.warn("street3d: the shelf could not be prepared", e));
     if (target === "aisle") return aisle.prepare().catch((e) => console.warn("street3d: the aisle could not be prepared", e));
+    if (target === "welcome") return welcome.prepare();
     if (target === "corner") {
       return refreshMember()
         .then(() => corner.prepare())
@@ -2390,11 +2404,17 @@ export async function start(options) {
     } else if (target === "shelf") {
       strollZ = L.clampStroll(strollTarget, range);
       enterShelfState();
+      if (options && options.toast && Shell) Shell.toast(options.toast); // e.g. "Your shelf has been restocked"
     } else if (target === "aisle") {
       setState("aisle");
       setUrl("aisle");
       ambience("shop");
       aisle.show();
+    } else if (target === "welcome") {
+      setState("welcome");
+      setUrl("welcome");
+      ambience("shop");
+      welcome.show();
     } else if (target === "corner") {
       setState("corner");
       setUrl("corner");
@@ -2412,7 +2432,7 @@ export async function start(options) {
   async function goTo(target, options) {
     const opts = options || {};
     if (state === "flying" || state === "leaving" || dvdOpen) return;
-    if (target === "corner" && !member) target = "counter"; // a guest has no corner
+    if ((target === "corner" || target === "welcome") && !member) target = "counter"; // a guest has no corner and no card to stamp
     if (target === "counter" && opts.edit && !member) delete opts.edit;
     const fromWindow = state === "window";
     const from = L.placeOfState(state);
@@ -2431,9 +2451,9 @@ export async function start(options) {
       await ensurePlaces();
     } catch (e) {
       // no aisle or corner in this browser: the 2D page does the same job
-      if (target === "aisle" || target === "corner") {
+      if (target === "aisle" || target === "corner" || target === "welcome") {
         if (window.DiscoView) window.DiscoView.forceTwoD();
-        leave(target === "aisle" ? "catalogue.html" : "films.html");
+        leave(target === "aisle" ? "catalogue.html" : target === "welcome" ? "onboarding.html" : "films.html");
         return;
       }
     }
@@ -2445,17 +2465,9 @@ export async function start(options) {
     // the aisle and the corner start on their own side, so that the walk ends where the camera will stand
     if (target === "aisle") aisle.setCamera(aisle.arrivalZ(), 0);
     if (target === "corner") corner.setCamera(1);
-    const route = L.routeSteps(from, target);
-    const frames = framesFor(route.steps, { fromWindow });
     const ready = prepareFor(target);
-    walk({
-      pos: frames.map((f) => f.pos),
-      look: frames.map((f) => f.look),
-      seconds: Math.max(2.2, Math.min(5.2, 0.8 + 0.55 * frames.length)),
-      doors: route.doors,
-      closeAt: 0.62,
-      delay: route.doors === "open" ? 0.26 : 0,
-      fov: target === "street" || target === "shelf" ? FOV.street : FOV.counter,
+    routeWalk(from, target, {
+      fromWindow,
       onDone: async () => {
         await ready;
         arrive(target, opts);
@@ -2713,6 +2725,7 @@ export async function start(options) {
     shop.update(dt);
     if (aisle) aisle.update(dt);
     if (corner) corner.update(dt);
+    if (welcome) welcome.update(dt);
     if (props) {
       // Noir: black and white while you are inside (the street stays as it is for everybody)
       gray.uniform.value = props.grayscale ? indoor : 0;
@@ -2747,12 +2760,13 @@ export async function start(options) {
       lookAt.copy(pose.look);
       if (!reduced) lookAt.z -= smoothX * 0.18;
       camera.lookAt(lookAt);
-    } else if ((state === "aisle" && aisle) || (state === "corner" && corner)) {
-      const pose = (state === "aisle" ? aisle : corner).pose();
+    } else if (roamer()) {
+      const pose = roamer().pose();
       camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
       lookAt.set(pose.look[0], pose.look[1], pose.look[2]);
       camera.lookAt(lookAt);
       if (state === "corner") corner.layoutCard(); // the framed card follows the camera, after it moved
+      if (state === "welcome") welcome.layout(); // the stars follow their box
     }
   }
 
@@ -2837,7 +2851,9 @@ export async function start(options) {
     hideEdit();
     if (aisle) aisle.dispose();
     if (corner) corner.dispose();
+    if (welcome) welcome.dispose();
     window.removeEventListener("resize", layoutEdit);
+    window.removeEventListener("resize", layoutBell);
     restoreNav();
     [counterBox, bar && bar.root, windowBar, keyList, anchor, probe].forEach((node) => node && node.remove());
     if (props) props.dispose();
@@ -2852,8 +2868,8 @@ export async function start(options) {
     });
     renderer.dispose();
     renderer.forceContextLoss();
-    [fadeEl, vignette, hud, canvas].forEach((node) => node.remove());
-    body.classList.remove("entry--3d-busy", "entry--3d-counter", "entry--3d-shelf", "entry--3d-aisle", "entry--3d-corner", "entry--3d-edit");
+    [fadeEl, vignette, hud, bellButton, canvas].forEach((node) => node.remove());
+    body.classList.remove("entry--3d-busy", "entry--3d-counter", "entry--3d-shelf", "entry--3d-aisle", "entry--3d-corner", "entry--3d-welcome", "entry--3d-edit");
     if (header) header.hidden = true;
     if (credit) credit.hidden = true;
     document.dispatchEvent(new CustomEvent("disco:view", { detail: { mode: "2d" } }));
@@ -2878,7 +2894,7 @@ export async function start(options) {
   loopReady = true;
   document.dispatchEvent(new CustomEvent("disco:view", { detail: { mode: "3d" } }));
   loadWindowPosters(); // every way in: the window is there when you walk back to the street
-  const startAt = opts.startAt === "corner" && !member ? "counter" : opts.startAt; // a guest has no corner
+  const startAt = (opts.startAt === "corner" || opts.startAt === "welcome") && !member ? "counter" : opts.startAt; // a guest has no corner
   /** Stand inside the shop with the doors open (a reload, or back from a 2D page). */
   const stepInside = (pose) => {
     doorTarget = 1;
@@ -2895,19 +2911,19 @@ export async function start(options) {
     setFov(FOV.counter);
     if (opts.edit && member) await showEdit({});
     else await showCounter(opts.focus);
-  } else if (startAt === "aisle" || startAt === "corner") {
+  } else if (startAt === "aisle" || startAt === "corner" || startAt === "welcome") {
     try {
       await ensurePlaces();
-      const place = startAt === "aisle" ? aisle : corner;
+      const place = startAt === "aisle" ? aisle : startAt === "welcome" ? welcome : corner;
       if (startAt === "aisle") aisle.setCamera(aisle.arrivalZ(), 0);
-      else corner.setCamera(1);
+      else if (startAt === "corner") corner.setCamera(1);
       const pose = place.pose();
       stepInside({ pos: v3(pose.pos), look: v3(pose.look) });
-      setFov(FOV.counter);
+      setFov(startAt === "welcome" ? FOV.street : FOV.counter);
       await prepareFor(startAt);
       arrive(startAt);
     } catch (e) {
-      console.warn("street3d: the aisle or your films could not start, the 2D page does the same", e);
+      console.warn("street3d: the aisle, your films or the New members corner could not start, the 2D page does the same", e);
       if (window.DiscoView) window.DiscoView.forceTwoD();
       restoreNav(); // the header gets its own links back
       throw e;

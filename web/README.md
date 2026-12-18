@@ -37,6 +37,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `catalogue.html` | The catalogue as aisles: filter bar, aisle sign, a grid of DVD boxes, `Shelf N of M` pages, Surprise me |
 | `onboarding.html` | Onboarding: pick your aisles, rate 12 posters at a time, fill the 10-stamp card (`Card complete!` → the shelf) |
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
+| `favicon.svg`, `favicon.ico` | The tab icon (a gold disc on Walnut brown), linked from every page, dev pages included; the `.ico` is the fallback |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for the member who is signed in NOW (it follows `DiscoStore.onChange`), links that keep `?store=` / `?api=`, and the 3D street when `shouldStart3D` says yes (falls back to the 2D sign after 8 s or on any error) |
@@ -805,9 +806,9 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `shelf.js?v=6.10.43`: **change the `?v=` in every page when you
+them with a version, e.g. `shelf.js?v=6.10.44`: **change the `?v=` in every page when you
 change a CSS or JS file**, so browsers load the new one. One shared version string for the
-whole PR (the current one is `6.10.43`); new pages get the same `?v=`.
+whole PR (the current one is `6.10.44`); new pages get the same `?v=`.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
 default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` forces the 3D

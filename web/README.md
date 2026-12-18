@@ -37,6 +37,7 @@ US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the te
 | `catalogue.html` | The catalogue as aisles: filter bar, aisle sign, a grid of DVD boxes, `Shelf N of M` pages, Surprise me |
 | `onboarding.html` | Onboarding: pick your aisles, rate 12 posters at a time, fill the 10-stamp card (`Card complete!` → the shelf) |
 | `films.html` | Your films, the member's shelf at home: big member card, four stats, rated films (Shelf / Grid), Edit your card and Edit favourite genres |
+| `favicon.svg`, `favicon.ico` | The tab icon (a gold disc on Walnut brown), linked from every page, dev pages included; the `.ico` is the fallback |
 | `profile.html` | Only a redirect to `films.html` (keeps `?store=`, `?api=` and the `#hash`) |
 | `shelf.js` | Your shelf behaviour: member or guest, filters, `POST /recommend` through the store, shelves, the DVD overlay on click (`openMovie`), `refreshShelf` |
 | `entry.js` | Entry behaviour: Welcome back for the member who is signed in NOW (it follows `DiscoStore.onChange`), links that keep `?store=` / `?api=`, and the 3D street when `shouldStart3D` says yes (falls back to the 2D sign after 8 s or on any error) |
@@ -805,8 +806,9 @@ for the scrollbar on short and long pages, so nothing moves sideways between pag
 
 **Browser cache.** The API serves these files without a `Cache-Control` header, so
 Safari can keep using an old copy of a CSS or JS file after it changes. The pages link
-them with a version, e.g. `shelf.js?v=6.10.8`: **change the `?v=` in every page when you
-change a CSS or JS file**, so browsers load the new one.
+them with a version, e.g. `shelf.js?v=6.10.44`: **change the `?v=` in every page when you
+change a CSS or JS file**, so browsers load the new one. One shared version string for the
+whole PR (the current one is `6.10.44`); new pages get the same `?v=`.
 
 **Flags.** `js/config.js` (`window.DiscoConfig`). The accounts store uses the real API by
 default; `?store=mock` in the address switches to the mock (plan B). `?street3d=on|off` forces the 3D
@@ -896,6 +898,23 @@ the entry of that flavour in `audio/tracks.json`:
 
 The file loops and crossfades like the generated music. `credit` is required: the footer then shows it instead of
 "Music generated in your browser". Check the licence first, and never commit a file without one. No code change is needed.
+
+## Flags in this release (`js/config.js`)
+
+| Flag | Value | Meaning |
+|---|---|---|
+| `store` | `"api"` | Real accounts API through `js/store.js`. `?store=mock` in the address switches to the mock (plan B, Node tests). To go back to the API, remove `?store=mock` (or use `?store=api`): nothing else to change. |
+| `street3d` | `true` | The 3D shop is available (desktop width and WebGL only). `?street3d=off` shows exactly the 2D app. |
+| `street3dDefault` | `"3d"` | Visitors on desktop start in 3D; the header switch is kept in this browser. |
+| `music` | `true` | The lo-fi speaker exists; the music itself is off until the visitor turns it on. |
+| `themedRooms` | `true` | The seven themed rooms are offered (each also has `ready: true` in `js/rooms.js`). |
+| `pages.shelf`, `pages.members`, `pages.films`, `pages.onboarding` | all `true` | Every page is on. |
+
+## Test pages (`/dev/*`)
+
+`dev/rooms.html`, `dev/cards.html` and `dev/controls.html` are test pages for the team. They are not linked from
+the app, but they are served online too and that is on purpose. Rooms: every ready room × mode side by side with
+contrast ratios. Cards: the six demo member cards and the print animation. Controls: the stars and the genres picker.
 
 ## Tests
 

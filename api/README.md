@@ -1,4 +1,4 @@
-# Recommendation API (US6.1 + US6.2, Sprint 1)
+# Recommendation API
 
 Small FastAPI service: you send a user, a genre or a mood, and it answers with the top movies
 ordered from most to least recommended. It uses the team's popularity baseline
@@ -76,7 +76,7 @@ MODEL_SOURCE=mlflow uvicorn api.main:app
 ## Model contract
 
 > **Agreed name:** `recommender@champion` (registered model `recommender`, alias `champion`).
-> Used by US2.2 (training), US4.1/US4.2 (UI) and this task (E6 serving).
+> Used by the training, the Model Registry and the API.
 
 The MLflow model must satisfy this interface:
 
@@ -103,12 +103,12 @@ POST /recommend  user_id=42, genre="Comedy"
 
 | Situation | Scoring |
 |---|---|
-| Model with a movie-to-movie matrix (the champion, EASE) + rated movies | **Personal, from the list of ratings (US2.3)**: see below. No user id seen in training is needed |
+| Model with a movie-to-movie matrix (the champion, EASE) + rated movies | **Personal, from the list of ratings**: see below. No user id seen in training is needed |
 | Known user (`user_id` in the data) + MLflow model without a matrix | Candidates scored at request time by calling `model.predict(pairs_df)` |
 | Guest, or nothing liked yet | Popularity fallback: pre-computed `ranked_movies` list |
 | Baseline source (`MODEL_SOURCE=baseline`) | Popularity fallback for every request (no personalization) |
 
-### Personal recommendations from rated movies (US2.3)
+### Personal recommendations from rated movies
 
 The champion is a movie-to-movie matrix `B`, so a person is just the movies they liked:
 `score(movie j) = sum of B[i, j] over the liked movies i` (`src/models/item_scoring.py`).
@@ -117,9 +117,9 @@ from MLflow: the same model, with no retraining for new users or new ratings.
 
 | Who asks | Ratings used |
 |---|---|
-| **Signed-in user** | The ratings saved in the app (database of US6.11 / US6.6) |
+| **Signed-in user** | The ratings saved in the app (accounts database) |
 | **Demo user** (`user_id` = a MovieLens id of `serving.demo_user_ids`) | MovieLens history **plus** the ratings saved in the app; a saved rating replaces the MovieLens one for the same movie |
-| **Ratings in the request** (`ratings`) | Those ratings, added to the ones above (e.g. the onboarding, US6.12) |
+| **Ratings in the request** (`ratings`) | Those ratings, added to the ones above (e.g. the onboarding) |
 | **Guest** | None: popular list by genre or mood, as before |
 
 - Only ratings **at or above the "liked" threshold** count: `models.ease.implicit_min_rating`
@@ -128,7 +128,7 @@ from MLflow: the same model, with no retraining for new users or new ratings.
 - With no liked movie the answer is the popular list (without the rated movies), `source: "popular"`.
 - The same ratings and the same model version give the same movies in the same order.
 
-**Connecting the database (US6.11).** The service asks one function for the saved ratings of
+**Connecting the database.** The service asks one function for the saved ratings of
 whoever sent the request (`api/saved_ratings.py`). Pass it to `create_app`:
 
 ```python
@@ -164,7 +164,7 @@ mlflow.pyfunc.log_model(
     input_example=pd.DataFrame({"user_id": [1, 1], "movie_id": [100, 200]}),
 )
 mlflow.register_model("runs:/<run_id>/model", "recommender")
-# then make it the champion (US4.3, see README -> Model Registry):
+# then make it the champion:
 #   python -m src.registry.promote --version <version>
 # and restart the service: GET /health shows the new version.
 ```
@@ -237,7 +237,7 @@ service still starts, without them. A page after the last one has an empty `movi
 
 ### GET /movies/{movie_id}
 
-One movie of the catalogue for the movie page (#198, US6.15 #199): the same fields as a row
+One movie of the catalogue for the movie page: the same fields as a row
 of `GET /movies`, plus `rating_histogram` and `my_rating`. 404 if the movie is not in the
 catalogue.
 
@@ -269,7 +269,7 @@ catalogue.
 
 ### GET /movies/{movie_id}/similar
 
-The movies closest to a movie in the model, best first, for the movie page (US2.3 / US6.15).
+The movies closest to a movie in the model, best first, for the movie page.
 
 ```
 GET /movies/1/similar?n=5
@@ -323,7 +323,7 @@ Every field is optional:
   from their MovieLens history, and movies they already rated are left out.
 - `ratings` given: movies the person has rated (`rating` from 0.5 to 5). Those with 4 stars or
   more give personal recommendations without a known `user_id`; rated movies are left out.
-  With `user_id`, they are added to the MovieLens history (US2.3).
+  With `user_id`, they are added to the MovieLens history.
 - neither: a guest, who gets the best-rated movies.
 - `genre` given: only movies of that genre (upper or lower case both work).
 - `mood` given: only movies that fit that mood (see the list below). Send a genre **or** a mood, not both.
@@ -358,7 +358,7 @@ Answer:
 
 - `recommendations[i].because`: for a personal recommendation, the movie the person liked that
   **added most to its score** (the largest weight in the movie-to-movie matrix), so the app can
-  show *"Because you liked X"* (US2.3). `null` for popular recommendations, and in the rare case
+  show *"Because you liked X"*. `null` for popular recommendations, and in the rare case
   that no liked movie adds to the score.
 
 Errors: `404` user not in the system; `422` genre or mood that doesn't exist (the message
@@ -379,7 +379,7 @@ restart the service (genre names must be written as in `GET /genres`).
 | `scary` | Horror |
 | `thoughtful` | Drama, Documentary, War |
 
-### Accounts and sessions (`/auth`, US6.11 / #187)
+### Accounts and sessions (`/auth`)
 
 Passwords are stored only as salted `hashlib.scrypt` hashes, and sessions use HMAC-SHA256
 signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in production).
@@ -402,7 +402,7 @@ signed tokens sent in `Authorization: Bearer <token>` (set `SESSION_SECRET` in p
   - Revokes the session token and returns `204`. For a demo member it also puts their card,
     favourite genres and ratings back as the seed says (see below).
 
-### Demo members (`python -m api.seed`, US6.11 / #188)
+### Demo members (`python -m api.seed`)
 
 The demo members shown on the web app's counter are the **6 team members** of
 `web/demo/team_seed.json` (the same file the web app reads): `rebeca`, `carla`, `didac`,
@@ -419,7 +419,7 @@ and their rated movies (saved as ratings of the app). They have no password.
   in member-number order.
 - `POST /auth/demo` with `{"demo_id": "carla"}`: returns `200` `{user, token}` (`404` if not found).
 
-### Profile, ratings and favourite genres (`/me`, US6.6 / #40)
+### Profile, ratings and favourite genres (`/me`)
 
 All `/me` endpoints require a signed-in user (`Authorization: Bearer <token>`). Without a valid
 token, they answer `401` asking the guest to create an account or sign in.
@@ -435,7 +435,7 @@ token, they answer `401` asking the guest to create an account or sign in.
 Ratings and favourite genres are stored in the database of `api/db.py` (`DATABASE_URL`, defaulting to
 SQLite in `data/recsys.db`; see `api/profile_store.py`) and automatically feed `POST /recommend` for signed-in users.
 
-### Onboarding (`/onboarding/movies`, US6.12 / #191)
+### Onboarding (`/onboarding/movies`)
 
 - `GET /onboarding/movies?n=12&exclude=1,2,3`: returns `{movies: [...]}` (same format as `GET /movies`)
   ordered most-rated first, filtered to the signed-in user's `favourite_genres` (or `genre` query

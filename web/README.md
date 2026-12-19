@@ -1,10 +1,10 @@
 # Web app (JavaScript) · Videoclub Disco Loco
 
 The user web app of the recommender, written in plain **HTML + CSS + JavaScript**
-(no framework, nothing to build). It replaced the first Streamlit app (`app/`, US 7.2),
-removed in v1.0 (#208) once this page did everything it did.
+(no framework, nothing to build). It replaced the first Streamlit app (`app/`),
+removed in v1.0 once this page did everything it did.
 
-Since US6.10 the app looks like **Videoclub Disco Loco**, a neighbourhood video store
+The app looks like **Videoclub Disco Loco**, a neighbourhood video store
 (design: warm "Walnut" colours, a shop logo, titles in a serif font, technical data in a
 typewriter font). Everything the page loads comes from this folder: no CDN, no fonts or
 scripts from other websites.
@@ -22,17 +22,16 @@ The page only talks to the recommendation API:
 | `GET /me`, `/me/ratings`, `PUT /me/ratings/{id}`, `DELETE /me/ratings/{id}`, `PUT /me/genres`, `PUT /me/card` | Your films and the DVD case: the card, the ratings and the favourite genres (through `js/store.js`) |
 | `GET /onboarding/movies`, `GET /movies/{id}`, `GET /movies/{id}/similar` | Through `js/store.js` only (onboarding, movie details, similar films) |
 
-From PR04 on, all account and rating calls go through **`js/store.js`** (see "The store"
-below). Since PR06 the counter (`members.html`) replaces the temporary sign-in panel of
-US6.11 in `index.html`, and since PR09 Your films (`films.html`) replaces the temporary
-`profile.html`.
+All account and rating calls go through **`js/store.js`** (see "The store" below). Members
+sign in at the counter (`members.html`), and Your films (`films.html`) shows their card,
+ratings and favourite genres.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `shelf.html` | Your shelf, the home of the shop: staff picks as DVD boxes (members) or Popular tonight (guests), mood and genre filters, Surprise me |
-| `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street (PR13) |
+| `index.html` | The entry: the 2D shop sign (Come in, Just browsing, Sign in · Continue as guest; Welcome back for a member). No header. Empty `#street3d` for the 3D street  |
 | `members.html` | The counter: the 6 team cards fanned out, Sign in, Become a member (paper application form, live card preview, the card prints) |
 | `catalogue.html` | The catalogue as aisles: filter bar, aisle sign, a grid of DVD boxes, `Shelf N of M` pages, Surprise me |
 | `onboarding.html` | Onboarding: pick your aisles, rate 12 posters at a time, fill the 10-stamp card (`Card complete!` → the shelf) |
@@ -114,9 +113,9 @@ open http://127.0.0.1:8000/ in the browser (the entry sign).
 
 Your shelf is at http://127.0.0.1:8000/shelf.html (the logo goes there).
 The catalogue page is at http://127.0.0.1:8000/catalogue.html. Serving this folder and
-`GET /movies` are done in the API (task #142, see `api/README.md`).
+`GET /movies` are done in the API.
 
-### Entry and counter (PR06, #249)
+### Entry and counter
 
 **Entry (`index.html`)** is the 2D shop sign: the logo, `Your neighbourhood video store`,
 **Come in** (→ the counter) and **Just browsing** (→ the shelf as a guest; it never signs
@@ -124,7 +123,7 @@ anybody out), and the small links `Sign in · Continue as guest`. A member with 
 sees `Welcome back, <name>` and **Go to your shelf**. No header; the usual footer. This
 page is also the fallback of the 3D street (next section).
 
-### The 3D street (PR13, US6.10 #253)
+### The 3D street
 
 On desktop the entry can be a 3D street (`js/street3d.js`, Three.js r152 from `vendor/`, no
 CDN). The 2D sign above stays underneath as the fallback.
@@ -287,8 +286,7 @@ shop (`null` goes back to the member's room); Phase 2b hangs the signature props
 **Counter (`members.html`)**:
 
 - **The team cards**: the 6 demo members (`DiscoStore.demoMembers()`) as member cards,
-  fanned out (`DiscoCounter.fanLayout`), each in its own room (rooms that are not ready
-  yet show Walnut until PR12). Hover or focus lifts a card; click / Enter / Space signs in
+  fanned out (`DiscoCounter.fanLayout`), each in its own room. Hover or focus lifts a card; click / Enter / Space signs in
   as that member (no password) and opens the shelf with the toast `Welcome back, <name>`
   (`DiscoShell.flash`, kept in `sessionStorage` `disco.flash` for the next page). Below
   640 px the cards are a row you scroll sideways.
@@ -312,13 +310,13 @@ shop (`null` goes back to the member's room); Phase 2b hangs the signature props
 **Header.** A guest sees **Sign in** and **Become a member** (also in the mobile Menu
 sheet); a member's *Switch member* goes to the counter.
 
-### For Dídac (#189)
+### Store and API calls
 
 The counter replaces the temporary sign-in panel of `index.html` (Guest / Demo users /
 Log in / Sign up) and its `app.js`. Your `js/session.js` stays: the store keeps the token
 with it (`recsys.session`). The header no longer has the hidden `#session-bar`; the
 member chip and the counter replace it (`renderTopbarSession` stays in `session.js`, but
-no page calls it since PR09).
+no page calls it).
 
 | Page action | Store method | Endpoint |
 |---|---|---|
@@ -395,7 +393,7 @@ DiscoCard.print(card); // Promise: slides out of a slot (~2 s), fields typed one
 - The card sets `data-room` / `data-mode` on itself, so it shows its own room's colours
   even on a page of another room. A room that is not ready yet shows Walnut colours (the
   Room field still says the member's room). Without `mode` it follows the page mode.
-- Class `card--<room>` is the hook for the room decorations (PR12).
+- Class `card--<room>` is the hook for the room decorations.
 - *Reduce motion*: `print` shows the card at once.
 
 **The member's room.** When a member is signed in, the page shows the room of their card
@@ -409,7 +407,7 @@ DiscoCard.print(card); // Promise: slides out of a slot (~2 s), fields typed one
 **Card preview (dev).** http://127.0.0.1:8000/dev/cards.html shows the six demo cards in
 dark and light, the three sizes and the print animation.
 
-### Your shelf (`shelf.html`, US6.10 #248)
+### Your shelf (`shelf.html`)
 
 The home of the shop, for members and guests (`01_DESIGN.md` §8).
 
@@ -431,7 +429,7 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
   (`onClose({ratedSomething})`) the shelf is restocked.
 - **Surprise me** (floating, bottom-right; the page ends with empty room under the footer so the button never covers the last box): a light runs over the visible boxes for about 2 s, then a
   random film opens. With *Reduce motion* it opens straight away.
-- **Stamps banner (#193):** members below `onboarding_target` ratings (10) see
+- **Stamps banner:** members below `onboarding_target` ratings (10) see
   `N stamps to go — finish your card or browse the catalogue` (`1 stamp to go` in the
   singular) above the shelf. "finish your card" links to `onboarding.html`, which resumes
   where they left (step 2 and the stamps already filled). The **×** button hides it for
@@ -442,7 +440,7 @@ The home of the shop, for members and guests (`01_DESIGN.md` §8).
   (no `personal` film in `/recommend`). `Staff picks for you` and `Also worth a look`
   only appear with a full card and personal films (`DiscoShelfLogic.shelfTitles`).
 - **Restock:** `DiscoShelfPage.refreshShelf({toast: true})` asks again and shows the toast
-  `Your shelf has been restocked` (PR08 calls it after rating). The old shelf stays on
+  `Your shelf has been restocked` (called after rating). The old shelf stays on
   screen until the new one arrives.
 - **States:** `Rewinding…` while loading, `This shelf is empty` when nothing comes back,
   and the closed-shop error with **Try again** when the API cannot be reached.
@@ -453,7 +451,7 @@ To try it in the console: `await DiscoStore.signInDemo("carla")` then reload for
 `await DiscoStore.signOut()` then reload for a guest.
 
 
-### Your films (`films.html`, US6.10 #250)
+### Your films (`films.html`)
 
 The member's shelf at home (`01_DESIGN.md` §12). A guest is sent to the counter.
 
@@ -471,7 +469,7 @@ The member's shelf at home (`01_DESIGN.md` §12). A guest is sent to the counter
   the room change at once.
 - **Edit favourite genres:** the genre cards, 1 to 5.
 
-#### For Dídac (#190)
+#### Store and API calls
 
 `profile.html` now only redirects to `films.html`. Everything it did is on the new page:
 ratings (list, change, remove), favourite genres, the guest and error states. This page
@@ -490,7 +488,7 @@ calls only the store:
 Plus `GET /genres` for the genre cards. The session stays in your `js/session.js`.
 No API change is needed.
 
-### DVD case, the movie page (`js/dvd.js`, US6.15 #199)
+### DVD case, the movie page (`js/dvd.js`)
 
 `DiscoDVD.open(list, index, {onClose, canRate, boxFor, renderStars})` opens `list[index]`.
 The shelf, Your films and the catalogue use it.
@@ -581,7 +579,7 @@ pill at the bottom (both float, they take no room from the case).
 
 ### Personal or popular
 
-Each movie card has a badge, from the `source` field of each recommendation (API task #129):
+Each movie card has a badge, from the `source` field of each recommendation:
 
 - 🎯 **Personal**: it comes from the personalized model in use (known users).
 - ⭐ **Popular**: it comes from the popularity fallback (guests, new users, or when no personalized model is loaded).
@@ -589,10 +587,10 @@ Each movie card has a badge, from the `source` field of each recommendation (API
 Above the cards the page shows **which model is in use**, e.g. "Model in use: recommender (version 3)",
 from the `model_name` and `model_version` fields of the answer.
 
-### Catalogue (`catalogue.html`, the aisles, US6.4 and US6.10 #251)
+### Catalogue (`catalogue.html`, the aisles)
 
 The **Catalogue** link in the header opens the shop's aisles. It shows the movies of
-`GET /movies` (API task #142), 20 per page.
+`GET /movies`, 20 per page.
 
 - **Aisle sign** (the heading): `The whole shop`, `Aisle · Sci-Fi` or `Aisle · Sci-Fi +2`
   (`aisleTitle`).
@@ -660,7 +658,7 @@ It is a `role="dialog"` with `aria-modal`, focus stays inside (Tab / Shift+Tab g
 Esc, the × button or a click on the dimmed page close it, and focus goes back to the button
 that opened it.
 
-### Stars, "I've seen it" and favourite genres (US6.6 #41)
+### Stars, "I've seen it" and favourite genres
 
 - **Stars** (`js/stars.js`): the value is written next to them (`4.5★`). Arrows, Home and
   End change it, Enter saves; **Delete** or **Backspace** clears it, like **Remove**.
@@ -675,7 +673,7 @@ that opened it.
 slot.appendChild(DiscoGenresPicker.render({ genres, selected, min: 1, max: 5, onChange }));
 ```
 
-## Onboarding (`onboarding.html`, US6.12 #192)
+## Onboarding (`onboarding.html`)
 
 **Finish later** (top right, always visible) goes to `shelf.html`; the shelf then shows
 the stamps banner. Coming back resumes: step 2 if the member has favourite genres (step 1
@@ -709,8 +707,6 @@ A new member comes here from **Start your card** on the counter; the shelf banne
    `aria-valuemax`, and the text `7 of 10`. Ratings the member already had start as stamps.
 4. At the target: **`Card complete!`** (Shrikhand) and **Go to your shelf** → `shelf.html` with
    the toast `Your shelf has been restocked`.
-
-"Finish later" and resuming come with #193.
 
 ## Look: rooms, modes and fonts
 
@@ -756,7 +752,7 @@ the list of ready rooms in `js/rooms.js`.
 4. Check it in `dev/rooms.html` and run the tests: they check that every ready room has all
    the tokens and that text, muted text, accent text and buttons pass 4.5:1.
 
-**Themed rooms (PR12).** All seven are ready: Coquette, Noir, Haunted, Punk, Cottage, Retro · Platformer and Retro · Maze (flag `themedRooms` on in `js/config.js`). A themed room's decorations are scoped by `[data-room="<id>"]` in `styles/rooms/<id>.css`; the member card is scoped by `.member-card[data-room="<id>"]` because a card can show another room than the page. To finish a themed room: tokens in `tokens.css`, its CSS file, its id in the `themed` and `rooms` lists of the inline script of every page, `ready: true` in `js/rooms.js`.
+**Themed rooms.** All seven are ready: Coquette, Noir, Haunted, Punk, Cottage, Retro · Platformer and Retro · Maze (flag `themedRooms` on in `js/config.js`). A themed room's decorations are scoped by `[data-room="<id>"]` in `styles/rooms/<id>.css`; the member card is scoped by `.member-card[data-room="<id>"]` because a card can show another room than the page. To finish a themed room: tokens in `tokens.css`, its CSS file, its id in the `themed` and `rooms` lists of the inline script of every page, `ready: true` in `js/rooms.js`.
 
 **Room preview (dev).** http://127.0.0.1:8000/dev/rooms.html shows every ready room in dark
 and light side by side (header, panel, post-it, TOP sticker, text, shelf wood) with the
@@ -792,7 +788,7 @@ builds both by itself, so they never depend on the page script. `data-active` (`
 `catalogue`, `films`, or nothing) marks the link of the current page.
 Links to pages that do not exist yet stay hidden until their
 flag in `js/config.js` (`pages.films`, `pages.onboarding`) is turned on. `pages.members`
-is on since PR06 (Sign in, Become a member, Switch member). `pages.shelf` is on since PR05: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
+is on (Sign in, Become a member, Switch member). `pages.shelf` is on: *Your shelf* shows and the logo goes to `shelf.html`. The footer shows the TMDB credit, "Made by Team B1", the GitHub link and,
 on the shelf, the model in use (`Model: <name> v<version>`).
 `DiscoShell.toast(text)` shows a short message at the bottom for 3 seconds. At most 2 toasts
 are on screen (a third one removes the oldest); they are announced politely
@@ -843,7 +839,7 @@ narrow windows and 2D. The header 2D / 3D switch maps `onboarding.html` ↔ the 
 **Plaques** only say the short title ("Popular tonight", "Staff picks for you", "Also worth a look") and always fit:
 `fitPlaqueText()` shrinks the text and, if needed, ends it with "…". The longer explanation is in the bar, next to "N stamps to go".
 
-## Lo-fi music (`js/music.js`, #254)
+## Lo-fi music (`js/music.js`)
 
 Soft lo-fi music made in the browser with Web Audio: **no audio files, no network request for audio, no library**,
 everything original. It is **off by default**; the speaker button in the header (and in the mobile Menu) turns it on,

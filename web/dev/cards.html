@@ -1,0 +1,81 @@
+<!doctype html>
+<!--
+  Dev only: the six demo member cards (web/demo/team_seed.json) in their rooms,
+  dark and light, the three sizes, and the print animation.
+  Not linked from the site. Open http://127.0.0.1:8000/dev/cards.html
+-->
+<html lang="en" data-room="walnut" data-mode="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Videoclub Disco Loco · Member cards (dev)</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="../favicon.ico" sizes="32x32" />
+    <link rel="stylesheet" href="../styles/tokens.css?v=6.10.44" />
+    <link rel="stylesheet" href="../styles/fonts.css?v=6.10.44" />
+    <link rel="stylesheet" href="../styles/base.css?v=6.10.44" />
+    <link rel="stylesheet" href="../styles/components.css?v=6.10.44" />
+    <!-- dev only: every room at once, so all the room files are linked here -->
+    <link rel="stylesheet" data-room-css="coquette" data-room-card href="../styles/rooms/coquette.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="noir" data-room-card href="../styles/rooms/noir.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="retro-platformer" data-room-card href="../styles/rooms/retro-platformer.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="retro-maze" data-room-card href="../styles/rooms/retro-maze.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="haunted" data-room-card href="../styles/rooms/haunted.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="punk" data-room-card href="../styles/rooms/punk.css?v=6.10.44" />
+    <link rel="stylesheet" data-room-css="cottage" data-room-card href="../styles/rooms/cottage.css?v=6.10.44" />
+    <link rel="stylesheet" href="cards.css?v=6.10.44" />
+  </head>
+  <body>
+    <main class="cards-dev">
+      <h1>Member cards</h1>
+      <p class="hint">
+        Dev page: the six demo members of <code>web/demo/team_seed.json</code>, each card in its own
+        room (Carla Coquette, Tiziano Noir, Kairi Platformer, Dídac Maze, Rebeca Walnut, Jose Linen).
+        The last section shows one card for every ready room, dark and light.
+        Taste comes from the API (<code>GET /movies/{id}</code>) when it is running, else
+        <q>still deciding</q>.
+      </p>
+      <p id="cards-status" class="hint" role="status"></p>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="dark-title">
+        <h2 id="dark-title">Dark</h2>
+        <div id="cards-dark" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="light" aria-labelledby="light-title">
+        <h2 id="light-title">Light</h2>
+        <div id="cards-light" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="rooms-title">
+        <h2 id="rooms-title">Every ready room, dark then light</h2>
+        <div id="cards-rooms" class="cards-dev__grid"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="sizes-title">
+        <h2 id="sizes-title">Sizes: small, normal, big</h2>
+        <div id="cards-sizes" class="cards-dev__sizes"></div>
+      </section>
+
+      <section class="cards-dev__mode" data-room="walnut" data-mode="dark" aria-labelledby="print-title">
+        <h2 id="print-title">Print animation</h2>
+        <p class="hint">About 2 seconds; with reduced motion the card appears at once.</p>
+        <p>
+          <label for="print-member">Member</label>
+          <select id="print-member"></select>
+          <button id="print-button" class="button button--primary" type="button">Print the card</button>
+        </p>
+        <div id="cards-print" class="cards-dev__print"></div>
+      </section>
+    </main>
+
+    <script src="../js/config.js?v=6.10.44"></script>
+    <script src="../js/rooms.js?v=6.10.44"></script>
+    <script src="../js/theme.js?v=6.10.44"></script>
+    <script src="../js/rooms-deco.js?v=6.10.44"></script>
+    <script src="../js/member.js?v=6.10.44"></script>
+    <script src="../js/card.js?v=6.10.44"></script>
+    <script src="cards.js?v=6.10.44"></script>
+  </body>
+</html>

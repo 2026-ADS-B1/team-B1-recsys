@@ -1,0 +1,29 @@
+# Publish the recommendation service and the web app on Render (US6.7 task 3, issue #45).
+# Render reads this file: dashboard -> New -> Blueprint -> this repository.
+services:
+  - type: web
+    name: team-b1-recsys
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    # The online service is published from "main" (AC2).
+    branch: main
+    # Publish again after a push only when the GitHub checks pass (AC2). CI runs on dev and main.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      # The model in use is downloaded from the shared bucket at start-up (#44).
+      - key: SERVING_FILES_SOURCE
+        value: bucket
+      # Secrets (AC4): "sync: false" means Render asks for them; they are never in the repository.
+      - key: BUCKET_ACCESS_KEY_ID
+        sync: false
+      - key: BUCKET_SECRET_ACCESS_KEY
+        sync: false
+      # Online Postgres for accounts and ratings (#83). Paste the Internal Database URL.
+      - key: DATABASE_URL
+        sync: false
+      # Signs the session tokens. Render generates it once, so a restart does not log everybody out.
+      - key: SESSION_SECRET
+        generateValue: true

@@ -7,7 +7,7 @@ data:
   min_ratings: 10
 
   # Paths for data pipeline execution
-  raw_dir: "data/raw"
+  raw_dir: "data/raw/ml-32m"
   processed_dir: "data/processed"
   report_path: "data/processed/cleaning_report.json"
 
@@ -22,10 +22,26 @@ serving:
   # Override with MOVIES_PATH / RATINGS_PATH environment variables if needed.
   movies_path: "data/raw/ml-32m/movies.csv"
   ratings_path: "data/raw/ml-32m/ratings.csv"
+  # Poster, director, overview and runtime of each movie (made by `python -m src.data.tmdb`).
+  movie_details_path: "data/movie_details/movie_details.parquet"
+
+  # Precomputed serving artifacts built by `python -m src.serving.build_artifacts` (US6.7 #82).
+  # When manifest.json is present here, the API loads these lightweight files in seconds
+  # instead of reading the 32M ratings or loading mlflow/torch. Override with SERVING_ARTIFACTS_DIR.
+  # Online (SERVING_FILES_SOURCE=bucket) they are downloaded from the shared bucket (#44).
+  artifacts_dir: "artifacts/serving"
+
+  # Demo MovieLens user IDs kept in liked_movies.parquet (US6.11 #188 / US6.7 #82).
+  # Chosen by Carla (notebooks/pick_demo_users.ipynb). Empty list = all users, which does not
+  # fit in the free online server (3.6 GB of RAM instead of ~200 MB).
+  demo_user_ids: [176963, 144335, 974]
 
   # Minimum number of ratings a movie needs to be recommended.
   # Avoids that a movie with a single 5-star rating tops the list (see US1.1).
   min_ratings: 50
+
+  # Number of ratings asked during onboarding (US6.12 / #191).
+  onboarding_target: 10
 
   # Moods a user can choose in POST /recommend, and the genres linked to each one.
   # A movie matches a mood if it has at least one of its genres.
@@ -47,6 +63,15 @@ tracking:
   uri: "https://dagshub.com/e26-kairi/team-B1-recsys.mlflow"
   experiment: "recommender"
 
+bucket:
+  # Shared bucket for the files of the model in use (US6.7 task 2, #44): DagsHub Storage of
+  # the team repo (S3 compatible, free, no credit card). Layout: <prefix>/<model_version>/...
+  # and <prefix>/champion.json, which says the version in use. Credentials are never here:
+  # BUCKET_ACCESS_KEY_ID / BUCKET_SECRET_ACCESS_KEY, or your DagsHub token (see README).
+  endpoint_url: "https://dagshub.com/api/v1/repo-buckets/s3/e26-kairi"
+  name: "team-B1-recsys"
+  prefix: "serving"
+
 registry:
   # MLflow Model Registry on the same DagsHub server (Epic 4). Every trained model is
   # a version of `model_name`; the API (Epic 6) serves models:/<model_name>@<champion_alias>.
@@ -54,6 +79,9 @@ registry:
   champion_alias: "champion"
   # Alias kept on the version that was champion before the last promotion.
   previous_alias: "previous-champion"
+  # Alias of the version proposed to replace the champion. `python -m src.registry.promote`
+  # moves the champion alias to it (US4.3).
+  challenger_alias: "challenger"
   # US4.2: a version becomes champion only if `metric` (from its training run) is better
   # than the champion's by more than `min_improvement`; ties keep the champion.
   metric: "ndcg_at_10"
@@ -166,3 +194,29 @@ models:
     casual_quantile: 0.25
     super_quantile: 0.90
     bootstrap_samples: 1000
+
+retraining:
+  # One-command model retraining up to a chosen date (Epic 5 / US5.2).
+  # Only ratings on or before this UTC date (YYYY-MM-DD) are used; null = all ratings.
+  cutoff_date: "2023-10-13"
+  # Model trained during retraining ("ease", "bpr", "popularity", "svd").
+  model: "ease"
+  # Whether to run validation hyperparameter tuning before refitting on train+val.
+  tune: false
+  # Output path for the local JSON retraining report.
+  report_path: "reports/retraining_report.json"
+
+monitoring:
+  # Period-based quality monitoring of the model in use (Epic 5 / US5.1).
+  # Consecutive time periods used to split the US2.2 test ratings:
+  # "Y" (year), "Q" (quarter), "M" (month), or fixed windows like "90D", "180D", "365D".
+  period_freq: "Y"
+  # Minimum number of test ratings required for a period to be considered reliable (US5.1 AC2).
+  # Periods with fewer ratings are flagged and excluded from quality judgement.
+  min_ratings_per_period: 500
+  # Minimum acceptable NDCG@10 on reliable periods (US5.1 AC4).
+  # A reliable period below this threshold raises a warning in logs and in the saved report.
+  min_ndcg_at_10: 0.08
+  # Output path for the local JSON report.
+  report_path: "reports/monitoring_quality.json"
+

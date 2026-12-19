@@ -54,6 +54,7 @@ test("cards keep the order received and show title, year, genres and score", () 
     genres: ["Comedy"],
     score: "4.91",
     badge: { kind: "popular", label: "⭐ Popular" },
+    posterUrl: null,
   });
   assert.deepEqual(cards[1].genres, ["Drama", "War"]);
   assert.deepEqual(L.toCards({}), []);
@@ -110,7 +111,10 @@ const MOVIES_ANSWER = {
   page: 1,
   page_size: 20,
   movies: [
-    { movie_id: 318, title: "Shawshank Redemption, The (1994)", year: 1994, genres: ["Crime", "Drama"], n_ratings: 102929, mean_rating: 4.4 },
+    {
+      movie_id: 318, title: "Shawshank Redemption, The (1994)", year: 1994, genres: ["Crime", "Drama"],
+      n_ratings: 102929, mean_rating: 4.4, poster_url: "https://image.tmdb.org/t/p/w342/shawshank.jpg",
+    },
     { movie_id: 999999, title: "Movie without year", year: null, genres: [], n_ratings: 0, mean_rating: null },
   ],
 };
@@ -125,10 +129,11 @@ test("catalogue rows keep the API order and show title, year and genres", () => 
     {
       movieId: 318, title: "Shawshank Redemption, The", year: 1994, genres: ["Crime", "Drama"],
       rating: "★ 4.4 / 5", ratingsCount: "102,929 ratings",
+      posterUrl: "https://image.tmdb.org/t/p/w342/shawshank.jpg",
     },
     {
       movieId: 999999, title: "Movie without year", year: null, genres: [],
-      rating: "No ratings yet", ratingsCount: "",
+      rating: "No ratings yet", ratingsCount: "", posterUrl: null,
     },
   ]);
   assert.deepEqual(L.toMovieRows({}), []);
@@ -212,4 +217,106 @@ test("'No movies found' says what was searched", () => {
 test("genre buttons are sorted and leave out '(no genres listed)'", () => {
   assert.deepEqual(L.filterableGenres(["Drama", "(no genres listed)", "Action"]), ["Action", "Drama"]);
   assert.deepEqual(L.filterableGenres(undefined), []);
+});
+
+test("catalogue address with director, decade and order", () => {
+  assert.equal(
+    L.catalogueUrl({ director: "  Nolan ", decade: "1990", order: "newest", page: 1 }),
+    "/movies?director=Nolan&decade=1990&order=newest&page=1&page_size=20"
+  );
+  // "Most rated" is the default order of the API, so it is not sent
+  assert.equal(L.catalogueUrl({ order: "most_rated", director: "  ", decade: "" }), "/movies?page=1&page_size=20");
+});
+
+test("director, decade and order work together with the title search and the genres", () => {
+  assert.equal(
+    L.catalogueUrl({ search: "dark", genres: ["Drama"], director: "nolan", decade: "2000", order: "best_rated", page: 2 }),
+    "/movies?search=dark&genre=Drama&director=nolan&decade=2000&order=best_rated&page=2&page_size=20"
+  );
+});
+
+test("'No movies found' also says the director and the decade", () => {
+  assert.equal(
+    L.noMoviesMessage({ director: "nobody", decade: "1950" }),
+    'No movies found for director "nobody", the 1950s. Try other filters.'
+  );
+  assert.equal(
+    L.noMoviesMessage({ search: "toy", genres: ["Horror"], decade: "1920" }),
+    'No movies found for "toy", the 1920s, Horror. Try other filters.'
+  );
+});
+
+// ---------- posters and generated covers (task #196) ----------
+
+test("recommendation cards take the poster from poster_url", () => {
+  const cards = L.toCards({
+    recommendations: [
+      { rank: 1, movie_id: 1, title: "A (2000)", genres: [], score: 4, poster_url: "https://image.tmdb.org/t/p/w342/a.jpg" },
+    ],
+  });
+  assert.equal(cards[0].posterUrl, "https://image.tmdb.org/t/p/w342/a.jpg");
+});
+
+test("a missing, empty or non-web poster address gives no poster", () => {
+  assert.equal(L.posterUrlOf(undefined), null);
+  assert.equal(L.posterUrlOf(null), null);
+  assert.equal(L.posterUrlOf(""), null);
+  assert.equal(L.posterUrlOf("   "), null);
+  assert.equal(L.posterUrlOf("javascript:alert(1)"), null);
+  assert.equal(L.posterUrlOf(" https://image.tmdb.org/t/p/w342/a.jpg "), "https://image.tmdb.org/t/p/w342/a.jpg");
+});
+
+test("the generated cover shows the title, the year and the colour of the first genre", () => {
+  assert.deepEqual(L.coverFor({ title: "Toy Story", year: 1995, genres: ["Animation", "Comedy"] }), {
+    title: "Toy Story",
+    year: "1995",
+    colour: L.GENRE_COLOURS.Animation,
+  });
+});
+
+test("the same genre always gives the same cover colour", () => {
+  const a = L.coverFor({ title: "A", year: 2000, genres: ["Horror"] });
+  const b = L.coverFor({ title: "B", year: 1980, genres: ["Horror", "Comedy"] });
+  assert.equal(a.colour, b.colour);
+});
+
+test("the cover skips unknown genres and has a default colour, title and year", () => {
+  assert.equal(L.coverFor({ title: "A", genres: ["(no genres listed)", "Drama"] }).colour, L.GENRE_COLOURS.Drama);
+  assert.deepEqual(L.coverFor({ title: "", year: null, genres: [] }), {
+    title: "Unknown title",
+    year: "",
+    colour: L.DEFAULT_COVER_COLOUR,
+  });
+  assert.equal(L.coverFor().colour, L.DEFAULT_COVER_COLOUR);
+});
+
+// ---------- catalogue as aisles (US6.10 task 8) ----------
+
+test("the aisle sign names the genre, counts the others, or says the whole shop", () => {
+  assert.equal(L.aisleTitle([]), "The whole shop");
+  assert.equal(L.aisleTitle(), "The whole shop");
+  assert.equal(L.aisleTitle(["Sci-Fi"]), "Aisle · Sci-Fi");
+  assert.equal(L.aisleTitle(["Sci-Fi", "Drama", "War"]), "Aisle · Sci-Fi +2");
+});
+
+test("the genre button says Genre, the genre, or the genre and how many more", () => {
+  assert.equal(L.genreButtonText([]), "All genres");
+  assert.equal(L.genreButtonText(["Sci-Fi"]), "Sci-Fi");
+  assert.equal(L.genreButtonText(["Sci-Fi", "Drama"]), "Sci-Fi +1");
+});
+
+test("the pages text counts shelves", () => {
+  assert.equal(L.shelfText(1, 4220, 20), "Shelf 1 of 211");
+  assert.equal(L.shelfText(2, 45, 20), "Shelf 2 of 3");
+  assert.equal(L.shelfText(1, 87585, 20), "Shelf 1 of 4,380");
+  assert.equal(L.shelfText(1, 0, 20), "Shelf 1 of 1");
+});
+
+test("a film the member rated gets a Seen sticker with the rating, others none", () => {
+  const ratings = L.ratingsById([{ movie_id: 1, rating: 4.5 }, { movie_id: 2, rating: 3 }]);
+  assert.equal(L.seenSticker(ratings, 1), "Seen ★4.5");
+  assert.equal(L.seenSticker(ratings, 2), "Seen ★3");
+  assert.equal(L.seenSticker(ratings, 9), "");
+  assert.equal(L.seenSticker(L.ratingsById([]), 1), ""); // a guest
+  assert.equal(L.seenSticker(null, 1), "");
 });

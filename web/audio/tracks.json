@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "about": "One entry per flavour. 'general' is for the plain rooms and for guests. An entry is {type: 'generated', preset} or {type: 'file', src: 'audio/name.mp3', credit: 'author, licence, link'}. See web/README.md.",
+  "tracks": {
+    "general": {
+      "type": "generated",
+      "preset": {
+        "tempo": 78, "swing": 0.55, "seed": 11,
+        "progression": ["Dmaj7", "Bm7", "Gmaj7", "A7sus4"],
+        "chords": "epiano", "lead": "none", "arp": "none", "bass": "round", "drums": "boombap", "texture": "crackle"
+      }
+    },
+    "coquette": {
+      "type": "generated",
+      "preset": {
+        "tempo": 74, "swing": 0.55, "seed": 21,
+        "progression": ["Fmaj7", "Dm9", "Bbmaj7", "C6"],
+        "chords": "epiano", "lead": "musicbox", "arp": "none", "bass": "round", "drums": "brush", "texture": "sparkle"
+      }
+    },
+    "noir": {
+      "type": "generated",
+      "preset": {
+        "tempo": 70, "swing": 0.58, "seed": 31,
+        "progression": ["Cm9", "Abmaj7", "Fm9", "G7b9"],
+        "chords": "horn", "lead": "none", "arp": "none", "bass": "walking", "drums": "jazz", "texture": "rain"
+      }
+    },
+    "haunted": {
+      "type": "generated",
+      "preset": {
+        "tempo": 68, "swing": 0.55, "seed": 41,
+        "progression": ["Am(add9)", "Fmaj7", "Dm6", "E7"],
+        "chords": "pad", "lead": "theremin", "arp": "none", "bass": "round", "drums": "halftime", "texture": "wind"
+      }
+    },
+    "punk": {
+      "type": "generated",
+      "preset": {
+        "tempo": 86, "swing": 0.52, "seed": 51,
+        "progression": ["Em7", "Cmaj7", "G", "D/F#"],
+        "chords": "stab", "lead": "none", "arp": "none", "bass": "round", "drums": "tight", "texture": "hiss"
+      }
+    },
+    "cottage": {
+      "type": "generated",
+      "preset": {
+        "tempo": 72, "swing": 0.55, "seed": 61,
+        "progression": ["Gmaj7", "Em7", "Cmaj9", "D"],
+        "chords": "none", "lead": "none", "arp": "pluck", "bass": "round", "drums": "shaker", "texture": "fire"
+      }
+    },
+    "retro-platformer": {
+      "type": "generated",
+      "preset": {
+        "tempo": 82, "swing": 0.52, "seed": 71,
+        "progression": ["Cmaj7", "Am7", "Fmaj7", "G7"],
+        "chords": "none", "lead": "pulse", "arp": "pulse", "bass": "square", "drums": "chip", "texture": "bitcrush"
+      }
+    },
+    "retro-maze": {
+      "type": "generated",
+      "preset": {
+        "tempo": 80, "swing": 0.52, "seed": 81,
+        "progression": ["Am7", "Fmaj7", "Dm7", "E7sus4"],
+        "chords": "none", "lead": "none", "arp": "pulse", "bass": "triangle", "drums": "chip", "texture": "bitcrush"
+      }
+    }
+  }
+}

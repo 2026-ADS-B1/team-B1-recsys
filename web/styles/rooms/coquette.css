@@ -1,0 +1,80 @@
+/*
+ * Room: Coquette (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room is shown
+ * (the page, or a member card of this room). Colours are in tokens.css; here are the fonts
+ * and the decorations, built into the header, shelf and member card.
+ */
+
+@font-face {
+  font-family: "Playfair Display";
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../fonts/playfair-display-latin-600-italic.woff2") format("woff2");
+}
+
+[data-room="coquette"] {
+  --font-title: "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+/* Header: a lace edge. Scallops hang under the header, with a pink outline. */
+[data-room="coquette"] .site-header {
+  border-bottom: 0;
+}
+
+[data-room="coquette"] .site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 9px;
+  pointer-events: none;
+  background: radial-gradient(
+      circle at 50% 0,
+      var(--header) 0 5px,
+      var(--header-rule) 5.5px 6.5px,
+      transparent 7px
+    )
+    0 0 / 16px 9px repeat-x;
+}
+
+/* Shelf: white lacquer with a dotted pink edge. */
+[data-room="coquette"] .shelf__slot::after {
+  height: 16px;
+  background:
+    radial-gradient(circle at 5px 9px, var(--shelf-edge) 0 1.7px, transparent 2.2px) 0 0 / 10px 16px repeat-x,
+    linear-gradient(to bottom, var(--shelf-top) 0 5px, var(--shelf-front) 5px 14px, var(--shelf-edge) 14px);
+}
+
+/* TOP sticker: round, like a pink seal. */
+[data-room="coquette"] .sticker {
+  border-radius: 50%;
+}
+
+/* Member card: bow at the top right (the member number moves left of it), oval photo,
+   name in Playfair italic. */
+.member-card[data-room="coquette"]::after {
+  content: "";
+  position: absolute;
+  top: 0.35em;
+  right: 0.5em;
+  width: 2.7em;
+  height: 1.9em;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 28'%3E%3Cpath d='M20 14C26 3 37 2 37 9c0 8-11 7-17 5zM20 14C14 3 3 2 3 9c0 8 11 7 17 5z' fill='%23f2a7c3' stroke='%23c9668f' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M20 14l-7 12M20 14l7 12' stroke='%23c9668f' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='20' cy='14' r='3.8' fill='%23e38aae' stroke='%23c9668f' stroke-width='1.4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.member-card[data-room="coquette"] .member-card__no {
+  margin-right: 2.9em;
+}
+
+.member-card[data-room="coquette"] .member-card__photo {
+  border-radius: 50%;
+}
+
+.member-card[data-room="coquette"] .member-card__field--name .member-card__value {
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+}

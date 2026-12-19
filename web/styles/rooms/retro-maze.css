@@ -1,0 +1,111 @@
+/*
+ * Room: Retro · 8-bit maze (01_DESIGN.md §3.2). Loaded by js/theme.js only while the room is
+ * shown. Silkscreen is for the logo and the section titles; the movie titles on the boxes
+ * stay in the normal title font so they are easy to read.
+ */
+
+@font-face {
+  font-family: "Silkscreen";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/silkscreen-latin-400-normal.woff2") format("woff2");
+}
+
+[data-room="retro-maze"] {
+  --font-logo: "Silkscreen", "Courier New", monospace;
+  --dot: #ffb8ae;
+}
+
+[data-room="retro-maze"][data-mode="light"] {
+  --dot: #d9609a;
+}
+
+[data-room="retro-maze"] :is(h1, h2, h3, .shelf__title, legend) {
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+/* Header: a double maze wall, with two gaps like doors in it. */
+[data-room="retro-maze"] .site-header {
+  border-bottom: 8px double var(--header-rule);
+}
+
+[data-room="retro-maze"] .site-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 8px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0 17%,
+    var(--header) 17% 19.5%,
+    transparent 19.5% 63%,
+    var(--header) 63% 65.5%,
+    transparent 65.5%
+  );
+}
+
+/* Shelf: the plank is a double blue wall; a row of dots runs above it, and the first
+   slot of a row has the power pellet. */
+[data-room="retro-maze"] .shelf__slot {
+  padding-bottom: 30px;
+}
+
+[data-room="retro-maze"] .shelf__slot::after {
+  height: 14px;
+  background: linear-gradient(
+    to bottom,
+    var(--shelf-front) 0 3px,
+    #000 3px 6px,
+    var(--shelf-front) 6px 9px,
+    transparent 9px
+  );
+  box-shadow: none;
+}
+
+[data-room="retro-maze"] .shelf__slot::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--shelf-gap) / -2);
+  right: calc(var(--shelf-gap) / -2);
+  bottom: 16px;
+  height: 10px;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, var(--dot) 0 2px, transparent 2.5px) 0 0 / 14px 10px repeat-x;
+}
+
+[data-room="retro-maze"] .shelf__slot:first-child::before {
+  background:
+    radial-gradient(circle at 9px 50%, var(--dot) 0 4.5px, transparent 5px) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at 50% 50%, var(--dot) 0 2px, transparent 2.5px) 0 0 / 14px 10px repeat-x;
+}
+
+/* Member card: a double wall border, and a row of dots with a power pellet at the bottom left. */
+.member-card[data-room="retro-maze"] {
+  --dot: #ffb8ae;
+  border: 0.3em double var(--border);
+  border-radius: 0.8em;
+  box-shadow: none;
+}
+
+.member-card[data-room="retro-maze"][data-mode="light"] {
+  --dot: #d9609a;
+}
+
+.member-card[data-room="retro-maze"]::after {
+  content: "";
+  position: absolute;
+  left: 2.9em;
+  bottom: 1.35em;
+  width: 40%;
+  height: 0.9em;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0.45em 50%, var(--dot) 0 0.4em, transparent 0.45em) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at 50% 50%, var(--dot) 0 0.14em, transparent 0.18em) 0 0 / 0.95em 0.9em repeat-x;
+}

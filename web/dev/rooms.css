@@ -1,0 +1,88 @@
+/* Dev page web/dev/rooms.html: the grid of room tiles. */
+
+.preview {
+  max-width: none;
+  padding: 20px;
+}
+
+.preview__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+/* Each tile carries data-room / data-mode, so it gets the tokens of that room. */
+.tile {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.tile__name {
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 1.1rem;
+}
+
+.tile__header {
+  position: relative; /* the room decorations of the header are positioned inside it */
+  isolation: isolate; /* and sit behind its content, like in the real header (z-index 10) */
+}
+
+.tile__body {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.tile__body p {
+  margin: 0;
+}
+
+.tile__body .panel {
+  display: grid;
+  gap: 8px;
+}
+
+.tile__accent {
+  color: var(--accent-text);
+}
+
+.tile__row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.tile__boxes {
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 8px;
+}
+
+.tile__card {
+  padding: 6px 0 4px;
+}
+
+.tile__contrast {
+  border-collapse: collapse;
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+}
+
+.tile__contrast th,
+.tile__contrast td {
+  padding: 2px 10px 2px 0;
+  text-align: left;
+}
+
+.tile__contrast .fail {
+  color: var(--danger-text);
+}
+
+@media (max-width: 720px) {
+  .preview__grid {
+    grid-template-columns: 1fr;
+  }
+}

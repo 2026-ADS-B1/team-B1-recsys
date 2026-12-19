@@ -7,8 +7,8 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     region: frankfurt
-    # Temporary: deploy from "dev" until the v1.0 release, then change to "main" (AC2).
-    branch: dev
+    # The online service is published from "main" (AC2).
+    branch: main
     # Publish again after a push only when the GitHub checks pass (AC2). CI runs on dev and main.
     autoDeployTrigger: checksPass
     healthCheckPath: /health

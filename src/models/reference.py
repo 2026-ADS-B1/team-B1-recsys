@@ -1,4 +1,4 @@
-"""Simple reference baseline models for recommender systems benchmark.
+    """Simple reference baseline models for recommender systems benchmark.
 
 Fulfills the US 2.2 Acceptance Criteria:
 - AC1: Simple reference models exist. Given cleaned training data, basic models produce
